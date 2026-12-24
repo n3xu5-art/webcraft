@@ -129,7 +129,13 @@ pub fn tag() -> impl Strategy<Value = Tag> {
     prop_oneof![
         plain,
         any::<u8>().prop_map(Tag::Heading),
-        prop_oneof![text().prop_map(Href::Page), text().prop_map(Href::Url), text().prop_map(Href::Hole)].prop_map(|href| Tag::A { href }),
+        prop_oneof![
+            text().prop_map(Href::Page),
+            text().prop_map(Href::Url),
+            text().prop_map(Href::Hole),
+            (text(), text()).prop_map(|(page, row)| Href::Row { page, row })
+        ]
+        .prop_map(|href| Tag::A { href }),
         (text(), prop_oneof![text().prop_map(Alt::Text), Just(Alt::Decorative)]).prop_map(|(src, alt)| Tag::Img { src, alt }),
         prop::sample::select(vec![Scope::Col, Scope::Row]).prop_map(|scope| Tag::Th { scope }),
         (syntax(), text()).prop_map(|(syntax, source)| Tag::Island { syntax, source }),

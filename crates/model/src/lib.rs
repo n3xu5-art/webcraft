@@ -106,7 +106,7 @@ pub use video::{
 
 pub use data::{
     GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
-    data_pages_ok, hole_of_src, page_has_data, site_has_data, time_zone_ok,
+    collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -492,6 +492,10 @@ pub enum Tag {
         /// The largest number or day.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max: Option<String>,
+        /// For a hidden field, in place of `value`: the hole it takes its value from when `webcraft-cli serve` draws the page (WC-38b), so
+        /// a form on an item page says which row it is about. It is sent by a browser like any field: the flow checks it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
     },
     /// A `<textarea>`: several lines of text. Its starting text is `value`; the element has no text of its own.
     Textarea {
@@ -590,6 +594,41 @@ pub enum Href {
     /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
     /// address passes there.
     Hole(String),
+    /// The address of one row on an item page, `/<page>/<id>`, which `webcraft-cli serve` writes (WC-38b, `docs/design.md` §39.7). `row`
+    /// says which row, as a hole there would: `id` for the row where the link stands (left out of the file then), or a reference's
+    /// name for the row it refers to. Judged by [`data_pages_ok`]: `page` shows one row of that collection, to everyone who sees the link.
+    Row {
+        page: String,
+        #[serde(default = "own_row", skip_serializing_if = "is_own_row")]
+        row: String,
+    },
+}
+
+impl Href {
+    /// The page of this site it goes to, by its slug, if it names one.
+    pub fn page(&self) -> Option<&str> {
+        match self {
+            Href::Page(slug) | Href::Row { page: slug, .. } => Some(slug),
+            Href::Url(_) | Href::Hole(_) => None,
+        }
+    }
+
+    /// [`Href::page`], to change.
+    pub fn page_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Href::Page(slug) | Href::Row { page: slug, .. } => Some(slug),
+            Href::Url(_) | Href::Hole(_) => None,
+        }
+    }
+}
+
+/// The name of a row's own id, for a hole or a link.
+fn own_row() -> String {
+    "id".to_owned()
+}
+
+fn is_own_row(row: &str) -> bool {
+    row == "id"
 }
 
 fn yes() -> bool {

@@ -104,11 +104,11 @@ correct or delete someone who asked.
 2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
-5. In Contacts, add Ada Park with the code `ada-park`, open her by that code, and log a call.
-6. In Deals, add a deal for `ada-park`. It is listed under its month, and on its day in the Calendar.
+5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal.
+6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day.
 
 **Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted.
 
-**What it can't do yet:** move a deal to another stage, change or remove anything saved, open a contact from the list, search, total the
-deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** move a deal to another stage, change or remove anything saved, search, total the deals, or read and
+write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

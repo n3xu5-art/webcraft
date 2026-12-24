@@ -1213,7 +1213,17 @@ fn a_handle_is_a_slider_node_with_a_value_a_range_and_a_step() {
 fn form_controls() -> Document {
     use webcraft_model::InputKind;
     let input = |kind, name: &str| {
-        let tag = Tag::Input { kind, name: name.to_lowercase(), id: None, required: false, placeholder: None, value: None, min: None, max: None };
+        let tag = Tag::Input {
+            kind,
+            name: name.to_lowercase(),
+            id: None,
+            required: false,
+            placeholder: None,
+            value: None,
+            min: None,
+            max: None,
+            from: None,
+        };
         Element::new(tag, name)
     };
     let mut email = input(InputKind::Email, "Email field");

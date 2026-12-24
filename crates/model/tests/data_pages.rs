@@ -344,6 +344,106 @@ fn a_hole_in_an_address_or_a_picture_source_must_resolve_too() {
     assert!(refused(&row("to")).contains("no field of \"posts\""));
 }
 
+// ---- rows that know each other (WC-38b) -------------------------------------------------------------------------------------
+
+/// `posts`, and `notes` that each refer to one, with a page that shows one post, one that shows one note, and this page.
+fn related(notes_for: Access, shown: Page) -> Site {
+    let mut site = site_with(Some(Access::Anyone), shown);
+    let about = Field::new("about", FieldKind::Ref { collection: "posts".into() }).required();
+    let fields = vec![about, Field::new("words", text(100)), Field::new("done", FieldKind::Bool)];
+    site.backend.collections.push(Collection { name: "notes".into(), fields, shown_to: Some(notes_for.clone()) });
+    let item = |slug: &str, of: &str, access| Page { item: Some(of.into()), ..page(slug, access, main_of(vec![])) };
+    site.pages.push(item("post", "posts", Access::Anyone));
+    site.pages.push(item("note", "notes", notes_for));
+    site
+}
+
+fn row_link(page: &str, row: &str) -> Element {
+    el(Tag::A { href: Href::Row { page: page.into(), row: row.into() } }, "Open").with_text("Open")
+}
+
+/// An index that repeats `collection` and draws `inside` for each row.
+fn listing(collection: &str, inside: Element) -> Page {
+    page("index", Access::Anyone, main_of(vec![repeat(collection, vec![el(Tag::P, "").with_children(vec![inside])])]))
+}
+
+#[test]
+fn a_link_goes_to_the_page_of_its_own_row_or_of_the_row_it_refers_to() {
+    let site = related(Access::Anyone, listing("notes", row_link("note", "id")));
+    backend_ok(&site).expect("the note's own page");
+    assert!(page_has_data(&site.pages[0]));
+    let text = to_json(&site).expect("saves");
+    assert!(!text.contains("\"row\": \"id\""), "its own row is left out of the file");
+    assert_eq!(from_json(&text).expect("opens"), site);
+    backend_ok(&related(Access::Anyone, listing("notes", row_link("post", "about")))).expect("the page of the post it is about");
+    for (link, said) in [
+        (row_link("post", "id"), "no page \"post\" shows one row of it"),
+        (row_link("index", "id"), "no page \"index\" shows one row of it"),
+        (row_link("note", "words"), "takes id or a reference"),
+        (row_link("note", "ghost"), "names no field of \"notes\""),
+    ] {
+        let why = refused(&related(Access::Anyone, listing("notes", link)));
+        assert!(why.contains(said), "{said}: {why}");
+    }
+    // Outside every repeat and item page there is no row to go to.
+    assert!(refused(&related(Access::Anyone, page("index", Access::Anyone, main_of(vec![row_link("note", "id")])))).contains("no input of the page"));
+    // Nobody is offered a page they may not open.
+    let mut site = related(Access::Anyone, listing("notes", row_link("note", "id")));
+    site.pages[2].access = Access::SignedIn;
+    let why = refused(&site);
+    assert!(why.contains("seen by anyone") && why.contains("only for signed-in people"), "{why}");
+}
+
+#[test]
+fn a_hole_follows_one_reference_and_its_page_is_as_strict_as_what_it_shows() {
+    backend_ok(&related(Access::Anyone, listing("notes", hole("about.title")))).expect("the title of the post it is about");
+    for (name, said) in [
+        ("words.title", "isn't a reference"),
+        ("about.colour", "names no field of \"posts\""),
+        ("about.about.title", "names no field of \"posts\""),
+        ("id.words", "refers to no other row"),
+    ] {
+        let why = refused(&related(Access::Anyone, listing("notes", hole(name))));
+        assert!(why.contains(said), "{name}: {why}");
+    }
+    let mut site = related(Access::Anyone, listing("notes", hole("about.title")));
+    site.pages.truncate(1);
+    site.backend.collections[0].shown_to = Some(Access::SignedIn);
+    let why = refused(&site);
+    assert!(why.contains("rows of \"posts\"") && why.contains("signed-in people"), "{why}");
+    site.backend.collections[0].shown_to = None;
+    assert!(refused(&site).contains("isn't shown to anyone"));
+}
+
+#[test]
+fn an_item_page_repeats_the_rows_that_refer_to_its_row_and_its_form_says_which_row_it_is_for() {
+    let with = |filter: (&str, &str), from: &str| {
+        let hidden = Tag::Input {
+            kind: webcraft_model::InputKind::Hidden,
+            name: "about".into(),
+            id: None,
+            required: false,
+            placeholder: None,
+            value: None,
+            min: None,
+            max: None,
+            from: Some(from.into()),
+        };
+        let form = el(Tag::Form { action: "/note".into(), flow: None }, "Form").with_children(vec![el(hidden, "")]);
+        let mut rows = repeat_tag("notes", Some(filter), None, None);
+        rows.children = vec![el(Tag::P, "").with_children(vec![hole("words")])];
+        related(Access::Anyone, Page { item: Some("posts".into()), ..page("index", Access::Anyone, main_of(vec![rows, form])) })
+    };
+    let site = with(("about", "id"), "id");
+    backend_ok(&site).expect("the notes about this post, and a form about it");
+    assert_eq!(from_json(&to_json(&site).expect("saves")).expect("opens"), site);
+    backend_ok(&with(("words", "path"), "title")).expect("by a field of the row, and a field's value");
+    assert!(refused(&with(("words", "id"), "id")).contains("which is a reference"));
+    assert!(refused(&with(("about", "ghost"), "id")).contains("isn't id or a field of \"posts\""));
+    assert!(refused(&with(("about", "id"), "ghost")).contains("no field of \"posts\""));
+    assert!(refused(&with(("about", "id"), "body")).contains("one short value"));
+}
+
 // ---- repeats ----------------------------------------------------------------------------------------------------------------
 
 fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&str, bool)>, limit: impl Into<Option<u32>>) -> Element {
@@ -671,13 +771,23 @@ fn a_respond_takes_its_values_in_values_and_its_sockets_are_the_pages_inputs() {
 }
 
 #[test]
-fn an_item_page_is_never_a_flows_answer() {
-    let mut site = blog();
-    if let Some(node) = site.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
-        node.kind = NodeKind::Respond { response: Response::Page { page: "post".into(), values: Default::default() } };
-    }
-    let why = refused(&site);
-    assert!(why.contains("item page") && why.contains("can't answer"), "{why}");
+fn a_flow_answers_with_an_item_page_by_giving_it_a_row_of_its_collection() {
+    // The order's flow stores the order, and answers with the page of the row it stored.
+    let answer = |values: Vec<(&str, Input)>| {
+        let mut site = answering(values);
+        site.backend.collections[2].shown_to = Some(Access::Anyone);
+        site.pages[3].inputs = Vec::new();
+        site.pages[3].body = main_of(vec![el(Tag::P, "").with_children(vec![hole("item")])]);
+        site.pages[3].item = Some("orders".into());
+        site
+    };
+    backend_ok(&answer(vec![("id", Input::wire("store", "id"))])).expect("a row it stored");
+    let why = refused(&answer(vec![]));
+    assert!(why.contains("shows one row") && why.contains("\"id\""), "{why}");
+    let why = refused(&answer(vec![("id", Input::wire("trigger", "item"))]));
+    assert!(why.contains("a reference to orders"), "text from a request is no row: {why}");
+    let why = refused(&answer(vec![("id", Input::wire("store", "id")), ("item", Input::wire("trigger", "item"))]));
+    assert!(why.contains("no input \"item\""), "{why}");
 }
 
 // ---- where the elements may stand ------------------------------------------------------------------------------------------

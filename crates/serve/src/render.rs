@@ -14,7 +14,7 @@
 //! **Logs:** one line when something goes wrong, naming the page (its slug, from the site file) and what went wrong in a few words. No
 //! value, no id, no request path.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -24,17 +24,23 @@ use chrono::{Datelike, Months, NaiveDate};
 use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
-use webcraft_model::{Element, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
+use webcraft_model::{
+    Element, Field, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, collections_shown, followed, hole_in,
+    page_has_data,
+};
 
 use crate::ServeError;
 use crate::app::{AppState, error, respond};
 use crate::files::Files;
 use crate::months::Months as SiteMonths;
-use crate::store::{DbFault, RowQuery};
+use crate::store::{Db, DbFault, RowQuery};
 use crate::value::Value;
 
 /// How long a request has to read its rows.
 pub const READ_TIME: Duration = Duration::from_secs(2);
+
+/// The names holes read through a reference (`contact.name`, WC-38b): each reference, with the fields read of the row it refers to.
+type Follows = BTreeMap<String, BTreeSet<String>>;
 
 /// One repeat of a page: where it is, and what it shows.
 struct Repeat {
@@ -48,6 +54,7 @@ struct Repeat {
     param: String,
     /// How its rows are grouped by month (#206e), if they are.
     group: Option<RepeatGroup>,
+    follows: Follows,
 }
 
 impl Repeat {
@@ -78,6 +85,8 @@ struct Plan {
     repeats: Vec<Repeat>,
     /// Its month grid, if it has one (the model allows at most one).
     grid: Option<GridPlan>,
+    /// What the holes outside every repeat follow.
+    follows: Follows,
 }
 
 /// What a path asks for.
@@ -135,9 +144,15 @@ impl DataPages {
     pub fn new(site: &Site) -> Result<Self, ServeError> {
         let mut plans = HashMap::new();
         for (index, page) in site.pages.iter().enumerate().filter(|(_, p)| page_has_data(p)) {
-            let mut repeats = Vec::new();
+            let mut repeats: Vec<Repeat> = Vec::new();
             let mut grid = None;
+            let mut follows = Follows::new();
             for (path, el) in elements(page) {
+                if let Some((by, field)) = hole_in(el).and_then(followed) {
+                    // Document order: an element is in the last repeat met or in none.
+                    let of = repeats.last_mut().filter(|r| path.starts_with(&r.path)).map_or(&mut follows, |r| &mut r.follows);
+                    of.entry(by.to_owned()).or_default().insert(field.to_owned());
+                }
                 if let Tag::MonthGrid { collection, field, title } = &el.tag
                     && grid.is_none()
                 {
@@ -157,10 +172,11 @@ impl DataPages {
                         limit: *limit,
                         param,
                         group: group.clone(),
+                        follows: Follows::new(),
                     });
                 }
             }
-            plans.insert(page.slug.clone(), Plan { index, repeats, grid });
+            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
@@ -299,6 +315,45 @@ fn cursor(query: Option<&str>, param: &str) -> Option<String> {
         .filter(|v| id_ok(v))
 }
 
+/// The open database that has the rows of `collection`.
+fn db_of<'a>(st: &'a AppState, collection: &str) -> Result<&'a Db, Fault> {
+    let service = st.site.backend.service_of_collection(collection).unwrap_or(SITE_SERVICE);
+    st.db_of(service).ok_or(Fault::Other("the collection's database isn't here"))
+}
+
+/// The fields of `collection`.
+fn fields_of<'a>(site: &'a Site, collection: &str) -> &'a [Field] {
+    site.backend.collection(collection).map_or(&[], |c| &c.fields)
+}
+
+/// Adds to what each row (of these `fields`) shows the values its holes read through a reference (`contact.name`, WC-38b). A row referred
+/// to is read once, however many refer to it; a reference with no value, or to a row that is gone, shows nothing.
+async fn follow<'a>(
+    st: &AppState,
+    fields: &[Field],
+    follows: &Follows,
+    rows: impl IntoIterator<Item = (&'a BTreeMap<String, Value>, &'a mut Row)>,
+) -> Result<(), Fault> {
+    if follows.is_empty() {
+        return Ok(());
+    }
+    let mut rows: Vec<_> = rows.into_iter().collect();
+    for (by, wanted) in follows {
+        let Some(FieldKind::Ref { collection: to }) = fields.iter().find(|f| f.name == *by).map(|f| &f.kind) else {
+            return Err(Fault::Other("a hole follows a field that isn't a reference"));
+        };
+        let id_in = |row: &BTreeMap<String, Value>| if let Some(Value::Text(id)) = row.get(by) { Some(id.clone()) } else { None };
+        let ids: BTreeSet<String> = rows.iter().filter_map(|(row, _)| id_in(row)).collect();
+        let far = db_of(st, to)?.read_rows_by_id(to, &ids).await?;
+        for (row, shows) in &mut rows {
+            let Some(found) = id_in(row).and_then(|id| far.get(&id)) else { continue };
+            let values = show_row(&st.site, to, found).into_iter().filter(|(name, _)| wanted.contains(name));
+            shows.extend(values.map(|(name, value)| (format!("{by}.{name}"), value)));
+        }
+    }
+    Ok(())
+}
+
 /// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.
 async fn gather(
     st: &AppState,
@@ -309,15 +364,16 @@ async fn gather(
     values: &BTreeMap<String, Value>,
 ) -> Result<PageFill, Fault> {
     let site = &st.site;
-    let db_of = |collection: &str| {
-        let service = site.backend.service_of_collection(collection).unwrap_or(SITE_SERVICE);
-        st.db_of(service).ok_or(Fault::Other("the collection's database isn't here"))
-    };
     let mut fill = PageFill::default();
+    // What a repeat's filter names: the page's inputs, or on an item page its row.
+    let mut given = values;
+    let row;
     match (&page.item, id) {
         (Some(collection), Some(id)) => {
-            let row = db_of(collection)?.read_row(collection, id).await?.ok_or(Fault::NotFound)?;
+            row = db_of(st, collection)?.read_row(collection, id).await?.ok_or(Fault::NotFound)?;
             fill.page = show_row(site, collection, &row);
+            follow(st, fields_of(site, collection), &plan.follows, [(&row, &mut fill.page)]).await?;
+            given = &row;
         }
         (Some(_), None) => return Err(Fault::NotFound),
         (None, _) => {
@@ -326,18 +382,19 @@ async fn gather(
                     fill.page.insert(input.name.clone(), shown(&input.kind, v));
                 }
             }
+            follow(st, &page.inputs, &plan.follows, [(values, &mut fill.page)]).await?;
         }
     }
     for repeat in &plan.repeats {
         let mut rows = Rows { param: repeat.param.clone(), ..Rows::default() };
         // A filter by an input the page wasn't given matches nothing: the rows are never all of them by mistake.
         let wanted = match &repeat.filter {
-            Some(f) => values.get(&f.value).map(|v| (f.field.as_str(), v)),
+            Some(f) => given.get(&f.value).map(|v| (f.field.as_str(), v)),
             None => None,
         };
         if repeat.filter.is_none() || wanted.is_some() {
             let after = cursor(query, &repeat.param);
-            let set = db_of(&repeat.collection)?
+            let set = db_of(st, &repeat.collection)?
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
                     filter: wanted,
@@ -358,11 +415,13 @@ async fn gather(
                 rows.level = g.level;
             }
             rows.rows = set.rows.iter().map(|(id, row)| (id.clone(), show_row(site, &repeat.collection, row))).collect();
+            let read = set.rows.iter().map(|(_, row)| row).zip(rows.rows.iter_mut().map(|(_, shows)| shows));
+            follow(st, fields_of(site, &repeat.collection), &repeat.follows, read).await?;
         }
         fill.repeats.insert(repeat.path.clone(), rows);
     }
     if let Some(g) = &plan.grid {
-        let grid = month_grid(st, g, query, db_of(&g.collection)?).await?;
+        let grid = month_grid(st, g, query, db_of(st, &g.collection)?).await?;
         fill.grids.insert(g.path.clone(), grid);
     }
     Ok(fill)
@@ -386,7 +445,7 @@ fn month_after(first: NaiveDate) -> Option<NaiveDate> {
 
 /// A page's month grid (#206f): the month asked for, or this month in the site's time zone; the rows whose field is in it, read in that
 /// field's order, every one of them (in batches of [`crate::store::GRID_BATCH`]); each put on its day with a link to its item page.
-async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate::store::Db) -> Result<Grid, Fault> {
+async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &Db) -> Result<Grid, Fault> {
     let site = &st.site;
     let months = &st.data.months;
     let today = months.today((st.clock)());
@@ -459,17 +518,11 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
     })
 }
 
-/// Whether `page` may show everything it shows: each collection of an item page and of a repeat has a `shown_to`, and the page is at
+/// Whether `page` may show everything it shows: each collection a value of it comes from has a `shown_to`, and the page is at
 /// least as strict. The model refuses a site that breaks this (`data_pages_ok`); this is asked again at run time. The sentence is for
 /// the log.
 pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
-    let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
-    for (_, el) in elements(page) {
-        if let Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } = &el.tag {
-            shown.push(collection);
-        }
-    }
-    for name in shown {
+    for name in collections_shown(site, page) {
         let Some(c) = site.backend.collection(name) else { return Err("a collection it shows isn't in the site".to_owned()) };
         match &c.shown_to {
             Some(to) if webcraft_model::at_least_as_strict(&page.access, to) => {}

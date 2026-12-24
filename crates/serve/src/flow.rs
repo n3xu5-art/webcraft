@@ -471,6 +471,13 @@ impl<'a> Run<'a> {
             Response::Page { page, .. } => {
                 // What the page's inputs are given, each judged by its kind, as every other answer's values are.
                 let target = self.site.pages.iter().find(|p| p.slug == *page).ok_or_else(|| fault(id, "the answer's page isn't in the site"))?;
+                if target.item.is_some() {
+                    // An item page is answered at its row's own address (WC-38b), so it can be kept, sent and read again.
+                    return match self.input(node, "id") {
+                        Some(Value::Text(row)) if crate::render::id_ok(&row) => Ok(Answer::Redirect(format!("/{page}/{row}"))),
+                        _ => Err(fault(id, "no row is wired to the item page")),
+                    };
+                }
                 let mut values = BTreeMap::new();
                 for f in &target.inputs {
                     match self.input(node, &f.name) {

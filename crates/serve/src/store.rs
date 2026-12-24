@@ -3,7 +3,7 @@
 //! Every statement here is built once, at start, from the collections of the site, and only from names the model's own check
 //! ([`webcraft_model::name_ok`]) has passed; every value goes in as a bind, never into the text of a statement.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -49,6 +49,8 @@ struct Table {
     fields: Vec<(String, FieldKind)>,
     insert: String,
     select: String,
+    /// [`Table::select`] with the id first, for several ids: `IN (…)` comes after it.
+    select_ids: String,
     list: String,
     list_filtered: BTreeMap<String, String>,
 }
@@ -97,6 +99,9 @@ pub struct RowQuery<'a> {
 /// How many rows a month grid reads at a time. It is not a limit: the grid reads batch after batch until its month is done, so only the
 /// machine bounds how many events a month shows (Nova, 2026-12-23). The batch only keeps each statement's answer a modest size.
 pub const GRID_BATCH: u32 = 500;
+
+/// How many ids one statement asks for. Not a limit: the ids are asked for batch after batch.
+const ID_BATCH: usize = 500;
 
 /// The rows a [`RowQuery`] found: at most its limit, and whether there are more after them.
 pub struct RowSet {
@@ -164,7 +169,16 @@ impl Table {
         for name in names.iter().skip(1) {
             list_filtered.insert(name.trim_matches('"').to_owned(), format!("SELECT \"id\" FROM {table} WHERE {name} = ?1 ORDER BY rowid LIMIT ?2"));
         }
-        Ok(Self { fields, insert, select, list, list_filtered })
+        let select_ids = format!("SELECT {} FROM {table} WHERE \"id\"", names.join(", "));
+        Ok(Self { fields, insert, select, select_ids, list, list_filtered })
+    }
+
+    /// The values of the stored row `id`, whose fields start at the column `first`; a field with no value has none.
+    fn values(&self, row: &SqliteRow, first: usize, id: &str) -> BTreeMap<String, Value> {
+        let fields = self.fields.iter().enumerate();
+        let mut out: BTreeMap<_, _> = fields.filter_map(|(at, (name, kind))| Some((name.clone(), read_field(row, first + at, kind)?))).collect();
+        out.insert("id".to_owned(), Value::Text(id.to_owned()));
+        out
     }
 }
 
@@ -326,14 +340,7 @@ impl Db {
             .await
             .map_err(|e| fault(&e))?
             .ok_or(DbFault::NotFound)?;
-        let mut out = BTreeMap::new();
-        for (at, (name, kind)) in table.fields.iter().enumerate() {
-            if let Some(v) = read_field(&row, at, kind) {
-                out.insert(name.clone(), v);
-            }
-        }
-        out.insert("id".to_owned(), Value::Text(id.to_owned()));
-        Ok(out)
+        Ok(table.values(&row, 0, id))
     }
 
     /// The ids of up to `limit` rows of `collection`, oldest first; only those whose `filter` field equals `value` when a filter is set.
@@ -359,14 +366,25 @@ impl Db {
         let Some(row) = prepared(&table.select, vec![Bind::Text(id.to_owned())]).fetch_optional(&self.reader).await.map_err(|e| fault(&e))? else {
             return Ok(None);
         };
+        Ok(Some(table.values(&row, 0, id)))
+    }
+
+    /// The rows of `collection` with these ids, by id, read on the read-only connection a batch at a time; an id of no row isn't there.
+    pub async fn read_rows_by_id(&self, collection: &str, ids: &BTreeSet<String>) -> Result<BTreeMap<String, BTreeMap<String, Value>>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let ids: Vec<&String> = ids.iter().collect();
         let mut out = BTreeMap::new();
-        for (at, (name, kind)) in table.fields.iter().enumerate() {
-            if let Some(v) = read_field(&row, at, kind) {
-                out.insert(name.clone(), v);
+        for batch in ids.chunks(ID_BATCH) {
+            let marks: Vec<String> = (1..=batch.len()).map(|i| format!("?{i}")).collect();
+            let sql = format!("{} IN ({})", table.select_ids, marks.join(", "));
+            let binds = batch.iter().map(|id| Bind::Text((*id).clone())).collect();
+            for row in prepared(&sql, binds).fetch_all(&self.reader).await.map_err(|e| fault(&e))? {
+                let Some(id) = row.try_get_unchecked::<Option<String>, _>(0).ok().flatten() else { continue };
+                let values = table.values(&row, 1, &id);
+                out.insert(id, values);
             }
         }
-        out.insert("id".to_owned(), Value::Text(id.to_owned()));
-        Ok(Some(out))
+        Ok(out)
     }
 
     /// The rows a repeat of a page draws (WC-28b), read on the read-only connection: see [`RowQuery`] for the order and the cursor.
@@ -446,13 +464,7 @@ impl Db {
         let mut out = Vec::with_capacity(rows.len().min(wanted));
         for row in rows.iter().take(wanted) {
             let Some(id) = row.try_get_unchecked::<Option<String>, _>(0).ok().flatten() else { continue };
-            let mut values = BTreeMap::new();
-            for (i, (name, kind)) in table.fields.iter().enumerate() {
-                if let Some(v) = read_field(row, i + 1, kind) {
-                    values.insert(name.clone(), v);
-                }
-            }
-            values.insert("id".to_owned(), Value::Text(id.clone()));
+            let values = table.values(row, 1, &id);
             out.push((id, values));
         }
         Ok(RowSet { rows: out, more })

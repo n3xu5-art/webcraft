@@ -141,7 +141,7 @@ fn input(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
     // the report says why.
     let base = matches!(kind, InputKind::Radio | InputKind::Hidden).then_some("x");
     let probe = |placeholder: Option<&str>, value: Option<&str>, min: Option<&str>, max: Option<&str>| {
-        input_error(&InputFields { kind, name: &name, id: None, required: false, placeholder, value: value.or(base), min, max })
+        input_error(&InputFields { kind, name: &name, id: None, required: false, placeholder, value: value.or(base), min, max, from: None })
     };
     let placeholder = keep(say, "placeholder", el.attr("placeholder"), el.attr("placeholder").and_then(|p| probe(Some(p), None, None, None)));
     let min = keep(say, "smallest", el.attr("min"), el.attr("min").and_then(|v| probe(None, None, Some(v), None)));
@@ -162,7 +162,7 @@ fn input(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
         },
         (_, v) => keep(say, "starting value", v, v.and_then(|v| probe(None, Some(v), None, None))),
     };
-    Some(Ok(Tag::Input { kind, name, id, required, placeholder, value, min, max }))
+    Some(Ok(Tag::Input { kind, name, id, required, placeholder, value, min, max, from: None }))
 }
 
 /// `text` when `why` (the model's refusal of it) is `None`; otherwise nothing, and the report says why it was left out.

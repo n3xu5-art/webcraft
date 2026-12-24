@@ -116,7 +116,7 @@ fn control(tag: Tag, label: &str) -> Element {
 }
 
 fn input(kind: InputKind, name: &str, required: bool) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn contact_form() -> Element {

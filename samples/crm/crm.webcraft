@@ -1693,7 +1693,7 @@
                 "tag": {
                   "type": "section"
                 },
-                "name": "Open",
+                "name": "Everyone",
                 "text": null,
                 "layout": {
                   "type": "stack",
@@ -1729,8 +1729,8 @@
                       "type": "heading",
                       "value": 2
                     },
-                    "name": "Open a contact",
-                    "text": "Open a contact",
+                    "name": "Everyone",
+                    "text": "Everyone",
                     "layout": {
                       "type": "flow"
                     },
@@ -1750,19 +1750,22 @@
                   },
                   {
                     "tag": {
-                      "type": "form",
+                      "type": "repeat",
                       "value": {
-                        "action": "/contacts/find",
-                        "flow": "find_contact"
+                        "collection": "contacts",
+                        "order": {
+                          "field": "name"
+                        },
+                        "limit": 100
                       }
                     },
-                    "name": "Find form",
+                    "name": "Rows",
                     "text": null,
                     "layout": {
                       "type": "stack",
                       "value": {
                         "direction": "column",
-                        "gap": 12.0,
+                        "gap": 16.0,
                         "wrap": false,
                         "padding": [
                           0.0,
@@ -1771,7 +1774,7 @@
                           0.0
                         ],
                         "main": "start",
-                        "cross": "start"
+                        "cross": "stretch"
                       }
                     },
                     "width": {
@@ -1789,77 +1792,10 @@
                     "children": [
                       {
                         "tag": {
-                          "type": "label",
-                          "value": {}
+                          "type": "article"
                         },
-                        "name": "Contact's code label",
-                        "text": "Contact's code",
-                        "layout": {
-                          "type": "stack",
-                          "value": {
-                            "direction": "column",
-                            "gap": 4.0,
-                            "wrap": false,
-                            "padding": [
-                              0.0,
-                              0.0,
-                              0.0,
-                              0.0
-                            ],
-                            "main": "start",
-                            "cross": "start"
-                          }
-                        },
-                        "width": {
-                          "type": "max",
-                          "value": 480.0
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "input",
-                              "value": {
-                                "kind": "text",
-                                "name": "code",
-                                "required": true
-                              }
-                            },
-                            "name": "Code field",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "fill"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "submit"
-                        },
-                        "name": "Send button",
-                        "text": "Open",
+                        "name": "Contact",
+                        "text": null,
                         "layout": {
                           "type": "flow"
                         },
@@ -1875,7 +1811,141 @@
                           "fontSize": null
                         },
                         "at": {},
-                        "children": []
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "Name",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "row",
+                                      "value": {
+                                        "page": "contact"
+                                      }
+                                    }
+                                  }
+                                },
+                                "name": "Contact link",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "name"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Company",
+                            "text": "Company: ",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "company"
+                                  }
+                                },
+                                "name": "",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -2026,73 +2096,6 @@
                               }
                             },
                             "name": "Name field",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "fill"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "label",
-                          "value": {}
-                        },
-                        "name": "Code: a short name you choose, such as ada-park label",
-                        "text": "Code: a short name you choose, such as ada-park",
-                        "layout": {
-                          "type": "stack",
-                          "value": {
-                            "direction": "column",
-                            "gap": 4.0,
-                            "wrap": false,
-                            "padding": [
-                              0.0,
-                              0.0,
-                              0.0,
-                              0.0
-                            ],
-                            "main": "start",
-                            "cross": "start"
-                          }
-                        },
-                        "width": {
-                          "type": "max",
-                          "value": 480.0
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "input",
-                              "value": {
-                                "kind": "text",
-                                "name": "code",
-                                "required": true
-                              }
-                            },
-                            "name": "Code field",
                             "text": null,
                             "layout": {
                               "type": "flow"
@@ -2333,286 +2336,6 @@
                         },
                         "at": {},
                         "children": []
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "tag": {
-                  "type": "section"
-                },
-                "name": "Everyone",
-                "text": null,
-                "layout": {
-                  "type": "stack",
-                  "value": {
-                    "direction": "column",
-                    "gap": 12.0,
-                    "wrap": false,
-                    "padding": [
-                      0.0,
-                      0.0,
-                      0.0,
-                      0.0
-                    ],
-                    "main": "start",
-                    "cross": "stretch"
-                  }
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": [
-                  {
-                    "tag": {
-                      "type": "heading",
-                      "value": 2
-                    },
-                    "name": "Everyone",
-                    "text": "Everyone",
-                    "layout": {
-                      "type": "flow"
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": []
-                  },
-                  {
-                    "tag": {
-                      "type": "repeat",
-                      "value": {
-                        "collection": "contacts",
-                        "order": {
-                          "field": "name"
-                        },
-                        "limit": 100
-                      }
-                    },
-                    "name": "Rows",
-                    "text": null,
-                    "layout": {
-                      "type": "stack",
-                      "value": {
-                        "direction": "column",
-                        "gap": 16.0,
-                        "wrap": false,
-                        "padding": [
-                          0.0,
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "main": "start",
-                        "cross": "stretch"
-                      }
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": [
-                      {
-                        "tag": {
-                          "type": "article"
-                        },
-                        "name": "Contact",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "heading",
-                              "value": 3
-                            },
-                            "name": "Name",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "name"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
-                          },
-                          {
-                            "tag": {
-                              "type": "p"
-                            },
-                            "name": "Code",
-                            "text": "Code: ",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "code"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
-                          },
-                          {
-                            "tag": {
-                              "type": "p"
-                            },
-                            "name": "Company",
-                            "text": "Company: ",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "company"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
-                          }
-                        ]
                       }
                     ]
                   }
@@ -3113,56 +2836,6 @@
                     "tag": {
                       "type": "p"
                     },
-                    "name": "Code",
-                    "text": "Code: ",
-                    "layout": {
-                      "type": "flow"
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": [
-                      {
-                        "tag": {
-                          "type": "hole",
-                          "value": {
-                            "name": "code"
-                          }
-                        },
-                        "name": "",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": []
-                      }
-                    ]
-                  },
-                  {
-                    "tag": {
-                      "type": "p"
-                    },
                     "name": "Company",
                     "text": "Company: ",
                     "layout": {
@@ -3411,30 +3084,20 @@
                     "children": [
                       {
                         "tag": {
-                          "type": "label",
-                          "value": {}
-                        },
-                        "name": "Contact's code label",
-                        "text": "Contact's code",
-                        "layout": {
-                          "type": "stack",
+                          "type": "input",
                           "value": {
-                            "direction": "column",
-                            "gap": 4.0,
-                            "wrap": false,
-                            "padding": [
-                              0.0,
-                              0.0,
-                              0.0,
-                              0.0
-                            ],
-                            "main": "start",
-                            "cross": "start"
+                            "kind": "hidden",
+                            "name": "contact",
+                            "from": "id"
                           }
                         },
+                        "name": "Contact field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
                         "width": {
-                          "type": "max",
-                          "value": 480.0
+                          "type": "auto"
                         },
                         "height": {
                           "type": "auto"
@@ -3445,36 +3108,7 @@
                           "fontSize": null
                         },
                         "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "input",
-                              "value": {
-                                "kind": "text",
-                                "name": "code",
-                                "required": true
-                              }
-                            },
-                            "name": "Code field",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "fill"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
+                        "children": []
                       },
                       {
                         "tag": {
@@ -3873,7 +3507,7 @@
                         "collection": "activities",
                         "filter": {
                           "field": "contact",
-                          "value": "contact"
+                          "value": "id"
                         },
                         "order": {
                           "field": "day",
@@ -4206,7 +3840,7 @@
                         "collection": "deals",
                         "filter": {
                           "field": "contact",
-                          "value": "contact"
+                          "value": "id"
                         },
                         "order": {
                           "field": "expected"
@@ -4268,10 +3902,11 @@
                         "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "heading",
+                              "value": 3
                             },
-                            "name": "Deal",
-                            "text": "Deal: ",
+                            "name": "Title",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -4290,12 +3925,17 @@
                             "children": [
                               {
                                 "tag": {
-                                  "type": "hole",
+                                  "type": "a",
                                   "value": {
-                                    "name": "title"
+                                    "href": {
+                                      "type": "row",
+                                      "value": {
+                                        "page": "deal"
+                                      }
+                                    }
                                   }
                                 },
-                                "name": "",
+                                "name": "Deal link",
                                 "text": null,
                                 "layout": {
                                   "type": "flow"
@@ -4312,7 +3952,34 @@
                                   "fontSize": null
                                 },
                                 "at": {},
-                                "children": []
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "title"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
                               }
                             ]
                           },
@@ -4471,463 +4138,12 @@
                     ]
                   }
                 ]
-              }
-            ]
-          }
-        ],
-        "access": {
-          "type": "role",
-          "name": "sales"
-        },
-        "inputs": [
-          {
-            "name": "contact",
-            "kind": {
-              "type": "ref",
-              "collection": "contacts"
-            },
-            "required": true
-          },
-          {
-            "name": "name",
-            "kind": {
-              "type": "text",
-              "max": 120
-            },
-            "required": true
-          },
-          {
-            "name": "code",
-            "kind": {
-              "type": "text",
-              "max": 40
-            },
-            "required": true
-          },
-          {
-            "name": "company",
-            "kind": {
-              "type": "text",
-              "max": 120
-            }
-          },
-          {
-            "name": "email",
-            "kind": {
-              "type": "email"
-            }
-          },
-          {
-            "name": "phone",
-            "kind": {
-              "type": "text",
-              "max": 40
-            }
-          }
-        ]
-      },
-      {
-        "slug": "deals",
-        "title": "Deals",
-        "body": [
-          {
-            "tag": {
-              "type": "header"
-            },
-            "name": "Top",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "row",
-                "gap": 16.0,
-                "wrap": true,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "spaceBetween",
-                "cross": "center"
-              }
-            },
-            "width": {
-              "type": "auto"
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "nav"
-                },
-                "name": "Main navigation",
-                "text": null,
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": [
-                  {
-                    "tag": {
-                      "type": "ul"
-                    },
-                    "name": "Links",
-                    "text": null,
-                    "layout": {
-                      "type": "stack",
-                      "value": {
-                        "direction": "row",
-                        "gap": 28.0,
-                        "wrap": true,
-                        "padding": [
-                          0.0,
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "main": "start",
-                        "cross": "center"
-                      }
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": [
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "leads"
-                                }
-                              }
-                            },
-                            "name": "Requests link",
-                            "text": "Requests",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "contacts"
-                                }
-                              }
-                            },
-                            "name": "Contacts link",
-                            "text": "Contacts",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "deals"
-                                }
-                              }
-                            },
-                            "name": "Deals link",
-                            "text": "Deals",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "calendar"
-                                }
-                              }
-                            },
-                            "name": "Calendar link",
-                            "text": "Calendar",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "tag": {
-                  "type": "signOut"
-                },
-                "name": "Sign out button",
-                "text": "Sign out",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              }
-            ]
-          },
-          {
-            "tag": {
-              "type": "main"
-            },
-            "name": "Content",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "column",
-                "gap": 24.0,
-                "wrap": false,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "start",
-                "cross": "stretch"
-              }
-            },
-            "width": {
-              "type": "max",
-              "value": 760.0
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "heading",
-                  "value": 1
-                },
-                "name": "Deals",
-                "text": "Deals",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
               },
               {
                 "tag": {
                   "type": "section"
                 },
-                "name": "Add",
+                "name": "Add a deal",
                 "text": null,
                 "layout": {
                   "type": "stack",
@@ -5023,30 +4239,20 @@
                     "children": [
                       {
                         "tag": {
-                          "type": "label",
-                          "value": {}
-                        },
-                        "name": "Contact's code label",
-                        "text": "Contact's code",
-                        "layout": {
-                          "type": "stack",
+                          "type": "input",
                           "value": {
-                            "direction": "column",
-                            "gap": 4.0,
-                            "wrap": false,
-                            "padding": [
-                              0.0,
-                              0.0,
-                              0.0,
-                              0.0
-                            ],
-                            "main": "start",
-                            "cross": "start"
+                            "kind": "hidden",
+                            "name": "contact",
+                            "from": "id"
                           }
                         },
+                        "name": "Contact field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
                         "width": {
-                          "type": "max",
-                          "value": 480.0
+                          "type": "auto"
                         },
                         "height": {
                           "type": "auto"
@@ -5057,36 +4263,7 @@
                           "fontSize": null
                         },
                         "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "input",
-                              "value": {
-                                "kind": "text",
-                                "name": "code",
-                                "required": true
-                              }
-                            },
-                            "name": "Code field",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "fill"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
+                        "children": []
                       },
                       {
                         "tag": {
@@ -5513,18 +4690,454 @@
                     ]
                   }
                 ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "sales"
+        },
+        "item": "contacts"
+      },
+      {
+        "slug": "deals",
+        "title": "Deals",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "row",
+                "gap": 16.0,
+                "wrap": true,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "spaceBetween",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "ul"
+                    },
+                    "name": "Links",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 28.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "center"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "leads"
+                                }
+                              }
+                            },
+                            "name": "Requests link",
+                            "text": "Requests",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "contacts"
+                                }
+                              }
+                            },
+                            "name": "Contacts link",
+                            "text": "Contacts",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "deals"
+                                }
+                              }
+                            },
+                            "name": "Deals link",
+                            "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "calendar"
+                                }
+                              }
+                            },
+                            "name": "Calendar link",
+                            "text": "Calendar",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
               },
               {
                 "tag": {
-                  "type": "section"
+                  "type": "signOut"
                 },
-                "name": "By month",
+                "name": "Sign out button",
+                "text": "Sign out",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 24.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "start",
+                "cross": "stretch"
+              }
+            },
+            "width": {
+              "type": "max",
+              "value": 760.0
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Deals",
+                "text": "Deals",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Text",
+                "text": "Every deal, by the month an answer is expected. To add one, open its contact.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "repeat",
+                  "value": {
+                    "collection": "deals",
+                    "group": {
+                      "field": "expected",
+                      "by": "month"
+                    }
+                  }
+                },
+                "name": "Rows",
                 "text": null,
                 "layout": {
                   "type": "stack",
                   "value": {
                     "direction": "column",
-                    "gap": 12.0,
+                    "gap": 16.0,
                     "wrap": false,
                     "padding": [
                       0.0,
@@ -5551,57 +5164,12 @@
                 "children": [
                   {
                     "tag": {
-                      "type": "heading",
-                      "value": 2
+                      "type": "article"
                     },
-                    "name": "By the month an answer is expected",
-                    "text": "By the month an answer is expected",
-                    "layout": {
-                      "type": "flow"
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": []
-                  },
-                  {
-                    "tag": {
-                      "type": "repeat",
-                      "value": {
-                        "collection": "deals",
-                        "group": {
-                          "field": "expected",
-                          "by": "month",
-                          "level": 3
-                        }
-                      }
-                    },
-                    "name": "Rows",
+                    "name": "Deal",
                     "text": null,
                     "layout": {
-                      "type": "stack",
-                      "value": {
-                        "direction": "column",
-                        "gap": 16.0,
-                        "wrap": false,
-                        "padding": [
-                          0.0,
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "main": "start",
-                        "cross": "stretch"
-                      }
+                      "type": "flow"
                     },
                     "width": {
                       "type": "auto"
@@ -5618,9 +5186,10 @@
                     "children": [
                       {
                         "tag": {
-                          "type": "article"
+                          "type": "heading",
+                          "value": 3
                         },
-                        "name": "Deal",
+                        "name": "Title",
                         "text": null,
                         "layout": {
                           "type": "flow"
@@ -5640,10 +5209,18 @@
                         "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "row",
+                                  "value": {
+                                    "page": "deal"
+                                  }
+                                }
+                              }
                             },
-                            "name": "Deal",
-                            "text": "Deal: ",
+                            "name": "Deal link",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -5687,13 +5264,46 @@
                                 "children": []
                               }
                             ]
-                          },
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Contact",
+                        "text": "Contact: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "row",
+                                  "value": {
+                                    "page": "contact",
+                                    "row": "contact"
+                                  }
+                                }
+                              }
                             },
-                            "name": "Contact",
-                            "text": "Contact: ",
+                            "name": "Contact link",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -5714,7 +5324,7 @@
                                 "tag": {
                                   "type": "hole",
                                   "value": {
-                                    "name": "contact_name"
+                                    "name": "contact.name"
                                   }
                                 },
                                 "name": "",
@@ -5737,13 +5347,40 @@
                                 "children": []
                               }
                             ]
-                          },
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Stage",
+                        "text": "Stage: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "hole",
+                              "value": {
+                                "name": "stage"
+                              }
                             },
-                            "name": "Stage",
-                            "text": "Stage: ",
+                            "name": "",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -5759,41 +5396,41 @@
                               "fontSize": null
                             },
                             "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "stage"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
-                          },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Amount",
+                        "text": "Amount: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "hole",
+                              "value": {
+                                "name": "amount"
+                              }
                             },
-                            "name": "Amount",
-                            "text": "Amount: ",
+                            "name": "",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -5809,41 +5446,41 @@
                               "fontSize": null
                             },
                             "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "amount"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
-                          },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Expected",
+                        "text": "Expected: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
                           {
                             "tag": {
-                              "type": "p"
+                              "type": "hole",
+                              "value": {
+                                "name": "expected"
+                              }
                             },
-                            "name": "Expected",
-                            "text": "Expected: ",
+                            "name": "",
+                            "text": null,
                             "layout": {
                               "type": "flow"
                             },
@@ -5859,34 +5496,7 @@
                               "fontSize": null
                             },
                             "at": {},
-                            "children": [
-                              {
-                                "tag": {
-                                  "type": "hole",
-                                  "value": {
-                                    "name": "expected"
-                                  }
-                                },
-                                "name": "",
-                                "text": null,
-                                "layout": {
-                                  "type": "flow"
-                                },
-                                "width": {
-                                  "type": "auto"
-                                },
-                                "height": {
-                                  "type": "auto"
-                                },
-                                "style": {
-                                  "background": null,
-                                  "color": null,
-                                  "fontSize": null
-                                },
-                                "at": {},
-                                "children": []
-                              }
-                            ]
+                            "children": []
                           }
                         ]
                       }
@@ -6806,12 +6416,18 @@
                 "children": [
                   {
                     "tag": {
-                      "type": "hole",
+                      "type": "a",
                       "value": {
-                        "name": "contact_name"
+                        "href": {
+                          "type": "row",
+                          "value": {
+                            "page": "contact",
+                            "row": "contact"
+                          }
+                        }
                       }
                     },
-                    "name": "",
+                    "name": "Contact link",
                     "text": null,
                     "layout": {
                       "type": "flow"
@@ -6828,7 +6444,34 @@
                       "fontSize": null
                     },
                     "at": {},
-                    "children": []
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "contact.name"
+                          }
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
                   }
                 ]
               },
@@ -7019,920 +6662,6 @@
           "name": "sales"
         },
         "item": "deals"
-      },
-      {
-        "slug": "code-taken",
-        "title": "That code is taken",
-        "body": [
-          {
-            "tag": {
-              "type": "header"
-            },
-            "name": "Top",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "row",
-                "gap": 16.0,
-                "wrap": true,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "spaceBetween",
-                "cross": "center"
-              }
-            },
-            "width": {
-              "type": "auto"
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "nav"
-                },
-                "name": "Main navigation",
-                "text": null,
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": [
-                  {
-                    "tag": {
-                      "type": "ul"
-                    },
-                    "name": "Links",
-                    "text": null,
-                    "layout": {
-                      "type": "stack",
-                      "value": {
-                        "direction": "row",
-                        "gap": 28.0,
-                        "wrap": true,
-                        "padding": [
-                          0.0,
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "main": "start",
-                        "cross": "center"
-                      }
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": [
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "leads"
-                                }
-                              }
-                            },
-                            "name": "Requests link",
-                            "text": "Requests",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "contacts"
-                                }
-                              }
-                            },
-                            "name": "Contacts link",
-                            "text": "Contacts",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "deals"
-                                }
-                              }
-                            },
-                            "name": "Deals link",
-                            "text": "Deals",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "calendar"
-                                }
-                              }
-                            },
-                            "name": "Calendar link",
-                            "text": "Calendar",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "tag": {
-                  "type": "signOut"
-                },
-                "name": "Sign out button",
-                "text": "Sign out",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              }
-            ]
-          },
-          {
-            "tag": {
-              "type": "main"
-            },
-            "name": "Content",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "column",
-                "gap": 24.0,
-                "wrap": false,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "start",
-                "cross": "stretch"
-              }
-            },
-            "width": {
-              "type": "max",
-              "value": 760.0
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "heading",
-                  "value": 1
-                },
-                "name": "That code is taken",
-                "text": "That code is taken",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              },
-              {
-                "tag": {
-                  "type": "p"
-                },
-                "name": "Text",
-                "text": "Another contact has that code, so nothing was saved. Go back and choose another.",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              },
-              {
-                "tag": {
-                  "type": "a",
-                  "value": {
-                    "href": {
-                      "type": "page",
-                      "value": "contacts"
-                    }
-                  }
-                },
-                "name": "Contacts link",
-                "text": "Contacts",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              }
-            ]
-          }
-        ],
-        "access": {
-          "type": "role",
-          "name": "sales"
-        }
-      },
-      {
-        "slug": "no-contact",
-        "title": "No contact has that code",
-        "body": [
-          {
-            "tag": {
-              "type": "header"
-            },
-            "name": "Top",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "row",
-                "gap": 16.0,
-                "wrap": true,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "spaceBetween",
-                "cross": "center"
-              }
-            },
-            "width": {
-              "type": "auto"
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "nav"
-                },
-                "name": "Main navigation",
-                "text": null,
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": [
-                  {
-                    "tag": {
-                      "type": "ul"
-                    },
-                    "name": "Links",
-                    "text": null,
-                    "layout": {
-                      "type": "stack",
-                      "value": {
-                        "direction": "row",
-                        "gap": 28.0,
-                        "wrap": true,
-                        "padding": [
-                          0.0,
-                          0.0,
-                          0.0,
-                          0.0
-                        ],
-                        "main": "start",
-                        "cross": "center"
-                      }
-                    },
-                    "width": {
-                      "type": "auto"
-                    },
-                    "height": {
-                      "type": "auto"
-                    },
-                    "style": {
-                      "background": null,
-                      "color": null,
-                      "fontSize": null
-                    },
-                    "at": {},
-                    "children": [
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "leads"
-                                }
-                              }
-                            },
-                            "name": "Requests link",
-                            "text": "Requests",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "contacts"
-                                }
-                              }
-                            },
-                            "name": "Contacts link",
-                            "text": "Contacts",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "deals"
-                                }
-                              }
-                            },
-                            "name": "Deals link",
-                            "text": "Deals",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      },
-                      {
-                        "tag": {
-                          "type": "li"
-                        },
-                        "name": "Item",
-                        "text": null,
-                        "layout": {
-                          "type": "flow"
-                        },
-                        "width": {
-                          "type": "auto"
-                        },
-                        "height": {
-                          "type": "auto"
-                        },
-                        "style": {
-                          "background": null,
-                          "color": null,
-                          "fontSize": null
-                        },
-                        "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "a",
-                              "value": {
-                                "href": {
-                                  "type": "page",
-                                  "value": "calendar"
-                                }
-                              }
-                            },
-                            "name": "Calendar link",
-                            "text": "Calendar",
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "tag": {
-                  "type": "signOut"
-                },
-                "name": "Sign out button",
-                "text": "Sign out",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              }
-            ]
-          },
-          {
-            "tag": {
-              "type": "main"
-            },
-            "name": "Content",
-            "text": null,
-            "layout": {
-              "type": "stack",
-              "value": {
-                "direction": "column",
-                "gap": 24.0,
-                "wrap": false,
-                "padding": [
-                  24.0,
-                  24.0,
-                  24.0,
-                  24.0
-                ],
-                "main": "start",
-                "cross": "stretch"
-              }
-            },
-            "width": {
-              "type": "max",
-              "value": 760.0
-            },
-            "height": {
-              "type": "auto"
-            },
-            "style": {
-              "background": null,
-              "color": null,
-              "fontSize": null
-            },
-            "at": {},
-            "children": [
-              {
-                "tag": {
-                  "type": "heading",
-                  "value": 1
-                },
-                "name": "No contact has that code",
-                "text": "No contact has that code",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              },
-              {
-                "tag": {
-                  "type": "p"
-                },
-                "name": "Text",
-                "text": "Nothing was saved. Check the code in Contacts, or add the contact first.",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              },
-              {
-                "tag": {
-                  "type": "a",
-                  "value": {
-                    "href": {
-                      "type": "page",
-                      "value": "contacts"
-                    }
-                  }
-                },
-                "name": "Contacts link",
-                "text": "Contacts",
-                "layout": {
-                  "type": "flow"
-                },
-                "width": {
-                  "type": "auto"
-                },
-                "height": {
-                  "type": "auto"
-                },
-                "style": {
-                  "background": null,
-                  "color": null,
-                  "fontSize": null
-                },
-                "at": {},
-                "children": []
-              }
-            ]
-          }
-        ],
-        "access": {
-          "type": "role",
-          "name": "sales"
-        }
       }
     ],
     "breakpoints": [],
@@ -7990,14 +6719,6 @@
               "kind": {
                 "type": "text",
                 "max": 120
-              },
-              "required": true
-            },
-            {
-              "name": "code",
-              "kind": {
-                "type": "text",
-                "max": 40
               },
               "required": true
             },
@@ -8087,14 +6808,6 @@
               "kind": {
                 "type": "ref",
                 "collection": "contacts"
-              },
-              "required": true
-            },
-            {
-              "name": "contact_name",
-              "kind": {
-                "type": "text",
-                "max": 120
               },
               "required": true
             },
@@ -8263,140 +6976,6 @@
           ]
         },
         {
-          "id": "find_contact",
-          "trigger": {
-            "type": "form"
-          },
-          "start": "check",
-          "nodes": [
-            {
-              "id": "check",
-              "kind": {
-                "type": "validate",
-                "fields": [
-                  {
-                    "name": "code",
-                    "kind": {
-                      "type": "text",
-                      "max": 40
-                    },
-                    "required": true
-                  }
-                ]
-              },
-              "inputs": {
-                "code": {
-                  "node": "trigger",
-                  "output": "code"
-                }
-              },
-              "next": {
-                "next": "find"
-              }
-            },
-            {
-              "id": "find",
-              "kind": {
-                "type": "list",
-                "collection": "contacts",
-                "filter": "code",
-                "limit": 1
-              },
-              "inputs": {
-                "value": {
-                  "node": "check",
-                  "output": "code"
-                }
-              },
-              "next": {
-                "next": "found"
-              }
-            },
-            {
-              "id": "found",
-              "kind": {
-                "type": "forEach"
-              },
-              "inputs": {
-                "items": {
-                  "node": "find",
-                  "output": "items"
-                }
-              },
-              "next": {
-                "each": "get",
-                "done": "missing"
-              }
-            },
-            {
-              "id": "get",
-              "kind": {
-                "type": "get",
-                "collection": "contacts"
-              },
-              "inputs": {
-                "id": {
-                  "node": "found",
-                  "output": "item"
-                }
-              },
-              "next": {
-                "next": "open"
-              }
-            },
-            {
-              "id": "open",
-              "kind": {
-                "type": "respond",
-                "response": {
-                  "type": "page",
-                  "page": "contact",
-                  "values": {
-                    "code": {
-                      "node": "get",
-                      "output": "code"
-                    },
-                    "company": {
-                      "node": "get",
-                      "output": "company"
-                    },
-                    "contact": {
-                      "node": "found",
-                      "output": "item"
-                    },
-                    "email": {
-                      "node": "get",
-                      "output": "email"
-                    },
-                    "name": {
-                      "node": "get",
-                      "output": "name"
-                    },
-                    "phone": {
-                      "node": "get",
-                      "output": "phone"
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "id": "missing",
-              "kind": {
-                "type": "respond",
-                "response": {
-                  "type": "page",
-                  "page": "no-contact"
-                }
-              }
-            }
-          ],
-          "access": {
-            "type": "role",
-            "name": "sales"
-          }
-        },
-        {
           "id": "add_contact",
           "trigger": {
             "type": "form"
@@ -8413,14 +6992,6 @@
                     "kind": {
                       "type": "text",
                       "max": 120
-                    },
-                    "required": true
-                  },
-                  {
-                    "name": "code",
-                    "kind": {
-                      "type": "text",
-                      "max": 40
                     },
                     "required": true
                   },
@@ -8447,10 +7018,6 @@
                 ]
               },
               "inputs": {
-                "code": {
-                  "node": "trigger",
-                  "output": "code"
-                },
                 "company": {
                   "node": "trigger",
                   "output": "company"
@@ -8469,51 +7036,7 @@
                 }
               },
               "next": {
-                "next": "find"
-              }
-            },
-            {
-              "id": "find",
-              "kind": {
-                "type": "list",
-                "collection": "contacts",
-                "filter": "code",
-                "limit": 1
-              },
-              "inputs": {
-                "value": {
-                  "node": "check",
-                  "output": "code"
-                }
-              },
-              "next": {
-                "next": "found"
-              }
-            },
-            {
-              "id": "found",
-              "kind": {
-                "type": "forEach"
-              },
-              "inputs": {
-                "items": {
-                  "node": "find",
-                  "output": "items"
-                }
-              },
-              "next": {
-                "each": "taken",
-                "done": "store"
-              }
-            },
-            {
-              "id": "taken",
-              "kind": {
-                "type": "respond",
-                "response": {
-                  "type": "page",
-                  "page": "code-taken"
-                }
+                "next": "store"
               }
             },
             {
@@ -8523,10 +7046,6 @@
                 "collection": "contacts"
               },
               "inputs": {
-                "code": {
-                  "node": "check",
-                  "output": "code"
-                },
                 "company": {
                   "node": "check",
                   "output": "company"
@@ -8545,16 +7064,22 @@
                 }
               },
               "next": {
-                "next": "back"
+                "next": "open"
               }
             },
             {
-              "id": "back",
+              "id": "open",
               "kind": {
                 "type": "respond",
                 "response": {
-                  "type": "redirect",
-                  "to": "/contacts.html"
+                  "type": "page",
+                  "page": "contact",
+                  "values": {
+                    "id": {
+                      "node": "store",
+                      "output": "id"
+                    }
+                  }
                 }
               }
             }
@@ -8577,10 +7102,10 @@
                 "type": "validate",
                 "fields": [
                   {
-                    "name": "code",
+                    "name": "contact",
                     "kind": {
-                      "type": "text",
-                      "max": 40
+                      "type": "ref",
+                      "collection": "contacts"
                     },
                     "required": true
                   },
@@ -8615,9 +7140,9 @@
                 ]
               },
               "inputs": {
-                "code": {
+                "contact": {
                   "node": "trigger",
-                  "output": "code"
+                  "output": "contact"
                 },
                 "day": {
                   "node": "trigger",
@@ -8633,41 +7158,7 @@
                 }
               },
               "next": {
-                "next": "find"
-              }
-            },
-            {
-              "id": "find",
-              "kind": {
-                "type": "list",
-                "collection": "contacts",
-                "filter": "code",
-                "limit": 1
-              },
-              "inputs": {
-                "value": {
-                  "node": "check",
-                  "output": "code"
-                }
-              },
-              "next": {
-                "next": "found"
-              }
-            },
-            {
-              "id": "found",
-              "kind": {
-                "type": "forEach"
-              },
-              "inputs": {
-                "items": {
-                  "node": "find",
-                  "output": "items"
-                }
-              },
-              "next": {
-                "each": "get",
-                "done": "missing"
+                "next": "get"
               }
             },
             {
@@ -8678,8 +7169,8 @@
               },
               "inputs": {
                 "id": {
-                  "node": "found",
-                  "output": "item"
+                  "node": "check",
+                  "output": "contact"
                 }
               },
               "next": {
@@ -8698,8 +7189,8 @@
                   "output": "person.name"
                 },
                 "contact": {
-                  "node": "found",
-                  "output": "item"
+                  "node": "check",
+                  "output": "contact"
                 },
                 "day": {
                   "node": "check",
@@ -8726,41 +7217,11 @@
                   "type": "page",
                   "page": "contact",
                   "values": {
-                    "code": {
-                      "node": "get",
-                      "output": "code"
-                    },
-                    "company": {
-                      "node": "get",
-                      "output": "company"
-                    },
-                    "contact": {
-                      "node": "found",
-                      "output": "item"
-                    },
-                    "email": {
-                      "node": "get",
-                      "output": "email"
-                    },
-                    "name": {
-                      "node": "get",
-                      "output": "name"
-                    },
-                    "phone": {
-                      "node": "get",
-                      "output": "phone"
+                    "id": {
+                      "node": "check",
+                      "output": "contact"
                     }
                   }
-                }
-              }
-            },
-            {
-              "id": "missing",
-              "kind": {
-                "type": "respond",
-                "response": {
-                  "type": "page",
-                  "page": "no-contact"
                 }
               }
             }
@@ -8783,10 +7244,10 @@
                 "type": "validate",
                 "fields": [
                   {
-                    "name": "code",
+                    "name": "contact",
                     "kind": {
-                      "type": "text",
-                      "max": 40
+                      "type": "ref",
+                      "collection": "contacts"
                     },
                     "required": true
                   },
@@ -8834,9 +7295,9 @@
                   "node": "trigger",
                   "output": "amount"
                 },
-                "code": {
+                "contact": {
                   "node": "trigger",
-                  "output": "code"
+                  "output": "contact"
                 },
                 "expected": {
                   "node": "trigger",
@@ -8852,41 +7313,7 @@
                 }
               },
               "next": {
-                "next": "find"
-              }
-            },
-            {
-              "id": "find",
-              "kind": {
-                "type": "list",
-                "collection": "contacts",
-                "filter": "code",
-                "limit": 1
-              },
-              "inputs": {
-                "value": {
-                  "node": "check",
-                  "output": "code"
-                }
-              },
-              "next": {
-                "next": "found"
-              }
-            },
-            {
-              "id": "found",
-              "kind": {
-                "type": "forEach"
-              },
-              "inputs": {
-                "items": {
-                  "node": "find",
-                  "output": "items"
-                }
-              },
-              "next": {
-                "each": "get",
-                "done": "missing"
+                "next": "get"
               }
             },
             {
@@ -8897,8 +7324,8 @@
               },
               "inputs": {
                 "id": {
-                  "node": "found",
-                  "output": "item"
+                  "node": "check",
+                  "output": "contact"
                 }
               },
               "next": {
@@ -8917,12 +7344,8 @@
                   "output": "amount"
                 },
                 "contact": {
-                  "node": "found",
-                  "output": "item"
-                },
-                "contact_name": {
-                  "node": "get",
-                  "output": "name"
+                  "node": "check",
+                  "output": "contact"
                 },
                 "expected": {
                   "node": "check",
@@ -8938,26 +7361,22 @@
                 }
               },
               "next": {
-                "next": "back"
+                "next": "open"
               }
             },
             {
-              "id": "back",
-              "kind": {
-                "type": "respond",
-                "response": {
-                  "type": "redirect",
-                  "to": "/deals.html"
-                }
-              }
-            },
-            {
-              "id": "missing",
+              "id": "open",
               "kind": {
                 "type": "respond",
                 "response": {
                   "type": "page",
-                  "page": "no-contact"
+                  "page": "contact",
+                  "values": {
+                    "id": {
+                      "node": "check",
+                      "output": "contact"
+                    }
+                  }
                 }
               }
             }

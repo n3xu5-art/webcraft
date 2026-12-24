@@ -16,12 +16,13 @@ use webcraft_model::{Access, Profile, ProviderKind, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
-/// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed.
-const STAFF: [(&str, &[(&str, &str)]); 4] = [
-    ("/contacts/find", &[("code", "ada-park")]),
-    ("/contacts/add", &[("name", "Ada Park"), ("code", "ada-park")]),
-    ("/contacts/log", &[("code", "ada-park"), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
-    ("/deals/add", &[("code", "ada-park"), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
+/// The id of no row, shaped as one.
+const NOBODY: &str = "00000000000000000000000000000000";
+/// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed and its contact were there.
+const STAFF: [(&str, &[(&str, &str)]); 3] = [
+    ("/contacts/add", &[("name", "Ada Park")]),
+    ("/contacts/log", &[("contact", NOBODY), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
+    ("/deals/add", &[("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
 ];
 
 /// Every `.webcraft` file of `samples/`, one folder down.
@@ -98,6 +99,20 @@ impl Server {
         let body = form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
         let headers = [("Cookie", cookie), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")];
         self.request("POST", path, &headers, body.as_bytes()).await
+    }
+
+    /// Adds a contact and gives the address of its page.
+    async fn contact(&self, cookie: &str, name: &str) -> String {
+        let added = self.post("/contacts/add", cookie, &[("name", name), ("company", "Lantern Cafe"), ("email", ""), ("phone", "")]).await;
+        assert_eq!(added.status, 303, "{}", added.text());
+        added.header("location").expect("the contact's page").to_owned()
+    }
+
+    /// What the hidden field `name` of the page `path` holds.
+    async fn hidden(&self, path: &str, cookie: &str, name: &str) -> String {
+        let page = self.get(path, cookie).await.text();
+        let start = format!("name=\"{name}\" value=\"");
+        page.split_once(&start).and_then(|(_, rest)| rest.split('"').next()).unwrap_or_else(|| panic!("no {name} in {page}")).to_owned()
     }
 
     /// Follows every address of the site's own that `page` holds, as a browser that was given the page at `at` would.
@@ -217,56 +232,53 @@ async fn a_request_for_a_quote_is_read_by_the_sales_team_and_nobody_else() {
 #[tokio::test]
 async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
     let s = crm("crm-refused").await;
+    let ada = s.contact(&s.seller("kit").await, "Ada Park").await;
     let member = s.sign_up("sam").await;
     for who in ["", member.as_str()] {
         let refused = if who.is_empty() { 303 } else { 403 };
         for (path, sent) in STAFF {
             assert_eq!(s.post(path, who, sent).await.status, refused, "{path}");
         }
-        for page in ["leads", "contacts", "contact", "deals", "calendar", "code-taken", "no-contact"] {
-            assert_eq!(s.get(&format!("/{page}.html"), who).await.status, refused, "{page}");
+        for page in ["/leads.html", "/contacts.html", "/deals.html", "/calendar.html", ada.as_str()] {
+            let r = s.get(page, who).await;
+            assert!(r.status == refused && !r.text().contains("Ada Park"), "{page}: {}", r.text());
         }
     }
-    for table in ["contacts", "activities", "deals"] {
-        assert_eq!(s.count(table).await, 0, "{table}");
-    }
+    assert_eq!((s.count("contacts").await, s.count("activities").await, s.count("deals").await), (1, 0, 0));
     s.running.stop().await;
 }
 
 #[tokio::test]
-async fn a_contact_keeps_its_own_history_and_deals() {
+async fn a_contacts_page_is_reached_from_the_list_and_has_its_own_history_and_deals() {
     let s = crm("crm-contact").await;
     let kit = s.seller("kit").await;
-    let add = |name: &'static str, code: &'static str| [("name", name), ("code", code), ("company", "Lantern Cafe"), ("email", ""), ("phone", "")];
-    for contact in [add("Ada Park", "ada-park"), add("Bo Reyes", "bo-reyes")] {
-        let added = s.post("/contacts/add", &kit, &contact).await;
-        assert_eq!((added.status, added.header("location")), (303, Some("/contacts.html")), "{}", added.text());
-    }
-    // A code names one contact, since it is how the forms find one.
-    let taken = s.post("/contacts/add", &kit, &add("Another Ada", "ada-park")).await;
-    assert!(taken.text().contains("That code is taken"), "{}", taken.text());
-    // The form's address is a folder down from the page that answers it.
-    s.follow_all("/contacts/add", &taken, &kit).await;
-    assert_eq!(s.count("contacts").await, 2);
+    let (ada, bo) = (s.contact(&kit, "Ada <i>Park</i>").await, s.contact(&kit, "Bo Reyes").await);
+    let list = s.get("/contacts.html", &kit).await.text();
+    assert!(list.contains(&format!("<a href=\"{ada}\">Ada &lt;i&gt;Park&lt;/i&gt;</a>")) && list.contains(&bo), "each opens from the list: {list}");
 
-    for (code, day, note) in
-        [("ada-park", "2027-01-05", "Wants matte paper"), ("ada-park", "2027-01-09", "Sent a sample"), ("bo-reyes", "2027-01-06", "Left a message")]
+    for (who, day, note) in [(&ada, "2027-01-05", "Wants matte paper"), (&ada, "2027-01-09", "Sent a sample"), (&bo, "2027-01-06", "Left a message")]
     {
-        let logged = s.post("/contacts/log", &kit, &[("code", code), ("how", "Call"), ("day", day), ("note", note)]).await;
-        assert!(logged.status == 200 && logged.text().contains(note), "it answers with the contact's page: {}", logged.text());
+        // The form on the page says whose page it is: what a browser would send back.
+        let id = s.hidden(who, &kit, "contact").await;
+        let logged = s.post("/contacts/log", &kit, &[("contact", &id), ("how", "Call"), ("day", day), ("note", note)]).await;
+        assert_eq!((logged.status, logged.header("location")), (303, Some(who.as_str())), "back to the page it was sent from: {}", logged.text());
     }
-    let deal = [("code", "ada-park"), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
-    assert_eq!(s.post("/deals/add", &kit, &deal).await.header("location"), Some("/deals.html"));
+    let id = s.hidden(&ada, &kit, "contact").await;
+    let deal = [("contact", id.as_str()), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
+    assert_eq!(s.post("/deals/add", &kit, &deal).await.header("location"), Some(ada.as_str()));
 
-    let ada = s.post("/contacts/find", &kit, &[("code", "ada-park")]).await.text();
-    let (newest, oldest) = (ada.find("Sent a sample"), ada.find("Wants matte paper"));
-    assert!(newest.is_some() && newest < oldest, "newest first: {ada}");
+    let page = s.get(&ada, &kit).await;
+    // Its address is a folder down, and what it links to still opens.
+    s.follow_all(&ada, &page, &kit).await;
+    let page = page.text();
+    let (newest, oldest) = (page.find("Sent a sample"), page.find("Wants matte paper"));
+    assert!(newest.is_some() && newest < oldest, "newest first: {page}");
     // A label and its value may be on two lines of the HTML, which a browser shows as one.
-    let read = ada.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(read.contains("Contact: Ada Park") && read.contains("Written by: kit") && read.contains("Deal: Spring posters"), "{ada}");
-    assert!(!ada.contains("Left a message") && !ada.contains("Bo Reyes"), "another contact's history: {ada}");
-    let bo = s.post("/contacts/find", &kit, &[("code", "bo-reyes")]).await.text();
-    assert!(bo.contains("Left a message") && !bo.contains("Spring posters"), "{bo}");
+    let read = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(read.contains("Written by: kit") && read.contains("Spring posters"), "{page}");
+    assert!(!page.contains("Left a message") && !page.contains("Bo Reyes"), "another contact's history: {page}");
+    let page = s.get(&bo, &kit).await.text();
+    assert!(page.contains("Left a message") && !page.contains("Spring posters"), "{page}");
     s.running.stop().await;
 }
 
@@ -275,32 +287,35 @@ async fn nothing_is_kept_for_a_contact_that_is_not_there() {
     let s = crm("crm-missing").await;
     let kit = s.seller("kit").await;
     for (path, sent) in STAFF.iter().filter(|(path, _)| *path != "/contacts/add") {
-        let r = s.post(path, &kit, sent).await;
-        assert!(r.text().contains("No contact has that code"), "{path}: {}", r.text());
+        assert_eq!(s.post(path, &kit, sent).await.status, 404, "{path}");
     }
     assert_eq!((s.count("activities").await, s.count("deals").await), (0, 0));
+    assert_eq!(s.get(&format!("/contact/{NOBODY}"), &kit).await.status, 404);
     s.running.stop().await;
 }
 
 #[tokio::test]
-async fn a_deal_is_listed_under_its_month_and_on_the_calendar() {
+async fn a_deal_is_listed_under_its_month_and_on_the_calendar_with_its_contacts_name() {
     let s = crm("crm-deals").await;
     let kit = s.seller("kit").await;
-    s.post("/contacts/add", &kit, &[("name", "Ada Park"), ("code", "ada-park")]).await;
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = s.hidden(&ada, &kit, "contact").await;
     for (title, expected) in [("Zine run", "2027-03-02"), ("Spring posters", "2027-02-10")] {
-        let deal = [("code", "ada-park"), ("title", title), ("amount", "120"), ("stage", "New"), ("expected", expected)];
+        let deal = [("contact", id.as_str()), ("title", title), ("amount", "120"), ("stage", "New"), ("expected", expected)];
         assert_eq!(s.post("/deals/add", &kit, &deal).await.status, 303, "{title}");
     }
     let list = s.get("/deals.html", &kit).await.text();
     let places: Vec<Option<usize>> = ["February 2027", "Spring posters", "March 2027", "Zine run"].iter().map(|t| list.find(t)).collect();
     assert!(places.iter().all(Option::is_some) && places.is_sorted(), "by month, soonest first: {list}");
+    let named = format!("<a href=\"{ada}\">Ada Park</a>");
+    assert_eq!(list.matches(&named).count(), 2, "each names its contact, from the contact's own row: {list}");
 
     let month = s.get("/calendar.html?month=2027-02", &kit).await.text();
     assert!(month.contains("Spring posters") && !month.contains("Zine run"), "{month}");
     let link = month.split_once("href=\"/deal/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the deal");
     let deal = s.get(&format!("/deal/{link}"), &kit).await;
     s.follow_all(&format!("/deal/{link}"), &deal, &kit).await;
-    assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains("Ada Park"), "{}", deal.text());
+    assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains(&named), "{}", deal.text());
     assert_eq!(s.get(&format!("/deal/{link}"), "").await.status, 303, "a deal's own page is for the sales team too");
     s.running.stop().await;
 }

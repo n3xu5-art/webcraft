@@ -527,6 +527,7 @@ impl NodeKind {
 pub enum Response {
     /// A page of the site, by its slug, with `values`: the page's inputs ([`crate::Page::inputs`]) by name, each wired like a node's
     /// input (WC-28a, `docs/design.md` §24.1). Left out of the file when empty. The node's own `inputs` stay empty: these are its inputs.
+    /// An item page's one value is `id`, a row of its collection: the visitor is sent to that row's address (WC-38b).
     Page {
         page: String,
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -875,7 +876,12 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
         NodeKind::Respond { response: Response::Json { fields } } => of_fields(fields),
         // The page's declared inputs (WC-28a). A page the site doesn't have is `node_config_ok`'s to refuse.
         NodeKind::Respond { response: Response::Page { page, .. } } => {
-            site.pages.iter().find(|p| p.slug == *page).map_or_else(Vec::new, |p| of_fields(&p.inputs))
+            let target = site.pages.iter().find(|p| p.slug == *page);
+            match target.and_then(|p| p.item.as_ref()) {
+                // An item page is answered at the address of one row (WC-38b).
+                Some(c) => vec![Socket { name: "id".to_owned(), want: Want::Kind(FieldKind::Ref { collection: c.clone() }), required: true }],
+                None => target.map_or_else(Vec::new, |p| of_fields(&p.inputs)),
+            }
         }
         NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
         NodeKind::Notify { .. } => {

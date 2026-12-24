@@ -173,7 +173,18 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "hole",
                     string(
-                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there. contact.name follows the reference contact.",
+                    ),
+                ),
+                variant(
+                    "row",
+                    obj(
+                        json!({
+                            "page": string("An item page, by its slug: it shows one row of the row's collection, and everyone who sees the link may open it."),
+                            "row": string("Which row, where the link stands: id for that row itself, or a reference's name for the row it refers to. Left out: id."),
+                        }),
+                        &["page"],
+                        "One row's own page, /page/id: webcraft-cli serve writes the address.",
                     ),
                 ),
             ]),
@@ -241,6 +252,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                             "value": json!({"type": "string", "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "The starting value; what a radio or hidden field sends (required for those); what a checkbox sends when ticked."}),
                             "min": json!({"type": "string", "description": "The smallest number, or the earliest day as YYYY-MM-DD. Number and date only."}),
                             "max": json!({"type": "string", "description": "The largest number, or the latest day as YYYY-MM-DD. Number and date only."}),
+                            "from": string("Hidden only, in place of value: the hole whose value it sends, filled by webcraft-cli serve, such as id on an item page. The flow must check it like anything a browser sends."),
                         }),
                         &["kind", "name"],
                         "A field. It holds no children and no text. It needs a label (a wrapping one, or one that points at its id), or the check reports it.",
@@ -347,7 +359,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "hole",
                     obj(
-                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.")}),
+                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to.")}),
                         &["name"],
                         "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
                     ),
@@ -358,9 +370,9 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                         json!({
                             "collection": backend_name("The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict."),
                             "filter": nullable(obj(
-                                json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page.")}),
+                                json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page; on an item page, id or a field of its row.")}),
                                 &["field", "value"],
-                                "Keeps the rows whose field equals the page input.",
+                                "Keeps the rows whose field equals that value.",
                             )),
                             "order": nullable(obj(
                                 json!({"field": backend_name("A field of the collection."), "desc": boolean("Largest first.")}),
@@ -947,7 +959,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "page",
                     json!({
                         "page": string("A page of the site, by its slug."),
-                        "values": json!({"type": "object", "additionalProperties": def("input"), "maxProperties": webcraft_model::MAX_PAGE_INPUTS, "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have."}),
+                        "values": json!({"type": "object", "additionalProperties": def("input"), "maxProperties": webcraft_model::MAX_PAGE_INPUTS, "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have. An item page's one value is id, a row of its collection: the visitor is sent to that row's address."}),
                     }),
                     &["page"],
                     "A page of the site.",

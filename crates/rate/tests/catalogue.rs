@@ -80,12 +80,12 @@ fn figure() -> Element {
 
 /// A field of a form, as the entries place it: named by a label that wraps it.
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 /// A field the reader must fill in.
 fn required_input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn labelled(words: &str, control: Element) -> Element {

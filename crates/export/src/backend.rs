@@ -160,6 +160,11 @@ fn responses(site: &Site, flow: &Flow) -> Value {
     for node in &flow.nodes {
         if let NodeKind::Respond { response } = &node.kind {
             let (status, body) = match response {
+                // An item page is answered at its row's own address (WC-38b).
+                Response::Page { page, .. } if site.pages.iter().any(|p| p.slug == *page && p.item.is_some()) => (
+                    "303",
+                    json!({"description": format!("Redirects to the row's page, /{page}/{{id}}."), "headers": {"Location": {"schema": {"type": "string"}}}}),
+                ),
                 Response::Page { page, .. } => {
                     ("200", json!({"description": format!("The page {page}."), "content": {"text/html": {"schema": {"type": "string"}}}}))
                 }
@@ -176,7 +181,6 @@ fn responses(site: &Site, flow: &Flow) -> Value {
     if out.is_empty() {
         out.insert("204".to_owned(), json!({"description": "Done; nothing to send back."}));
     }
-    let _ = site;
     out.insert("400".to_owned(), json!({"description": "The request didn't match the fields: nothing ran."}));
     Value::Object(out.into_iter().collect())
 }

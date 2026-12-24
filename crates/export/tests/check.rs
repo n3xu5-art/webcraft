@@ -129,6 +129,12 @@ fn a_link_with_only_blank_text_is_an_empty_link() {
 }
 
 #[test]
+fn a_link_named_by_the_sites_data_is_not_an_empty_link() {
+    let body = vec![link_to("index", vec![Element::new(Tag::Hole { name: "title".into() }, "")])];
+    assert!(!checked(body).iter().any(|p| matches!(p, Problem::EmptyLink { .. })));
+}
+
+#[test]
 fn a_link_with_a_decorative_image_is_an_empty_link() {
     let image = Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Rule");
     let body = vec![main_with(vec![heading(1, "Title"), link_to("index", vec![image])])];

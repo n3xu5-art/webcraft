@@ -75,7 +75,17 @@ fn media(kind: webcraft_model::MediaKind, file: &str) -> Tag {
 
 /// A single-line text field, which a person then gives another type under Properties.
 fn field() -> Tag {
-    Tag::Input { kind: InputKind::Text, name: "field".to_owned(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input {
+        kind: InputKind::Text,
+        name: "field".to_owned(),
+        id: None,
+        required: false,
+        placeholder: None,
+        value: None,
+        min: None,
+        max: None,
+        from: None,
+    }
 }
 
 /// The element Insert places for an entry of [`all`]: named after it, and a disclosure with the label it must

@@ -733,8 +733,8 @@ fn part_of(site: &webcraft_model::Site, element: &Element, path: ElementPath, ch
         _ => None,
     };
     let goes_to = match &element.tag {
-        webcraft_model::Tag::A { href: webcraft_model::Href::Page(slug) } => Some(slug.clone()),
         webcraft_model::Tag::A { href: webcraft_model::Href::Url(url) } => Some(excerpt(url)),
+        webcraft_model::Tag::A { href } => href.page().map(str::to_owned),
         _ => None,
     };
     Part {

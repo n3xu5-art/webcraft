@@ -965,6 +965,8 @@ fn has_name(el: &Element, images: bool, depth: usize) -> bool {
     }
     match &el.tag {
         Tag::Img { alt: Alt::Text(t), .. } if images && !t.trim().is_empty() => return true,
+        // The site's data gives the words when the page is drawn.
+        Tag::Hole { .. } => return true,
         _ => {}
     }
     el.children.iter().any(|child| has_name(child, images, depth.saturating_add(1)))

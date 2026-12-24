@@ -8,7 +8,7 @@ use webcraft_export::{ExportError, Problem, check, export};
 use webcraft_model::{Element, InputKind, Page, Site, Tag};
 
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn labelled(words: &str, control: Tag) -> Element {

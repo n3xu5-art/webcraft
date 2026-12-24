@@ -167,6 +167,8 @@ pub struct InputFields<'a> {
     pub value: Option<&'a str>,
     pub min: Option<&'a str>,
     pub max: Option<&'a str>,
+    /// The hole a hidden field takes its value from.
+    pub from: Option<&'a str>,
 }
 
 /// The sentence for why an `input`'s fields can't be used, or `None`.
@@ -210,6 +212,14 @@ pub fn input_error(f: &InputFields<'_>) -> Option<String> {
         && lo > hi
     {
         return Some("the smallest is over the largest".to_owned());
+    }
+    if f.from.is_some() {
+        // Which names there are to take it from is the page's to say (`crate::data_pages_ok`).
+        return match (kind, f.value) {
+            (InputKind::Hidden, None) => None,
+            (InputKind::Hidden, Some(_)) => Some("a hidden field has a value or takes one from the site's data, not both".to_owned()),
+            _ => Some(format!("a {} field can't take its value from the site's data: only a hidden field can", kind.html())),
+        };
     }
     match (kind, f.value) {
         (InputKind::Radio | InputKind::Hidden, None) => {
@@ -347,7 +357,7 @@ fn field_error(el: &Element) -> Option<String> {
     match &el.tag {
         Tag::Form { action, .. } => action_ok(action).err(),
         Tag::Label { control } => label_error(control.as_deref()),
-        Tag::Input { kind, name, id, required, placeholder, value, min, max } => input_error(&InputFields {
+        Tag::Input { kind, name, id, required, placeholder, value, min, max, from } => input_error(&InputFields {
             kind: *kind,
             name,
             id: id.as_deref(),
@@ -356,6 +366,7 @@ fn field_error(el: &Element) -> Option<String> {
             value: value.as_deref(),
             min: min.as_deref(),
             max: max.as_deref(),
+            from: from.as_deref(),
         }),
         Tag::Textarea { name, id, placeholder, value, .. } => textarea_error(name, id.as_deref(), placeholder.as_deref(), value.as_deref()),
         Tag::Select { name, id, .. } => select_error(name, id.as_deref()),
