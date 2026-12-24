@@ -596,6 +596,7 @@ fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
         previous: None,
         labels: BTreeSet::new(),
         pointed_at: pointed_at(&page.body),
+        finds: webcraft_model::search_inputs(page),
         in_label: 0,
         found: Vec::new(),
     };
@@ -662,6 +663,8 @@ struct Walk<'a> {
     labels: BTreeSet<&'a str>,
     /// The ids of the controls a label on the page points at.
     pointed_at: BTreeSet<&'a str>,
+    /// The inputs the page is searched by (WC-38f).
+    finds: BTreeSet<&'a str>,
     /// How many labels the element being visited is inside.
     in_label: usize,
     found: Vec<Problem>,
@@ -798,7 +801,7 @@ impl<'a> Walk<'a> {
                 {
                     self.found.push(Problem::FormFlow { page: self.page.to_owned(), path: path.clone(), flow: flow.clone(), fault });
                 }
-                if action.is_empty() {
+                if action.is_empty() && !webcraft_model::is_search_form(el, &self.finds) {
                     self.found.push(Problem::FormNoAction { page: self.page.to_owned(), path: path.clone() });
                 }
                 if !holds_submit(el, depth) {

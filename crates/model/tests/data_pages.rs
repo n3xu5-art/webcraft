@@ -752,6 +752,7 @@ fn a_total_in_a_flow_takes_every_filter_but_one_of_a_page_and_a_text_has_an_inpu
         (flow(FilterBy::IsNot(Literal::Bool(true)), "title", None, "x"), "a value it can't have"),
         (flow(FilterBy::Value("wanted".into()), "title", None, "x"), "a flow has none"),
         (flow(FilterBy::Value(webcraft_model::ASKING.into()), "title", None, "x"), "a flow has none"),
+        (flow(finds("find", &[]), "title", None, "x"), "looks for what a visitor typed on a page"),
         (flow(FilterBy::BeforeDay(0), "day", Some("title"), "x"), "isn't a number field"),
         (flow(FilterBy::BeforeDay(0), "day", None, " "), "a text is 1 to"),
     ] {
@@ -762,6 +763,57 @@ fn a_total_in_a_flow_takes_every_filter_but_one_of_a_page_and_a_text_has_an_inpu
     assert_eq!(text_parts("{{a}} is {b}!"), [Ok("{"), Err("a"), Ok("} is "), Err("b"), Ok("!")]);
     assert_eq!(text_parts("{x and {y}"), [Ok("{x and "), Err("y")]);
     assert!(text_parts("").is_empty());
+}
+
+fn finds(input: &str, also: &[&str]) -> webcraft_model::FilterBy {
+    webcraft_model::FilterBy::Finds(webcraft_model::Finds { input: input.into(), also: also.iter().map(|&f| f.to_owned()).collect() })
+}
+
+#[test]
+fn a_search_is_of_text_by_an_empty_text_input_of_a_form_that_sends_to_nothing() {
+    use webcraft_model::{InputKind, is_search_form, search_inputs, searched};
+    let input = |name: &str, kind: InputKind, value: Option<&str>| {
+        let value = value.map(str::to_owned);
+        el(Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value, min: None, max: None, from: None }, "")
+    };
+    let form = |action: &str, kids: Vec<Element>| el(Tag::Form { action: action.into(), flow: None }, "").with_children(kids);
+    let page_of = |form: Element, by: webcraft_model::FilterBy, field: &str, more: Vec<Element>| {
+        let filter = Some(webcraft_model::RepeatFilter { field: field.into(), by, and: None });
+        let rows = Tag::Repeat { collection: "posts".into(), filter, order: None, limit: None, group: None, empty: None };
+        let mut site = site_with(
+            Some(Access::Anyone),
+            page("index", Access::Anyone, main_of([vec![form, el(rows, "").with_children(vec![hole("title")])], more].concat())),
+        );
+        site.backend.collections[0]
+            .fields
+            .extend([Field::new("day", FieldKind::Date), Field::new("price", FieldKind::Number { min: None, max: None, whole: false })]);
+        site
+    };
+    let find = |name: &str| form("", vec![input(name, InputKind::Text, None)]);
+    let good = page_of(find("find"), finds("find", &["body"]), "title", vec![]);
+    backend_ok(&good).expect("a title and a body");
+    assert_eq!(from_json(&to_json(&good).expect("saves")).expect("opens"), good);
+    let names = search_inputs(&good.pages[0]);
+    assert!(names.iter().eq(&["find"]) && is_search_form(&find("find"), &names) && !is_search_form(&find("else"), &names));
+    assert_eq!(
+        searched(&good).into_iter().map(|(c, f)| (c, f.into_iter().collect())).collect::<Vec<(_, Vec<_>)>>(),
+        [("posts", vec!["body", "title"])]
+    );
+    for (site, why) in [
+        (page_of(find("find"), finds("find", &["nothing"]), "title", vec![]), "\"nothing\", which isn't a field of it"),
+        (page_of(find("find"), finds("find", &["day"]), "title", vec![]), "looks for words in \"day\""),
+        (page_of(find("find"), finds("find", &[]), "price", vec![]), "looks for words in \"price\""),
+        (page_of(find("other"), finds("find", &[]), "title", vec![]), "which the page doesn't have"),
+        (page_of(find("after2"), finds("after2", &[]), "title", vec![]), "a name the page's own links use"),
+        (page_of(find("month"), finds("month", &[]), "title", vec![]), "a name the page's own links use"),
+        (page_of(find("find"), finds("find", &[]), "title", vec![find("find")]), "more than one"),
+        (page_of(form("/send", vec![input("find", InputKind::Text, None)]), finds("find", &[]), "title", vec![]), "no action and no flow"),
+        (page_of(form("", vec![input("find", InputKind::Email, None)]), finds("find", &[]), "title", vec![]), "a text input that starts empty"),
+        (page_of(form("", vec![input("find", InputKind::Text, Some("a"))]), finds("find", &[]), "title", vec![]), "a text input that starts empty"),
+    ] {
+        let said = refused(&site);
+        assert!(said.contains(why), "{why}: {said}");
+    }
 }
 
 #[test]

@@ -363,7 +363,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     }
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review, edit, fill };
+        let finds = webcraft_model::search_inputs(page);
+        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, finds, review, edit, fill };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
@@ -592,6 +593,8 @@ struct PageBuild<'a> {
     /// The path of the element being built.
     path: Vec<usize>,
     mains: usize,
+    /// The inputs the page is searched by (WC-38f).
+    finds: BTreeSet<&'a str>,
     /// Building a review draft: questions stay and every mark is written (`docs/design.md` §14.4).
     review: bool,
     /// Building an edit build: an element whose words are its own is marked for the editing layer ([`edit::PATH_ATTR`]).
@@ -767,6 +770,10 @@ impl PageBuild<'_> {
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
             Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
+            // What was typed in a search stays in it.
+            Tag::Input { name, .. } if self.finds.contains(name.as_str()) => {
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Value, lead: String::new(), name: fill::typed(name) })))
+            }
             Tag::Select { from, rows, .. } => rows.as_ref().map(|_| ir::Data::Options(from.clone())),
             Tag::SelectOption { value } => {
                 let name = webcraft_model::hole_in(parent?)?.to_owned();
@@ -847,6 +854,10 @@ impl PageBuild<'_> {
             Tag::Td => "td",
             Tag::Details => "details",
             Tag::Summary => "summary",
+            // It asks for the page it is on again, with what was typed in the address, so no script and no flow are needed.
+            Tag::Form { .. } if webcraft_model::is_search_form(el, &self.finds) => {
+                return Ok(("form", vec![("role".to_owned(), "search".to_owned())]));
+            }
             Tag::Form { action, .. } => {
                 // It posts with no script. With no action it posts to the page it is on, and the check says so.
                 let mut attrs = vec![("method".to_owned(), "post".to_owned())];

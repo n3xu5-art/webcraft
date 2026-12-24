@@ -101,6 +101,8 @@ struct Plan {
     /// The choice lists that offer rows (WC-38d), and which.
     choices: Vec<(Vec<usize>, SelectRows)>,
     totals: Vec<Total>,
+    /// The inputs it is searched by (WC-38f).
+    searches: Vec<String>,
 }
 
 /// What a path asks for.
@@ -199,7 +201,8 @@ impl DataPages {
                     });
                 }
             }
-            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices, totals });
+            let searches = webcraft_model::search_inputs(page).into_iter().map(str::to_owned).collect();
+            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices, totals, searches });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
@@ -334,13 +337,9 @@ fn show_row(site: &Site, collection: &str, row: &BTreeMap<String, Value>) -> Row
         .collect()
 }
 
-/// The cursor a request carries for the repeat that reads `param`: the first such pair of the query, if it is shaped like an id.
-fn cursor(query: Option<&str>, param: &str) -> Option<String> {
-    form_urlencoded::parse(query?.as_bytes())
-        .take(crate::value::MAX_PAIRS)
-        .find(|(k, _)| k == param)
-        .map(|(_, v)| v.into_owned())
-        .filter(|v| id_ok(v))
+/// What the query says for `name`: the first such pair of it.
+fn asked(query: Option<&str>, name: &str) -> Option<String> {
+    form_urlencoded::parse(query?.as_bytes()).take(crate::value::MAX_PAIRS).find(|(k, _)| k == name).map(|(_, v)| v.into_owned())
 }
 
 /// The open database that has the rows of `collection`.
@@ -387,6 +386,7 @@ async fn follow<'a>(
 pub(crate) fn wanted<'a>(
     filter: Option<&'a RepeatFilter>,
     given: &BTreeMap<String, Value>,
+    typed: &Row,
     who: Option<&str>,
     today: Option<NaiveDate>,
 ) -> Option<Vec<Match<'a>>> {
@@ -400,10 +400,15 @@ pub(crate) fn wanted<'a>(
             FilterBy::IsNot(value) => ("IS NOT", literal(value)),
             FilterBy::BeforeDay(days) => ("<", day(*days)?),
             FilterBy::FromDay(days) => (">=", day(*days)?),
+            FilterBy::Finds(_) => {
+                let (input, fields) = f.finds()?;
+                return Some(Match::finds(&f.field, fields, typed.get(&fill::typed(input)).map_or("", |v| v.text.as_str())));
+            }
         };
-        Some(Match { field: f.field.as_str(), how, value })
+        Some(Some(Match { field: f.field.as_str(), how, value }))
     };
-    filter.into_iter().flat_map(RepeatFilter::each).map(one).collect()
+    let each: Option<Vec<_>> = filter.into_iter().flat_map(RepeatFilter::each).map(one).collect();
+    Some(each?.into_iter().flatten().collect())
 }
 
 /// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.
@@ -438,11 +443,16 @@ async fn gather(
             follow(st, &page.inputs, &plan.follows, [(values, &mut fill.page)]).await?;
         }
     }
+    for input in &plan.searches {
+        if let Some(text) = asked(query, input) {
+            fill.page.insert(fill::typed(input), shown(&FieldKind::Text { max: 0 }, &Value::Text(text)));
+        }
+    }
     let today = st.data.today((st.clock)());
     for repeat in &plan.repeats {
         let mut rows = Rows { param: repeat.param.clone(), empty: repeat.empty.clone(), ..Rows::default() };
-        if let Some(wanted) = wanted(repeat.filter.as_ref(), given, who, today) {
-            let after = cursor(query, &repeat.param);
+        if let Some(wanted) = wanted(repeat.filter.as_ref(), given, &fill.page, who, today) {
+            let after = asked(query, &repeat.param).filter(|v| id_ok(v));
             let set = db_of(st, &repeat.collection)?
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
@@ -470,7 +480,7 @@ async fn gather(
         fill.repeats.insert(repeat.path.clone(), rows);
     }
     for Total { path, collection, filter, sum } in &plan.totals {
-        let total = match wanted(filter.as_ref(), given, who, today) {
+        let total = match wanted(filter.as_ref(), given, &fill.page, who, today) {
             Some(wanted) => db_of(st, collection)?.total(None, collection, &wanted, sum.as_deref()).await?,
             None => 0.0,
         };
@@ -494,7 +504,7 @@ async fn gather(
 
 /// The month a request asks a grid for: `?month=2026-11`, the first such pair of the query, a year 1 to 9999 and a month 1 to 12.
 fn asked_month(query: Option<&str>) -> Option<(i32, u32)> {
-    let value = form_urlencoded::parse(query?.as_bytes()).take(crate::value::MAX_PAIRS).find(|(k, _)| k == "month")?.1;
+    let value = asked(query, "month")?;
     let (y, m) = value.split_once('-')?;
     if y.len() != 4 || m.len() != 2 || !y.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) {
         return None;

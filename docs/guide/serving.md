@@ -221,6 +221,10 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   list, not a lock: who may read the rows at all is the collection's `shownTo`.
 - **What is late** (WC-38g). A filter on a date field may have `beforeDay` or `fromDay`, in days from today in the site's time zone: `beforeDay` 0 is
   before today, and `fromDay` 0 with an `and` of `beforeDay` 8 is the week to come. `isNot` keeps the rows that aren't a value.
+- **Searching** (WC-38f). Put a form on the page with a text input and a submit button, and no action and no flow. Then a filter that
+  `finds` keeps the rows with what was typed there: `{"field": "name", "finds": {"input": "find", "also": ["company"]}}`. Each word typed must start a
+  word in one of those fields; capitals and accents don't count, and an empty box keeps every row. A total with the same filter says how many
+  were found. What is typed is in the page's address, so it is in the browser's history and in the log of anything in front of `serve` that keeps one.
 - **When there is nothing** (WC-38e). A repeat's `empty` is a line of words for no rows. A hole that is `needed` leaves out the paragraph it stands
   in when it has no value, so "Phone:" isn't drawn with no number after it.
 - **Choosing a row** (WC-38d). A choice list with `rows` offers every row of a collection by one of its fields: it sends the row's id, so the

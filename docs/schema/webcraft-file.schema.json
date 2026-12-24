@@ -2910,6 +2910,55 @@
             "fromDay"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A search: keeps the rows that have each word typed as the start of a word in one of the fields, and every row when nothing is typed. On a page only, not in a flow.",
+          "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A text, email, address or choice field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "finds": {
+              "additionalProperties": false,
+              "description": "What the visitor typed, and where else to look for it.",
+              "properties": {
+                "also": {
+                  "items": {
+                    "description": "a-z first, then a-z, 0-9 and _, at most 32. Another such field to look in.",
+                    "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "input": {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. The name of a text input of the page, in a form with no action and no flow: a search form, which asks for the page again. Not month, and nothing that starts with after.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "field",
+            "finds"
+          ],
+          "type": "object"
         }
       ]
     },

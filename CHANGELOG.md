@@ -9,6 +9,9 @@ a minor version can change the site file or the command line, and when it does, 
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.
 
+**Finding things.** A page can have a search box: a form with no address, and a list that keeps the rows with every word typed in it. It needs no
+script, and it looks in an index that `webcraft-cli serve` keeps, so a long list stays quick. The CRM sample finds contacts and requests with it.
+
 **A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
 each other, and mark it done.
 

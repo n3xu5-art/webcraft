@@ -220,6 +220,8 @@ struct Facts<'a> {
     control_ids: &'a [String],
     /// The ids of the flows a form triggers, which a form can send to.
     form_flows: &'a [String],
+    /// Whether the element is a form that a list of the page is searched by (WC-38f).
+    is_search: bool,
     /// Those of them that already seal what their form sends (WC-35d).
     sealed_flows: &'a [String],
     /// Whether island scripts may run when the site is served (#85c); `None` under the onion profile.
@@ -329,6 +331,7 @@ impl App {
             tag_fits: &fits.tags,
             control_ids: &control_ids,
             form_flows: &form_flows,
+            is_search: self.doc.open_page().is_some_and(|p| webcraft_model::is_search_form(&element, &webcraft_model::search_inputs(p))),
             sealed_flows: &sealed_flows,
             island_scripts: (self.doc.site().profile != webcraft_model::Profile::Onion).then_some(self.doc.site().island_scripts),
             lang: &lang,
@@ -538,6 +541,7 @@ impl App {
             tag_fits: &[],
             control_ids: &[],
             form_flows: &[],
+            is_search: false,
             sealed_flows: &[],
             island_scripts: None,
             lang: "",
@@ -683,6 +687,7 @@ pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: 
         tag_fits: &[],
         control_ids: &[],
         form_flows: &[],
+        is_search: false,
         sealed_flows: &[],
         island_scripts: None,
         lang: "",
@@ -713,6 +718,7 @@ pub(crate) fn size_command(
         tag_fits: &[],
         control_ids: &[],
         form_flows: &[],
+        is_search: false,
         sealed_flows: &[],
         island_scripts: None,
         lang: "",
@@ -1175,6 +1181,7 @@ impl App {
             tag_fits: &[],
             control_ids: &[],
             form_flows: &[],
+            is_search: false,
             sealed_flows: &[],
             island_scripts: None,
             lang: "",

@@ -81,7 +81,9 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if let Some(typed) = line(state, ui, "form-action", tr("Action (a path like /contact)"), action) {
                 edits.push(Edit::Tag(Tag::Form { action: typed.trim().to_owned(), flow: flow.clone() }));
             }
-            if action.is_empty() {
+            if facts.is_search {
+                note(ui, tr("A list on this page is searched by this form. It asks for the page again, so it needs no action."));
+            } else if action.is_empty() {
                 note(ui, tr("Not set. Until it is, the form posts to the page it is on, and Problems says so."));
             }
             flow_choice(ui, facts, action, flow.as_deref(), edits);

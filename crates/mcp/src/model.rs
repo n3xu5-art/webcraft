@@ -219,6 +219,22 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     &["field", "fromDay"],
                     "Keeps the rows whose day is the one this many days from today, or later.",
                 ),
+                obj(
+                    json!({
+                        "field": backend_name("A text, email, address or choice field of the collection."),
+                        "finds": obj(
+                            json!({
+                                "input": backend_name("The name of a text input of the page, in a form with no action and no flow: a search form, which asks for the page again. Not month, and nothing that starts with after."),
+                                "also": json!({"type": "array", "items": backend_name("Another such field to look in.")}),
+                            }),
+                            &["input"],
+                            "What the visitor typed, and where else to look for it.",
+                        ),
+                        "and": nullable(def("rowFilter")),
+                    }),
+                    &["field", "finds"],
+                    "A search: keeps the rows that have each word typed as the start of a word in one of the fields, and every row when nothing is typed. On a page only, not in a flow.",
+                ),
             ]),
         ),
         (

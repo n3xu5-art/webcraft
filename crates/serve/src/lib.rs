@@ -415,6 +415,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
                 || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
         });
     let front = store::front_service(&site.backend);
+    let searched = webcraft_model::searched(&site);
     let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
     for id in &local_ids {
         let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
@@ -435,6 +436,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         let dir = store::db_dir(&site.backend, &options.data, id);
         std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
         let db = Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?;
+        db.index_words(&searched).await?;
         let due = schedules::prepare(&db, &scheduled, (options.clock)())
             .await
             .map_err(|f| ServeError::new(format!("the schedules couldn't be kept in {}: {}", dir.display(), f.word())))?;
