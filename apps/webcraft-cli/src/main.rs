@@ -376,6 +376,8 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // The person's limits against hostile files and hosts (`[limits]` in the app's settings, design §38).
+    webcraft_mcp::install_app_limits();
     let result = match cli.command {
         Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, mirror, site, out_dir } => match (into, out_dir) {
             (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run, mirror.as_deref()),

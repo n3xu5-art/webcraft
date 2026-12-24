@@ -46,8 +46,14 @@ pub fn file_version(site: &Site) -> u32 {
         2
     }
 }
-/// Largest file [`from_json`] will read, checked before any parsing.
+/// Largest file [`from_json`] reads by default, checked before any parsing; `files.site_bytes` in `[limits]` is the person's own
+/// (design §38, [`crate::limits`]).
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+
+/// The largest file [`from_json`] reads now: `files.site_bytes`, `usize::MAX` for no limit.
+pub fn max_file_bytes() -> usize {
+    crate::limits::most(crate::limits::current().files.site_bytes)
+}
 
 /// The whole file: a header and the site.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -61,7 +67,7 @@ pub struct SiteFile {
 /// Why a file can't be read or written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileError {
-    /// The text is longer than [`MAX_FILE_BYTES`]; holds its length in bytes.
+    /// The text is longer than [`max_file_bytes`]; holds its length in bytes.
     TooLarge(usize),
     /// The file's `format` is not `"webcraft"`.
     BadFormat,
@@ -70,7 +76,7 @@ pub enum FileError {
     /// The text is not JSON, or not a site; holds the parser's message.
     Json(String),
     /// Saving would write a file that can't be opened again (a size or position that isn't a
-    /// number, or a site over [`MAX_FILE_BYTES`]); holds why it wouldn't open.
+    /// number, or a site over [`max_file_bytes`]); holds why it wouldn't open.
     WouldNotReopen(String),
     /// The site breaks the rule for drawn elements ([`drawing_ok`]); holds the sentence.
     BadDrawing(String),
@@ -114,7 +120,7 @@ pub enum FileError {
 impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            FileError::TooLarge(n) => write!(f, "the file is {n} bytes; the limit is {MAX_FILE_BYTES}"),
+            FileError::TooLarge(n) => write!(f, "the file is {n} bytes; the limit is {}", max_file_bytes()),
             FileError::BadFormat => write!(f, "this is not a WebCraft file"),
             FileError::TooNew(v) => write!(f, "the file is version {v}; this program reads up to version {VERSION}"),
             FileError::Json(msg) => write!(f, "the file could not be read: {msg}"),
@@ -184,7 +190,7 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
 /// Reads as [`from_json`] does, as a build whose newest version is `newest` would: a file of a later version is refused as
 /// [`FileError::TooNew`]. For tests of what an older build does.
 pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
-    if text.len() > MAX_FILE_BYTES {
+    if text.len() > max_file_bytes() {
         return Err(FileError::TooLarge(text.len()));
     }
     let value: serde_json::Value = serde_json::from_str(text).map_err(json_error)?;

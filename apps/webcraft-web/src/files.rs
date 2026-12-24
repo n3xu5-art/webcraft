@@ -22,8 +22,11 @@ use webcraft_export::targets::{Report, Target};
 use webcraft_model::Site;
 use webcraft_ui::{Answer, Ask, Choice, Files, SiteFiles, tr};
 
-/// The most a site file may be, as on the desktop, so that a hostile or damaged file can't use all the memory.
-pub const MAX_SITE_BYTES: usize = 64 * 1024 * 1024;
+/// The most a site file may be, as on the desktop, so that a hostile or damaged file can't use all the memory: `files.site_bytes`
+/// in `[limits]` (`usize::MAX` for no limit).
+pub fn max_site_bytes() -> usize {
+    webcraft_model::limits::most(webcraft_model::limits::current().files.site_bytes)
+}
 
 /// What the page can do for the editor.
 pub trait Surface {
@@ -186,7 +189,7 @@ impl Files for WebFiles {
         let state = self.state.borrow();
         match &state.file {
             Some((have, bytes)) if *have == name => {
-                if bytes.len() > MAX_SITE_BYTES {
+                if bytes.len() > max_site_bytes() {
                     return Err(tr("the file is too big to be a site").to_owned());
                 }
                 String::from_utf8(bytes.clone()).map_err(|_| tr("the file isn't text, so it isn't a site").to_owned())

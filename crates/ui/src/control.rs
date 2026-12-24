@@ -59,10 +59,6 @@ pub const TOOLS: [&str; 26] = [
     "site_rating",
 ];
 
-/// The longest text `change_text` takes, and the longest `find` looks for.
-const MAX_TEXT_CHARS: usize = 20_000;
-const MAX_QUERY_CHARS: usize = 200;
-
 /// The arguments of a tool that takes none.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -774,7 +770,7 @@ fn flat(list: &[Element]) -> Vec<(ElementPath, &Element)> {
     while let Some((path, element)) = stack.pop() {
         stack.extend(element.children.iter().enumerate().rev().map(|(i, c)| ([path.as_slice(), &[i][..]].concat(), c)));
         out.push((path, element));
-        if out.len() > 100_000 {
+        if out.len() > webcraft_model::limits::most(webcraft_model::limits::current().agents.elements) {
             break;
         }
     }
@@ -823,8 +819,9 @@ impl App {
         if wanted.is_empty() {
             return Err(tr("Say which words to look for.").to_owned());
         }
-        if wanted.chars().count() > MAX_QUERY_CHARS {
-            return Err(format!("{} {MAX_QUERY_CHARS} {}", tr("Look for at most"), tr("characters at a time.")));
+        let most = webcraft_model::limits::most(webcraft_model::limits::current().agents.query_chars);
+        if wanted.chars().count() > most {
+            return Err(format!("{} {most} {}", tr("Look for at most"), tr("characters at a time.")));
         }
         let site = self.doc.site();
         let mut found = Vec::new();
@@ -852,8 +849,9 @@ impl App {
         if text.is_none() && href.is_none() {
             return Err(tr("Say the new words (text), or for a link its new address (href).").to_owned());
         }
-        if text.as_ref().is_some_and(|t| t.chars().count() > MAX_TEXT_CHARS) {
-            return Err(format!("{} {MAX_TEXT_CHARS} {}", tr("The words can be at most"), tr("characters.")));
+        let most = webcraft_model::limits::most(webcraft_model::limits::current().agents.text_chars);
+        if text.as_ref().is_some_and(|t| t.chars().count() > most) {
+            return Err(format!("{} {most} {}", tr("The words can be at most"), tr("characters.")));
         }
         self.agent_page(page)?;
         let element = self

@@ -15,6 +15,8 @@ a minor version can change the site file or the command line, and when it does, 
   sign-in, pages, flows, messages and answers from outside, with today's values as the defaults and 0 for no limit.
   `--print-limits` writes the file out with each key explained. `pages.rows` limits the rows one list or calendar reads for a
   request. Alerts take `per_hour` in `alerts.toml`.
+- The limits the app and `webcraft-cli` keep against hostile files and hosts are yours too, in `[limits]` of WebCraft's
+  `config.toml`: the largest site file, the pictures listed, what an agent may send the window, and more to come.
 - Dialogs, reports, the handover guide and the agent tools list everything and quote text whole, instead of stopping at a count.
 
 The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:

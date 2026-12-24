@@ -14,8 +14,11 @@ use serde_json::{Value, json};
 
 use crate::tools::{TOOL_NAMES, effect};
 
-/// The longest request line the control server reads: an `apply` of a few hundred commands.
-const MAX_LINE: usize = 4 << 20;
+/// The longest request line the control server reads, by default an `apply` of a few hundred commands: `agents.line_bytes` in
+/// `[limits]` (`usize::MAX` for no limit).
+fn max_line() -> usize {
+    webcraft_model::limits::most(webcraft_model::limits::current().agents.line_bytes)
+}
 
 /// WebCraft's requests, as the control server needs to know them: each tool is a request named
 /// after it, and only `apply`, `undo`, `redo`, `select`, `accept_note` and `dismiss_note` do more than read.
@@ -53,7 +56,7 @@ impl Protocol for WindowProtocol {
 /// The control server for the window: loopback only, and `wake` asks the window for a frame when a
 /// request is waiting.
 pub fn hub(wake: impl Fn() + Send + Sync + 'static) -> Hub {
-    Hub::new(WindowProtocol, wake, MAX_LINE)
+    Hub::new(WindowProtocol, wake, max_line())
 }
 
 /// Answers `request` with what `run` makes of its method and arguments, as the window does on its

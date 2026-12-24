@@ -49,12 +49,16 @@ pub const BESIDE: &str = ".webcraft-new";
 pub const FORMAT: &str = "webcraft-manifest";
 /// The manifest's `version`.
 pub const VERSION: u32 = 1;
-/// The largest manifest that is read.
+/// The largest manifest that is read: `files.manifest_bytes` in `[limits]` (4 MiB by default; `u64::MAX` for no limit).
 #[cfg(not(target_arch = "wasm32"))]
-const MAX_MANIFEST: u64 = 4 << 20;
-/// The largest file that is hashed; a larger one counts as changed.
+fn max_manifest() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().files.manifest_bytes)
+}
+/// The largest file that is hashed; a larger one counts as changed: `files.hashed_bytes` (64 MiB by default).
 #[cfg(not(target_arch = "wasm32"))]
-const MAX_HASHED: u64 = 64 << 20;
+fn max_hashed() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().files.hashed_bytes)
+}
 
 /// What a project's `.webcraft/manifest.json` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,14 +338,15 @@ fn look(root: &Path, rel: &str) -> Result<Found, IntoError> {
     Ok(Found::Missing)
 }
 
-/// The SHA-256 of an ordinary file's bytes, or `None` when it is larger than [`MAX_HASHED`] (which
+/// The SHA-256 of an ordinary file's bytes, or `None` when it is larger than [`max_hashed`] (which
 /// counts as changed). Call it only after [`look`] said `File`.
 #[cfg(not(target_arch = "wasm32"))]
 fn hash_file(root: &Path, rel: &str) -> Result<Option<String>, IntoError> {
     let path = root.join(rel);
     let mut file = std::fs::File::open(&path).map_err(|e| io(rel, &e))?;
     let len = file.metadata().map_err(|e| io(rel, &e))?.len();
-    if len > MAX_HASHED {
+    let most = max_hashed();
+    if len > most {
         return Ok(None);
     }
     let mut hasher = Sha256::new();
@@ -353,7 +358,7 @@ fn hash_file(root: &Path, rel: &str) -> Result<Option<String>, IntoError> {
             break;
         }
         total = total.saturating_add(n as u64);
-        if total > MAX_HASHED {
+        if total > most {
             return Ok(None);
         }
         hasher.update(buffer.get(..n).unwrap_or(&[]));
@@ -377,8 +382,9 @@ pub fn read_manifest(project: &Path) -> Result<Option<Manifest>, IntoError> {
     }
     let path = project.join(MANIFEST_PATH);
     let len = std::fs::metadata(&path).map_err(|e| io(MANIFEST_PATH, &e))?.len();
-    if len > MAX_MANIFEST {
-        return Err(bad("it is larger than 4 MiB"));
+    let most = max_manifest();
+    if len > most {
+        return Err(bad(&format!("it is larger than {most} bytes (files.manifest_bytes)")));
     }
     let text = std::fs::read_to_string(&path).map_err(|e| IntoError::Manifest(e.to_string()))?;
     let manifest: Manifest = serde_json::from_str(&text).map_err(|e| IntoError::Manifest(e.to_string()))?;

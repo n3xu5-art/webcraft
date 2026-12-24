@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use webcraft_model::limits;
 
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
@@ -21,10 +22,6 @@ pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
 
 /// The answer to messages that only tell something: nothing waits for them.
 const TOLD: Ask = Ask(0);
-
-/// The most files and the most folders deep the site's `images/` is read, so a hostile folder can't use all the memory.
-const MAX_IMAGE_FILES: usize = 2_000;
-const MAX_IMAGE_DEPTH: usize = 6;
 
 fn already_there() -> String {
     tr("A file of that name is in the site's folder now, and you haven't been asked about replacing it. Refresh the list and choose Get again.")
@@ -57,8 +54,11 @@ fn site_path(dir: &Path, rel: &str, make: bool) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The most a site file may be, so that a hostile or damaged file can't use all the memory.
-const MAX_SITE_BYTES: u64 = 64 * 1024 * 1024;
+/// The most a site file may be, so that a hostile or damaged file can't use all the memory: `files.site_bytes` in `[limits]`
+/// (`u64::MAX` for no limit). The most files and folders deep `images/` is read are `files.images` and `files.image_depth`.
+fn max_site_bytes() -> u64 {
+    limits::most_bytes(limits::current().files.site_bytes)
+}
 
 pub struct Desktop {
     dialogs: Shared,
@@ -133,8 +133,8 @@ impl Files for Desktop {
     fn read(&mut self, path: &Path) -> Result<String, String> {
         let file = fs::File::open(path).map_err(|e| e.to_string())?;
         let mut text = String::new();
-        file.take(MAX_SITE_BYTES.saturating_add(1)).read_to_string(&mut text).map_err(|e| e.to_string())?;
-        if u64::try_from(text.len()).map_or(true, |n| n > MAX_SITE_BYTES) {
+        file.take(max_site_bytes().saturating_add(1)).read_to_string(&mut text).map_err(|e| e.to_string())?;
+        if u64::try_from(text.len()).map_or(true, |n| n > max_site_bytes()) {
             return Err(tr("the file is too big to be a site").to_owned());
         }
         Ok(text)
@@ -416,10 +416,10 @@ impl Files for Desktop {
                 // A link is never followed, and a name that isn't plain text can't be put on a host.
                 let (Ok(kind), Some(name)) = (entry.file_type(), entry.file_name().to_str().map(str::to_owned)) else { continue };
                 let rel = format!("{rel}/{name}");
-                if kind.is_dir() && depth < MAX_IMAGE_DEPTH {
+                if kind.is_dir() && depth < limits::most(limits::current().files.image_depth) {
                     pending.push((entry.path(), rel, depth.saturating_add(1)));
                 } else if kind.is_file() && webcraft_publish::store::path_ok(&rel).is_ok() {
-                    if found.len() >= MAX_IMAGE_FILES {
+                    if found.len() >= limits::most(limits::current().files.images) {
                         return Err(tr("The site's images folder has too many files to list.").to_owned());
                     }
                     if let Ok(meta) = entry.metadata() {
@@ -793,7 +793,7 @@ mod tests {
         let dir = scratch("big");
         let path = dir.join("big.webcraft");
         let big = fs::File::create(&path).unwrap();
-        big.set_len(MAX_SITE_BYTES + 1).unwrap();
+        big.set_len(max_site_bytes() + 1).unwrap();
         assert!(desktop().read(&path).is_err());
     }
 

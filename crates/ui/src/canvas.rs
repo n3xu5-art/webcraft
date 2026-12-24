@@ -123,7 +123,7 @@ fn locked_paths(body: &[Element]) -> std::collections::HashSet<ElementPath> {
         if element.role == webcraft_model::Role::Locked {
             out.insert(path);
         }
-        if out.len() > 100_000 {
+        if out.len() > webcraft_model::limits::most(webcraft_model::limits::current().agents.elements) {
             break;
         }
     }

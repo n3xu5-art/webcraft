@@ -32,7 +32,7 @@ pub use command::command_schema;
 pub use file::file_schema;
 pub use live::{Config, HEADLESS, NOT_ALLOWED, WebTools, channel, serve};
 pub use notes::review_notes_schema;
-pub use settings::{APP_ID, AgentPrefs, read_agent_settings, settings_dir, webcraft_agent_defaults};
+pub use settings::{APP_ID, AgentPrefs, LimitPrefs, install_app_limits, read_agent_settings, read_app_limits, settings_dir, webcraft_agent_defaults};
 pub use site_check::site_check_schema;
 pub use tools::{MAX_COMMANDS, TOOL_NAMES, effect, tool_list};
 pub use window::{WindowProtocol, handle, hub};

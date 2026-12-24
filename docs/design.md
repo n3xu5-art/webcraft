@@ -3485,7 +3485,19 @@ builds, outside standards, and abuse guards.
     passphrase's least 12 characters. The rest of these are in the caps list kept with the DevOps notes.
   - Every change to these limits changes how much work one visitor can cause, so a server's `limits.toml` is reviewed on
     deploy day like code.
-- **Next:** `[limits]` in the app's `config.toml`, for the limits the desktop app and the command line keep (D2).
+- **The app's settings (D2a):** `[limits]` in WebCraft's `config.toml` holds the limits the desktop app, the web build and
+  `webcraft-cli` keep against hostile files and hosts. The person running WebCraft is the operator here.
+  - The section has tables, `[limits.files]` and `[limits.agents]` so far, of whole numbers. 0 is no limit, and a key left out
+    keeps today's value. A section that can't be understood keeps every one of today's values, because the defaults are the
+    guards.
+  - Each program reads the section once at start and installs it (`webcraft_model::limits::install`). The code that keeps a
+    limit asks `webcraft_model::limits::current()`. This is one value per process, where `serve` passes its own per server,
+    because one process reads one settings file and `serve` may run several sites with different operators.
+  - `[limits.files]`: `site_bytes` (also every file `webcraft-cli` reads whole), `images`, `image_depth`, `manifest_bytes`,
+    `hashed_bytes`, `catalog_bytes`.
+  - `[limits.agents]`: `line_bytes`, `path_steps`, `text_chars`, `query_chars`, `walk`, and `elements`. The caps list called
+    the last one `answer_chars`, but it counts the elements of a page listed at once, not characters.
+- **Next:** `[limits]` for import (`[limits.import]`), then publishing, checking, notes, offline and parcels (D2b, D2c).
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 

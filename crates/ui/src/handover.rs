@@ -17,9 +17,6 @@ use crate::regions::Region;
 use crate::tips::Tip;
 use crate::{App, tr};
 
-/// The most elements one "and what is inside it" walks.
-const MAX_WALK: usize = 5_000;
-
 /// The Hand over… dialog's fields.
 pub struct HandOverDialog {
     designer: String,
@@ -45,14 +42,14 @@ pub(crate) fn who_order() -> [Who; 3] {
     [Who::Free, Who::Content, Who::Locked]
 }
 
-/// The paths of everything inside the element at `path` of `body`, in document order, at most [`MAX_WALK`].
+/// The paths of everything inside the element at `path` of `body`, in document order, at most `agents.walk` in `[limits]`.
 fn inside(body: &[webcraft_model::Element], path: &[usize]) -> Vec<ElementPath> {
     let Some(root) = element_at(body, path) else { return Vec::new() };
     let mut out = Vec::new();
     let mut stack: Vec<(ElementPath, &webcraft_model::Element)> =
         root.children.iter().enumerate().rev().map(|(i, c)| ([path, &[i][..]].concat(), c)).collect();
     while let Some((at, el)) = stack.pop() {
-        if out.len() >= MAX_WALK {
+        if out.len() >= webcraft_model::limits::most(webcraft_model::limits::current().agents.walk) {
             break;
         }
         stack.extend(el.children.iter().enumerate().rev().map(|(i, c)| ([at.as_slice(), &[i][..]].concat(), c)));

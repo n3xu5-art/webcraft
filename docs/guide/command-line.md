@@ -32,3 +32,33 @@ The formats are published as JSON Schema (draft 2020-12) in `docs/schema/`:
 `webcraft-command.schema.json` (one command) and `webcraft-file.schema.json` (a `.webcraft` file).
 A schema says what to write; a command or file that matches it can still be refused, by the same
 checks the editor makes.
+
+## Limits on this machine
+
+WebCraft keeps some limits so that a hostile or damaged file, or a host that answers badly, can't use up the computer. They are
+yours to set, in the `[limits]` section of WebCraft's settings file, `config.toml` in its settings folder (`~/.config/webcraft`,
+or the folder `WEBCRAFT_CONFIG_DIR` names). The desktop app, the web build and `webcraft-cli` read them when they start. Each is
+a whole number; 0 is no limit, so only the machine bounds that work. A key you leave out keeps today's value, and a section that
+can't be understood keeps all of today's values.
+
+```toml
+[limits.files]
+site_bytes = 67108864      # the largest site file opened (64 MiB)
+images = 2000              # pictures listed from a site's images/ folder
+image_depth = 6            # folders deep images/ is read
+manifest_bytes = 4194304   # the record of an earlier export into a folder (4 MiB)
+hashed_bytes = 67108864    # the largest file hashed to see whether it changed (64 MiB)
+catalog_bytes = 4194304    # the translation file strings --compare reads (4 MiB)
+
+[limits.agents]
+line_bytes = 4194304       # the longest message line between an agent and the window (4 MiB)
+path_steps = 256           # steps in the path to one element
+text_chars = 20000         # characters of text an agent may set at once
+query_chars = 200          # the longest search an agent may make
+walk = 5000                # elements one "and what is inside it" walks
+elements = 100000          # elements of a page listed for an agent or a check
+```
+
+More of WebCraft's limits will move here. `webcraft-cli serve` keeps its own, per server, in `limits.toml` (see the serving
+guide).
+

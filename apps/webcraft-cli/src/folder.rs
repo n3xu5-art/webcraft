@@ -9,8 +9,10 @@ use std::path::Path;
 use webcraft_import::{FolderError, ImportReport, Skip, Skipped};
 use webcraft_model::Site;
 
-/// The most a file may be, and the most all of them may be together.
-pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// The most a file may be: `files.site_bytes` in `[limits]` (64 MiB by default, `u64::MAX` for no limit).
+fn max_bytes() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().files.site_bytes)
+}
 
 /// A folder opened as a site.
 pub struct OpenedFolder {
@@ -20,12 +22,12 @@ pub struct OpenedFolder {
     pub skipped: Vec<String>,
 }
 
-/// Reads one file, refusing one over [`MAX_BYTES`] without reading more than that.
+/// Reads one file, refusing one over [`max_bytes`] without reading more than that.
 pub fn read_limited(path: &Path) -> Result<String, String> {
     let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut text = String::new();
-    file.take(MAX_BYTES.saturating_add(1)).read_to_string(&mut text).map_err(|e| format!("{}: {e}", path.display()))?;
-    if u64::try_from(text.len()).map_or(true, |n| n > MAX_BYTES) {
+    file.take(max_bytes().saturating_add(1)).read_to_string(&mut text).map_err(|e| format!("{}: {e}", path.display()))?;
+    if u64::try_from(text.len()).map_or(true, |n| n > max_bytes()) {
         return Err(format!("{}: the file is too big", path.display()));
     }
     Ok(text)
