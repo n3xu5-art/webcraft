@@ -22,7 +22,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use chrono::{Datelike, Months, NaiveDate};
 use openidconnect::url::Url;
-use webcraft_export::fill::{self, Day, Grid, Judge, PageFill, Row, Rows, Shown};
+use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
 
@@ -365,7 +365,7 @@ fn month_after(first: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// A page's month grid (#206f): the month asked for, or this month in the site's time zone; the rows whose field is in it, read in that
-/// field's order, at most [`crate::store::MAX_GRID_ROWS`]; each put on its day with a link to its item page.
+/// field's order, every one of them (in batches of [`crate::store::GRID_BATCH`]); each put on its day with a link to its item page.
 async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate::store::Db) -> Result<Grid, Fault> {
     let site = &st.site;
     let months = &st.data.months;
@@ -381,65 +381,44 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
     let spill = chrono::Days::new(if field.kind == FieldKind::DateTime { 2 } else { 0 });
     let from = first.checked_sub_days(spill).unwrap_or(first).format("%Y-%m-%d").to_string();
     let below = next.checked_add_days(spill).unwrap_or(next).format("%Y-%m-%d").to_string();
-    let set = db
-        .read_rows(&RowQuery {
-            collection: &g.collection,
-            filter: None,
-            between: Some((&g.field, &from, &below)),
-            order: Some((&g.field, false)),
-            after: None,
-            limit: crate::store::MAX_GRID_ROWS,
-        })
-        .await?;
-    if set.more {
-        st.log(&format!(
-            "a month grid of {:?}: the month has more than {} rows; the rest aren't on the grid",
-            g.collection,
-            crate::store::MAX_GRID_ROWS
-        ));
+    // Every row of the month, a batch at a time, each batch going on from the last row of the one before (by field, then id).
+    let mut rows = Vec::new();
+    loop {
+        let after = rows.last().map(|(id, _): &(String, _)| id.clone());
+        let set = db
+            .read_rows(&RowQuery {
+                collection: &g.collection,
+                filter: None,
+                between: Some((&g.field, &from, &below)),
+                order: Some((&g.field, false)),
+                after: after.as_deref(),
+                limit: crate::store::GRID_BATCH,
+            })
+            .await?;
+        let read = set.rows.len();
+        rows.extend(set.rows);
+        if !set.more || read == 0 {
+            break;
+        }
     }
     let title_kind = site.backend.collection(&g.collection).and_then(|c| c.field(&g.title)).map_or(FieldKind::Text { max: 64 }, |f| f.kind.clone());
-    let mut days: BTreeMap<u32, Day> = BTreeMap::new();
-    for (id, row) in &set.rows {
-        let Some(day) = row.get(&g.field).and_then(|v| months.day_of(&field.kind, v)) else { continue };
+    let events = rows.iter().filter_map(|(id, row)| {
+        let day = row.get(&g.field).and_then(|v| months.day_of(&field.kind, v))?;
         if day < first || day >= next {
-            continue;
+            return None;
         }
         let name = match row.get(&g.title) {
             Some(v) => shown(&title_kind, v).text,
             None if g.title == "id" => id.clone(),
             None => String::new(),
         };
-        let cell = days.entry(day.day()).or_default();
-        if cell.events.len() < fill::MAX_DAY_LINKS {
-            cell.events.push((format!("/{}/{id}", g.item_page), name));
-        } else {
-            cell.more = cell.more.saturating_add(1);
-        }
-    }
+        Some((u8::try_from(day.day()).ok()?, format!("/{}/{id}", g.item_page), name))
+    });
     let weekdays = months.weekdays();
     let lead = weekdays.iter().position(|(d, _, _)| *d == first.weekday()).unwrap_or(0);
-    let mut weeks = Vec::new();
-    let mut week: [Option<Day>; 7] = Default::default();
-    let mut column = lead;
-    let mut date = first;
-    while date < next {
-        let mut cell = days.remove(&date.day()).unwrap_or_default();
-        cell.number = u8::try_from(date.day()).unwrap_or(0);
-        cell.today = today == Some(date);
-        if let Some(slot) = week.get_mut(column) {
-            *slot = Some(cell);
-        }
-        column += 1;
-        if column == 7 {
-            weeks.push(std::mem::take(&mut week));
-            column = 0;
-        }
-        date = date.succ_opt().unwrap_or(next);
-    }
-    if column > 0 {
-        weeks.push(week);
-    }
+    let days = u8::try_from((next - first).num_days()).unwrap_or(31);
+    let today = today.filter(|t| *t >= first && *t < next).and_then(|t| u8::try_from(t.day()).ok());
+    let weeks = fill::lay_out_month(lead, days, today, events);
     let ym = |d: NaiveDate| (i64::from(d.year()), u8::try_from(d.month()).unwrap_or(1));
     Ok(Grid {
         caption: months.heading(ym(first)),

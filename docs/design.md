@@ -3292,8 +3292,8 @@ have no licence, and the calendar's has no standard licence and is written for o
   - one row a week;
   - each cell holds its day number and a link to each event's item page.
 
-  "Previous month" and "Next month" are links (`?month=2026-11`), so the grid needs no script. A day with more than three events
-  shows three and links to the rest in the list.
+  "Previous month" and "Next month" are links (`?month=2026-11`), so the grid needs no script. Every event on a day is
+  shown and linked (no cap: see #206f1 in §36.6).
 - **Dates in the site's language and time zone.** `Site.timeZone` is new: an IANA name, `UTC` unless set. A `DateTime` is shown in
   it, and a `Date` has no zone. Month and weekday names, and the first day of the week, come from the site's language, through what
   craft-libs already offers for locale data; the slice finds it (one way, house rule 16). A language it doesn't know falls back to
@@ -3392,12 +3392,13 @@ have no licence, and the calendar's has no standard licence and is written for o
       else asked for is the current month, as a bad cursor is ignored.
     - Rows are read with a new `between` on the store's query: stored text from the month's first day to the next month's first, with
       two days either side for a `DateTime`, since its offset can move its day. Each row is then put on its day in the site's zone, and
-      one outside the month is dropped. At most 500 rows a month are read, and more is logged.
+      one outside the month is dropped. Every row of the month is read, in batches of 500 that go on from
+      the last row read (at first it read 500 and logged the rest; Nova's rule of 2026-12-23, hardware as the only limit, removed that).
     - The weekdays and the first day of the week come from craft-i18n (Sunday first in the United States, Monday in France), each
       head as `<abbr title="Sunday">Sun</abbr>`. Today's cell has `aria-current="date"`.
-    - A day shows three links, then "N more" as text. §36.4 had it link to the rest in the list; the list's month headings have no ids,
-      and two lists on a page would give the same id twice, so the count is text and the list below holds every event.
-    - "Previous month", "Next month" and "more" are English, as the repeat's "More" is. Words in the site's language for what `serve`
+    - A day shows every event on it, each a link. At first it showed three and then "N more"; Nova asked (2026-12-23) that the only
+      limits be what the hardware can hold, so the cap is gone (#206f2). A designer's own limit may come as an option, never a default.
+    - "Previous month" and "Next month" are English, as the repeat's "More" is. Words in the site's language for what `serve`
       writes are their own slice.
     - `fill::grid_lines` writes the table, every text escaped. A link is written only to a path on the site, else the event is its
       name alone. A static export writes the empty box.
@@ -3405,8 +3406,22 @@ have no licence, and the calendar's has no standard licence and is written for o
     - Tests: `crates/serve/tests/data_pages.rs` (New York, today, three and more, other months, bad `?month=`, the item page),
       `crates/serve/src/months.rs` (weekdays by language, today by zone), `crates/export/src/fill.rs` (escaping, links),
       `crates/model/tests/data_pages.rs`.
-  - **#206f2, the widget:** `events-calendar` in the catalogue, rated in a real browser with `serve` filling it. The rate harness
-    rates exported pages today, so this slice also teaches it to rate a page `serve` fills.
+  - **#206f2, the entry (built 2026-12-23):**
+    - `events-calendar` in the catalogue: a section with its heading, the month grid, and the same events listed by month. It is
+      an element entry, as `carousel` is, so `element_id` gives it for a month grid. The editor can't place pages that show data
+      yet (WC-28c), so it isn't on the Insert menu; that waits for WC-28c.
+    - **Rating a page `serve` fills.** A fixture whose page shows data gets a sample `events` collection and its item page.
+      Its pages are written by the export's writer for filled pages, from the tree `serve` builds, with five fixed events,
+      UTC, and no day marked today, so the hash holds. That is the same writer, escaping and month layout as `serve`
+      (`fill::lay_out_month` is shared now). Only reading rows from the database is left out (`crates/rate/src/data.rs`).
+      For a filled fixture, WebCraft's check no longer counts "a static export can't fill this page".
+    - The real run rates it **AS54**. The first run gave AS04 and found two things the checks didn't know:
+      - the heading check skipped the month headings a grouped repeat writes, so it now counts them at the group's level, before
+        the repeat's rows;
+      - the "static export" problem, as above.
+    - The second run gave AS34. At 320 px the seven columns were 356 px wide, and a focused link was covered. `MONTH_GRID_RULES`
+      (written only for a site with a grid, on its `data-month-grid` hook) now makes seven equal columns that fit, with long names
+      wrapping inside their day. Both failures went.
 - **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)

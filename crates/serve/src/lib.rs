@@ -83,6 +83,7 @@ pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
 pub use sealing::check_keys as check_seal_keys;
 pub use status::STATUS_PATH;
+pub use store::GRID_BATCH;
 
 use app::{AppState, Outbox, handle};
 use files::Files;

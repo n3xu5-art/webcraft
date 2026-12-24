@@ -17,6 +17,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 # The date of a record (house rule: all time goes through chrono). The clock is this crate's alone.
 chrono = { workspace = true, features = ["clock"] }
+# Month and weekday names for a fixture that shows data (#206f2), from the CLDR data `serve` uses for them.
+craft-i18n = { workspace = true }
 
 [lints]
 workspace = true

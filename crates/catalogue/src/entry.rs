@@ -96,12 +96,13 @@ impl Entry {
     }
 }
 
-/// The fragment of a `fragment.webcraft`: a site file whose one page holds the elements.
+/// The fragment of a `fragment.webcraft`: a site file whose first page holds the elements. A fragment that shows data (#206f2) also
+/// holds the sample collection and its item page, so that the file opens; the rating run adds its own sample to the fixture.
 pub fn read_fragment(text: &str) -> Result<Vec<Element>, EntryError> {
     let site: Site = webcraft_model::file::from_json(text).map_err(|e| EntryError(format!("fragment.webcraft: {e}")))?;
     match site.pages.as_slice() {
-        [page] if !page.body.is_empty() => Ok(page.body.clone()),
-        _ => Err(EntryError("fragment.webcraft: it holds one page, and the page has elements".to_owned())),
+        [page, rest @ ..] if !page.body.is_empty() && rest.iter().all(|p| p.item.is_some()) => Ok(page.body.clone()),
+        _ => Err(EntryError("fragment.webcraft: its first page has elements, and any other page is an item page".to_owned())),
     }
 }
 
@@ -164,9 +165,8 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => "video-file",
         // A carousel and the script of the site's own it writes (`carousel.js`, §36.3), rated in a real browser (#206d).
         Tag::Carousel => "carousel",
-        // A month grid is a table of links that `serve` fills (#206f): unrated until #206f2 rates the events-calendar widget in a real
-        // browser with `serve` filling it, so a page holding one rates as unrated, not better than it is.
-        Tag::MonthGrid { .. } => return None,
+        // A month grid, rated on a page filled as `serve` fills it, beside the list of the same events by month (#206f2).
+        Tag::MonthGrid { .. } => "events-calendar",
         Tag::Island { .. } => return None,
     })
 }

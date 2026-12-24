@@ -720,6 +720,9 @@ impl<'a> Walk<'a> {
         match &el.tag {
             Tag::Main => self.mains = self.mains.saturating_add(1),
             Tag::Heading(level) => self.heading(*level, path),
+            // A repeat grouped by month writes a heading of its level before each month's rows (#206e): it is in the outline the
+            // visitor gets, before what the repeat holds.
+            Tag::Repeat { group: Some(g), .. } => self.heading(g.level, path),
             Tag::Markdown { .. } => {
                 // What the visitor gets: the headings and links Markdown writes, each reported at the Markdown element.
                 let outline = crate::markdown::outline(el.text.as_deref().unwrap_or(""));

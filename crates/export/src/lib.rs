@@ -838,8 +838,9 @@ impl PageBuild<'_> {
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
             Tag::Hole { .. } => "span",
             Tag::Repeat { .. } => "div",
-            // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty.
-            Tag::MonthGrid { .. } => "div",
+            // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty. Its hook for
+            // `MONTH_GRID_RULES` is a data attribute, as the carousel's are, so a designer's own classes stay theirs.
+            Tag::MonthGrid { .. } => return Ok(("div", vec![("data-month-grid".to_owned(), String::new())])),
         };
         Ok((name, Vec::new()))
     }
@@ -1167,6 +1168,9 @@ impl Css {
         if webcraft_model::has_carousel(site) {
             s.push_str(carousel::CAROUSEL_RULES);
         }
+        if has_month_grid(site) {
+            s.push_str(MONTH_GRID_RULES);
+        }
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -1357,6 +1361,42 @@ pub(crate) fn stem_of(name: &str, fallback: &str) -> String {
     } else {
         stem.to_owned()
     }
+}
+
+/// The rules of a month grid (#206f2): seven equal columns that fit the box at any width, so a 320 px window never scrolls sideways
+/// (WCAG 1.4.10); a long name wraps inside its day. Written only for a site with a month grid.
+pub const MONTH_GRID_RULES: &str = "
+:where([data-month-grid] table) {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+:where([data-month-grid] th, [data-month-grid] td) {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: 2px;
+}
+
+:where([data-month-grid] td ul) {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+";
+
+/// Whether any page of `site` holds a month grid.
+fn has_month_grid(site: &Site) -> bool {
+    site.pages.iter().any(|p| {
+        let mut todo: Vec<&Element> = p.body.iter().collect();
+        while let Some(el) = todo.pop() {
+            if matches!(el.tag, Tag::MonthGrid { .. }) {
+                return true;
+            }
+            todo.extend(el.children.iter());
+        }
+        false
+    })
 }
 
 fn tag_word(tag: &Tag) -> &'static str {

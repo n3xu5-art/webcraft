@@ -683,6 +683,24 @@ async fn launch_grid(name: &str, zone: Option<&str>, now: i64) -> Server {
 const DEC_10: i64 = 1_796_904_000;
 
 #[tokio::test]
+async fn a_month_grid_shows_every_event_of_a_busy_month_past_one_batch() {
+    let s = launch_grid("grid-busy", Some("UTC"), DEC_10).await;
+    let pool = s.db(None).await;
+    // More than two batches, all on one day, plus one on the last day: every one is on the grid, and nothing is logged as left out.
+    let busy = webcraft_serve::GRID_BATCH * 2 + 7;
+    for n in 1..=busy {
+        add_event(&pool, n, &format!("Talk {n}"), "2026-12-12T10:00:00Z").await;
+    }
+    add_event(&pool, busy + 1, "Last", "2026-12-31T20:00:00Z").await;
+    let text = get(&s, "/").await.text();
+    for n in 1..=busy + 1 {
+        assert!(text.contains(&format!("<a href=\"/post/{}\">", id(n))), "event {n} is on the grid");
+    }
+    assert_eq!(text.matches("<a href=\"/post/").count(), usize::try_from(busy + 1).expect("fits"), "each once");
+    assert!(!s.log.lock().expect("log").iter().any(|l| l.contains("month grid")), "nothing left out");
+}
+
+#[tokio::test]
 async fn a_month_grid_is_a_table_of_the_month_with_links_to_each_event() {
     let s = launch_grid("grid", Some("America/New_York"), DEC_10).await;
     let pool = s.db(None).await;
@@ -708,12 +726,13 @@ async fn a_month_grid_is_a_table_of_the_month_with_links_to_each_event() {
     let carols = format!("<td>15<ul><li><a href=\"/post/{}\">Carols &lt;live&gt;</a></li></ul></td>", id(1));
     assert!(text.contains(&carols), "{text}");
     let fair = format!(
-        "<td>20<ul><li><a href=\"/post/{}\">Fair 2</a></li><li><a href=\"/post/{}\">Fair 3</a></li><li><a href=\"/post/{}\">Fair 4</a></li><li>1 more</li></ul></td>",
+        "<td>20<ul><li><a href=\"/post/{}\">Fair 2</a></li><li><a href=\"/post/{}\">Fair 3</a></li><li><a href=\"/post/{}\">Fair 4</a></li><li><a href=\"/post/{}\">Fair 5</a></li></ul></td>",
         id(2),
         id(3),
-        id(4)
+        id(4),
+        id(5)
     );
-    assert!(text.contains(&fair), "three, then how many more: {text}");
+    assert!(text.contains(&fair), "every event on the day, each linked: {text}");
     assert!(text.contains("<td>1</td>") && !text.contains(&format!("/post/{}\"", id(6))), "Late is in November in New York: {text}");
     let november = get(&s, "/?month=2026-11").await.text();
     assert!(

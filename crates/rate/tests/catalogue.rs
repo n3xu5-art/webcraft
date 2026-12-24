@@ -113,6 +113,21 @@ fn drive_field(name: &str, role: &str) -> Vec<String> {
     steps(&["press Tab", &format!("expect focus \"{name}\""), &format!("expect role {role}"), &format!("expect name \"{name}\"")])
 }
 
+/// An events calendar: a section with its heading, the month grid of the sample `events`, and the same events listed by month.
+fn events_calendar() -> Element {
+    let hole = |name: &str| el(Tag::Hole { name: name.into() }, "");
+    let event = el(Tag::Article, "Event").with_children(vec![
+        el(Tag::Heading(4), "Event title").with_children(vec![hole("title")]),
+        el(Tag::P, "Event start").with_children(vec![hole("start")]),
+        el(Tag::P, "Event place").with_children(vec![hole("place")]),
+    ]);
+    let group = webcraft_model::RepeatGroup { field: "start".into(), by: webcraft_model::GroupBy::Month, level: 3 };
+    let list = el(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: 20, group: Some(group) }, "Events by month")
+        .with_children(vec![event]);
+    let grid = el(Tag::MonthGrid { collection: "events".into(), field: "start".into(), title: "title".into() }, "Calendar");
+    el(Tag::Section, "Events").with_children(vec![text(Tag::Heading(2), "Events heading", "Events"), grid, list])
+}
+
 /// What an entry is, as the table says it: its fragment, what it follows and how it is driven.
 struct Row {
     kind: Kind,
@@ -363,6 +378,24 @@ fn rows() -> Vec<Row> {
                 vec![text(Tag::Carousel, "Carousel", "Projects").with_children(vec![figure(), figure(), figure()])],
             )
         },
+        // An events calendar (§36.4, #206f2): a month grid of the sample events with the same events listed by month below it, on a
+        // page filled as `serve` fills it. The month links come first, then each event's link on its day.
+        Row {
+            drive: steps(&[
+                "press Tab",
+                "expect focus \"Previous month\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"Next month\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"Winter market\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"Carol singing\"",
+            ]),
+            ..quiet("events-calendar", "Events calendar", Some("table"), vec![events_calendar()])
+        },
         // The widgets (WC-17b).
         widget(
             "navigation-bar",
@@ -514,7 +547,12 @@ fn files_of(row: &Row) -> [(&'static str, String); 3] {
     let mut all = row.drive.clone();
     all.extend(COMMON.iter().map(|s| (*s).to_owned()));
     let script = serde_json::json!({ "steps": all });
-    let mut fragment = to_json(&site_with(row.fragment.clone())).expect("a fragment saves");
+    let mut site = site_with(row.fragment.clone());
+    // A fragment that shows data holds the sample it is shown with, so the file opens (#206f2).
+    if webcraft_rate::data::shows_data(&site) {
+        webcraft_rate::data::add_sample(&mut site);
+    }
+    let mut fragment = to_json(&site).expect("a fragment saves");
     fragment.push('\n');
     [("entry.json", pretty(&entry)), ("fragment.webcraft", fragment), ("script.json", pretty(&script))]
 }
@@ -560,6 +598,7 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::SelectOption { value: "a".into() },
         Tag::Submit,
         Tag::Carousel,
+        Tag::MonthGrid { collection: "events".into(), field: "start".into(), title: "title".into() },
     ];
     let mut ids: Vec<&str> = tags.iter().filter_map(element_id).collect();
     assert_eq!(ids.len(), tags.len(), "every element tag has an id");

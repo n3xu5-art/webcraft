@@ -85,6 +85,23 @@ fn a_page_with_several_h1s_is_reported_once() {
 }
 
 #[test]
+fn a_repeat_grouped_by_month_is_a_heading_of_its_level_before_its_rows() {
+    let grouped = |level| {
+        let group = webcraft_model::RepeatGroup { field: "start".into(), by: webcraft_model::GroupBy::Month, level };
+        Element::new(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: 10, group: Some(group) }, "Events")
+            .with_children(vec![heading(4, "Event")])
+    };
+    let skipped = |body| checked(body).into_iter().filter(|p| matches!(p, Problem::SkippedHeading { .. })).collect::<Vec<_>>();
+    // h2, then the month headings (h3), then each event (h4): nothing is skipped.
+    assert_eq!(skipped(vec![main_with(vec![heading(1, "Title"), heading(2, "Events"), grouped(3)])]), vec![]);
+    // Month headings at h4 after an h2 skip a level, as they would on the page.
+    assert_eq!(
+        skipped(vec![main_with(vec![heading(1, "Title"), heading(2, "Events"), grouped(4)])]),
+        vec![Problem::SkippedHeading { page: "about".into(), path: vec![0, 2], from: 2, to: 4 }]
+    );
+}
+
+#[test]
 fn an_h2_then_an_h4_is_a_skipped_heading() {
     let body = vec![main_with(vec![heading(1, "Title"), heading(2, "Part"), heading(4, "Detail")])];
     assert_eq!(checked(body), vec![Problem::SkippedHeading { page: "about".into(), path: vec![0, 2], from: 2, to: 4 }]);

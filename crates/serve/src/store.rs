@@ -83,7 +83,7 @@ pub struct Db {
 ///   the rows after the cursor. A cursor that names no row gives none.
 /// - **Filter:** the rows whose field equals the value; the value is a bind.
 /// - **Between** (a month grid, #206f): the rows whose field, as stored text, is at least the first value and below the second; both are
-///   binds. With it the limit may be up to [`MAX_GRID_ROWS`].
+///   binds. With it a query reads up to [`GRID_BATCH`] rows at a time; a month grid goes on from the last row read until the month is done.
 pub struct RowQuery<'a> {
     pub collection: &'a str,
     pub filter: Option<(&'a str, &'a Value)>,
@@ -93,8 +93,9 @@ pub struct RowQuery<'a> {
     pub limit: u32,
 }
 
-/// The most rows a month grid reads for its month.
-pub const MAX_GRID_ROWS: u32 = 500;
+/// How many rows a month grid reads at a time. It is not a limit: the grid reads batch after batch until its month is done, so only the
+/// machine bounds how many events a month shows (Nova, 2026-12-23). The batch only keeps each statement's answer a modest size.
+pub const GRID_BATCH: u32 = 500;
 
 /// The rows a [`RowQuery`] found: at most its limit, and whether there are more after them.
 pub struct RowSet {
@@ -430,7 +431,7 @@ impl Db {
             };
             wheres.push(after);
         }
-        let most = if q.between.is_some() { MAX_GRID_ROWS } else { webcraft_model::MAX_REPEAT_LIMIT };
+        let most = if q.between.is_some() { GRID_BATCH } else { webcraft_model::MAX_REPEAT_LIMIT };
         let limit = i64::from(q.limit.clamp(1, most));
         let n = at(Bind::Int(limit.saturating_add(1)), &mut binds);
         let filter = if wheres.is_empty() { String::new() } else { format!(" WHERE {}", wheres.join(" AND ")) };
