@@ -3690,7 +3690,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 1 | One page: a page of links, or an event | Elements, text, colours | 1 | Built (`samples/links`, `samples/event`) |
 | 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Built (`samples/zine`) |
 | 3 | A small business, with a contact form | A form, a flow, a collection, a page for the people who work there | 2, and 3 for that page | Built (`samples/cycles`) |
-| 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now |
+| 4 | A blog with a feed | A list that opens each post, Atom, drafts that go out, a page for the people who write | 2, and 3 for the writers' pages | Built (`samples/blog`) |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
 | 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
 | 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to c); §39.6 is the rest |
@@ -3848,3 +3848,6 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 8 | Room for a day's names in the month grid on a phone | The venue's calendar | At 320 pixels a name breaks after every letter: the list's indent wins over the grid's rule. The fix is one selector, and rates `events-calendar` again |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
+| 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
+| 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
+| 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |

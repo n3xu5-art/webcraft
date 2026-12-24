@@ -140,8 +140,10 @@ impl Server {
         let read = |tag: &str, name: &str| tag.split_once(&format!(" {name}=\"")).and_then(|(_, rest)| Some(plain(rest.split('"').next()?)));
         let main = page.split_once("<main").expect("a main").1;
         let mut fields: Vec<(String, String)> = Vec::new();
-        for tag in main.split('<').filter(|t| t.starts_with("input ") || t.starts_with("select ") || t.starts_with("option ")) {
-            let (name, value) = (read(tag, "name"), read(tag, "value").unwrap_or_default());
+        for tag in main.split('<').filter(|t| ["input ", "select ", "option ", "textarea "].iter().any(|start| t.starts_with(start))) {
+            // What a text area starts with stands in it, after a line break that a browser leaves out.
+            let area = || plain(tag.strip_prefix("textarea ")?.split_once('>')?.1).strip_prefix('\n').map(str::to_owned);
+            let (name, value) = (read(tag, "name"), read(tag, "value").or_else(area).unwrap_or_default());
             match name {
                 Some(name) => fields.push((name, value)),
                 // The option chosen is its list's value.
@@ -204,7 +206,7 @@ impl Server {
 
 /// An attribute's text as a browser reads it.
 fn plain(text: &str) -> String {
-    [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
+    [("&#10;", "\n"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
         .iter()
         .fold(text.to_owned(), |t, (a, b)| t.replace(a, b))
 }
@@ -466,6 +468,56 @@ async fn removing_asks_first_and_takes_what_belongs_to_the_contact_and_nothing_e
     let lead = list.split_once("href=\"/request-remove/").and_then(|(_, rest)| rest.split('"').next()).expect("a link").to_owned();
     assert_eq!(s.send(&kit, &s.as_opened(&format!("/request-remove/{lead}"), &kit).await).await.header("location"), Some("/leads.html"));
     assert_eq!((s.count("leads").await, s.count("contacts").await), (0, 1));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
+    let s = staffed("blog", "blog").await;
+    let (kit, sam) = (s.staff("kit", "writer").await, s.sign_up("sam").await);
+    assert_eq!((s.get("/desk.html", "").await.status, s.get("/desk.html", &sam).await.status), (303, 403));
+
+    let mut form = s.as_opened("/desk.html", &kit).await;
+    for (name, value) in [("title", "A <b>kettle</b>"), ("summary", "It leaked."), ("words", "Line one\n\nLine \"two\"")] {
+        set(&mut form, name, value);
+    }
+    assert_eq!(s.send(&sam, &form).await.status, 403);
+    let draft = s.send(&kit, &form).await.header("location").expect("the draft's page").to_owned();
+    assert_eq!((s.get(&draft, "").await.status, s.get(&draft, &sam).await.status), (303, 403));
+    for public in ["/", "/index.atom"] {
+        let page = s.get(public, "").await;
+        assert!(page.status == 200 && !page.text().contains("kettle&lt;/b"), "{public}: {}", page.text());
+    }
+
+    // What goes out is the draft as it is kept: the form holds only which one, and the day.
+    let mut form = s.as_opened(&draft, &kit).await;
+    assert_eq!(form.1.iter().map(|(name, _)| name.as_str()).take(2).collect::<Vec<_>>(), ["draft", "day"]);
+    form.1.truncate(2);
+    set(&mut form, "day", "2027-01-05");
+    assert_eq!(s.send(&sam, &form).await.status, 403);
+    let post = s.send(&kit, &form).await.header("location").expect("the post's page").to_owned();
+    assert_eq!((s.count("posts").await, s.count("drafts").await, s.get(&draft, &kit).await.status), (1, 0, 404));
+    let page = s.get(&post, "").await;
+    s.follow_all(&post, &page, &kit).await;
+    let read = page.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    for shown in ["A &lt;b&gt;kettle&lt;/b&gt;", "Line one<br><br>Line", "By kit"] {
+        assert!(read.contains(shown), "{shown} in {read}");
+    }
+    assert!(s.get("/", "").await.text().contains(&format!("href=\"{post}\"")), "the list opens it");
+    let feed = s.get("/index.atom", "").await.text();
+    assert!(feed.contains(&format!("https://second-kettle.example.org{post}")) && feed.contains("It leaked."), "{feed}");
+
+    // Changed, it keeps its address; removed, it is gone from everywhere.
+    let mut form = s.as_opened(&post.replace("/post/", "/post-edit/"), &kit).await;
+    assert_eq!(form.1.iter().find(|(name, _)| name == "words").expect("the words").1, "Line one\n\nLine \"two\"");
+    set(&mut form, "title", "Two kettles");
+    assert_eq!(s.send(&kit, &form).await.header("location"), Some(post.as_str()));
+    assert!(s.get("/", "").await.text().contains("Two kettles"));
+    let form = s.as_opened(&post.replace("/post/", "/post-remove/"), &kit).await;
+    assert_eq!((s.send("", &form).await.status, s.send(&sam, &form).await.status, s.count("posts").await), (303, 403, 1));
+    assert_eq!(s.send(&kit, &form).await.header("location"), Some("/desk.html"));
+    assert_eq!((s.get(&post, "").await.status, s.count("posts").await), (404, 0));
+    assert!(!s.get("/index.atom", "").await.text().contains("Two kettles"));
     s.running.stop().await;
 }
 

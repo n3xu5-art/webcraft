@@ -9,6 +9,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
 | [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
 | [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
+| [`blog/`](blog/blog.webcraft) | Two people's notes on mending things | A list that opens each post, a feed, drafts nobody else can see, pages to change and remove what is out |
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
@@ -51,6 +52,23 @@ came, and says thank you. The people who work in the shop read the messages on t
 
 What people send is in `cycles-data/site.db`, on the machine that runs it. A message can't be removed on the site yet, so don't use it with
 real people's details until it can (WC-38c in [`docs/design.md`](../docs/design.md) §39.7).
+
+## The blog
+
+A front page that lists posts and opens each one, and a desk for the people who write. A post starts as a draft, which only writers can
+open. Putting it out copies it to where anyone can read it, and takes the draft away.
+
+1. Run it: `webcraft-cli serve samples/blog/blog.webcraft --data blog-data`.
+2. Make a code for yourself: `webcraft-cli people samples/blog/blog.webcraft --data blog-data add kit --role writer`.
+3. Choose "For the people who write here", and make an account with that name and code.
+4. On the desk, save a draft. Its page shows how it will look. Choose the day, then "Put it out".
+5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
+
+**The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
+says is `https://second-kettle.example.org`. Change it to yours in Publish, under Host details….
+
+**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
+([`docs/design.md`](../docs/design.md) §39.9).
 
 ## The venue
 
