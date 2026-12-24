@@ -267,7 +267,7 @@ pub(crate) fn node_labels() -> [&'static str; 14] {
 }
 
 /// The node kinds a person can add, by their place in [`node_labels`], in the order a menu lists them.
-const ADDABLE: [usize; 13] = [0, 1, 2, 3, 12, 13, 4, 5, 6, 7, 8, 9, 11];
+const ADDABLE: [usize; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13];
 
 /// The word for a node's kind, as the list says it.
 pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
@@ -492,13 +492,8 @@ pub(crate) fn suggest(site: &Site, making: &Making) -> String {
         Making::Role => fresh_name("role", |n| backend.roles.iter().any(|r| r == n)),
         Making::Service => fresh_name("service", |n| backend.service(n).is_some()),
         Making::Node(f, kind) => {
-            let named = ["validate", "store", "get", "list", "respond", "notify", "if", "foreach", "value"];
-            let base = match kind {
-                12 => "update",
-                13 => "delete",
-                _ => named.get(*kind).copied().unwrap_or("node"),
-            };
-            fresh_name(base, |n| backend.flow(f).is_some_and(|f| f.node(n).is_some()))
+            let base = webcraft_model::NODE_KINDS.get(*kind).copied().unwrap_or("node").to_lowercase();
+            fresh_name(&base, |n| backend.flow(f).is_some_and(|f| f.node(n).is_some()))
         }
     }
 }

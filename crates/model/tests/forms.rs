@@ -244,7 +244,7 @@ fn a_hidden_field_has_a_value_is_never_required_and_has_no_id() {
 }
 
 #[test]
-fn only_a_hidden_field_takes_its_value_from_the_sites_data_and_then_has_none_of_its_own() {
+fn a_field_starts_from_a_value_of_its_own_or_from_the_sites_data_and_not_from_both() {
     let from_data = |kind, value: Option<&str>| {
         let mut tag = input(kind, "h");
         if let Tag::Input { from, value: v, .. } = &mut tag {
@@ -252,9 +252,17 @@ fn only_a_hidden_field_takes_its_value_from_the_sites_data_and_then_has_none_of_
         }
         vec![form(vec![field(tag)])]
     };
-    assert_eq!(forms_ok(&site(from_data(InputKind::Hidden, None))), Ok(()));
-    assert!(forms_why(from_data(InputKind::Hidden, Some("1"))).contains("not both"));
-    assert!(forms_why(from_data(InputKind::Text, None)).contains("only a hidden field"));
+    for kind in InputKind::ALL {
+        // What a radio or checkbox sends is its own; the site's data only says whether it is ticked.
+        let sends = matches!(kind, InputKind::Radio | InputKind::Checkbox);
+        assert_eq!(forms_ok(&site(from_data(kind, sends.then_some("1")))), Ok(()), "{kind:?}");
+        assert_eq!(forms_ok(&site(from_data(kind, Some("1")))).is_ok(), sends, "{kind:?}");
+    }
+    assert!(forms_why(from_data(InputKind::Radio, None)).contains("a radio field has a value"));
+    let area =
+        |value: Option<String>| Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value, from: Some("id".into()) };
+    assert_eq!(forms_ok(&site(vec![form(vec![field(area(None))])])), Ok(()));
+    assert!(forms_why(vec![form(vec![field(area(Some("Hello".into())))])]).contains("not both"));
 }
 
 #[test]
