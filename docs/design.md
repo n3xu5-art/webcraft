@@ -3685,8 +3685,8 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 
 | # | Sample | What it teaches | Tier (§17.2) | Can be built |
 |---|---|---|---|---|
-| 1 | One page: a page of links, or an event | Elements, text, colours | 1 | Links built (`samples/links`); the event now |
-| 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Now |
+| 1 | One page: a page of links, or an event | Elements, text, colours | 1 | Built (`samples/links`, `samples/event`) |
+| 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Built (`samples/zine`) |
 | 3 | A small business, with a contact form | A form, a flow, a collection | 2 | Now |
 | 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now; linking the list to each post needs WC-38b |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form | 2 | Now |
@@ -3806,3 +3806,13 @@ Each is one pull request with its tests, and each changes the sample to use what
 - **Mail to contacts**, as §39.4 says.
 - **Fields the team adds while the site runs.** A CRM's fields are the designer's, changed in the site file, with a migration.
 - **Reading another CRM's database.** CSV comes first.
+
+### 39.9 What the smaller samples found
+
+Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet.
+
+| # | Missing | Met in | What the sample does instead |
+|---|---|---|---|
+| 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
+| 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`) | The zine | It is repeated on each page |
