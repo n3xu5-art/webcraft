@@ -275,7 +275,7 @@ fn field_tag(variant: usize, i: usize) -> Tag {
         max: Option<&str>,
     ) -> Tag {
         let own = |s: Option<&str>| s.map(str::to_owned);
-        Tag::Input { kind, name, id: None, required, placeholder: own(placeholder), value: own(value), min: own(min), max: own(max) }
+        Tag::Input { kind, name, id: None, required, placeholder: own(placeholder), value: own(value), min: own(min), max: own(max), from: None }
     }
     let name = format!("n{i}");
     match variant {
@@ -321,6 +321,7 @@ fn form(env: &Env) -> BoxedStrategy<Element> {
                         value: Some(v.into()),
                         min: None,
                         max: None,
+                        from: None,
                     };
                     all.push((radio, i == 0, format!("Choice {v}")));
                 }
@@ -355,6 +356,7 @@ fn form(env: &Env) -> BoxedStrategy<Element> {
                         value: Some("page".into()),
                         min: None,
                         max: None,
+                        from: None,
                     },
                     "",
                 ));

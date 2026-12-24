@@ -2,9 +2,9 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, backend_ok, code_ok, content_ok, drawing_ok,
-    font_ok, forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, style_island_error, style_island_ok, third_party_count,
-    tokens_ok, type_ok, valid_slug as model_slug, video_ok,
+    CodeError, Element, Layout, Length, NodeKind, Paint, PaintPlace, Rect, Response, ReviewError, Site, Tag, Token, backend_ok, code_ok, content_ok,
+    drawing_ok, font_ok, forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, style_island_error, style_island_ok,
+    third_party_count, tokens_ok, type_ok, valid_slug as model_slug, video_ok,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -572,10 +572,17 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             let page = doc.site.pages.get_mut(index).ok_or(EditError::NoPage(index))?;
             let old = std::mem::replace(&mut page.slug, slug.clone());
             page.title = title;
-            // Links to the page follow it to its new name, in the same undo step.
+            // Links to the page, and the flows that answer with it, follow it to its new name, in the same undo step.
             if old != slug {
                 for page in &mut doc.site.pages {
                     relink(&mut page.body, &old, &slug, 1);
+                }
+                for node in doc.site.backend.flows.iter_mut().flat_map(|f| &mut f.nodes) {
+                    if let NodeKind::Respond { response: Response::Page { page, .. } } = &mut node.kind
+                        && *page == old
+                    {
+                        page.clone_from(&slug);
+                    }
                 }
             }
         }
@@ -1040,7 +1047,8 @@ fn relink(elements: &mut [Element], old: &str, new: &str, depth: usize) {
         return;
     }
     for el in elements {
-        if let Tag::A { href: Href::Page(slug) } = &mut el.tag
+        if let Tag::A { href } = &mut el.tag
+            && let Some(slug) = href.page_mut()
             && slug == old
         {
             *slug = new.to_owned();
@@ -1064,7 +1072,7 @@ fn linker(elements: &[Element], slug: &str, depth: usize) -> Option<String> {
         return None;
     }
     elements.iter().find_map(|el| match &el.tag {
-        Tag::A { href: Href::Page(to) } if to == slug => Some(el.name.clone()),
+        Tag::A { href } if href.page() == Some(slug) => Some(el.name.clone()),
         _ => linker(&el.children, slug, depth.saturating_add(1)),
     })
 }

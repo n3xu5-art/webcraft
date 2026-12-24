@@ -9,7 +9,7 @@
 //! the address rule ([`path_on_site`], and for a link an `https://` address the caller's [`Judge`] accepts). A long text keeps its line
 //! breaks as `<br>` and nothing else is interpreted. A value that fails the address rule draws no attribute, and is counted
 //! ([`Filled::refused_addresses`]) so the caller can log one line (never the value). A hole never stands in `script`, `style` or any
-//! attribute but `href` and `src`: the model's content rules already see to that, and the writer refuses the page if a tree ever asked
+//! attribute but `href`, `src` and a hidden field's `value`: the model's content rules already see to that, and the writer refuses the page if a tree ever asked
 //! otherwise ([`crate::ExportError::Fill`]).
 //!
 //! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes, or what the judge says ([`Judge::most_bytes`]) (the rows left out are one "More" link away). It may have any number of
@@ -324,11 +324,13 @@ impl<'a> Filling<'a> {
 
     /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
     /// (counted, so the caller logs it).
-    pub fn address(&mut self, attr: crate::ir::Attr, name: &str) -> Option<String> {
-        let value = self.value(name)?.text.as_str();
-        let ok = match attr {
+    pub fn attr(&mut self, hole: &crate::ir::AttrHole) -> Option<String> {
+        let value = format!("{}{}", hole.lead, self.value(&hole.name)?.text);
+        let value = value.as_str();
+        let ok = match hole.attr {
             crate::ir::Attr::Href => path_on_site(value) || (value.len() <= MAX_ADDRESS && value.starts_with("https://") && self.judge.url_ok(value)),
             crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
+            crate::ir::Attr::Value => true,
         };
         if ok {
             Some(escape(value))
@@ -441,6 +443,19 @@ mod tests {
         assert!(html.contains("<td aria-current=\"date\">2</td>"), "{html}");
         assert!(html.contains("?month=2026-11") && html.contains("?month=2027-01"), "{html}");
         assert!(!html.contains("javascript:") && !html.contains("elsewhere"), "{html}");
+    }
+
+    #[test]
+    fn a_link_to_a_row_is_a_path_on_the_site_and_a_hidden_value_is_escaped() {
+        use crate::ir::Attr;
+        let fill = page(&[("id", "ab12", false), ("odd", "\"><b>", false), ("away", "/elsewhere.example", false)]);
+        let mut f = Filling::new(&fill, &Nothing);
+        let hole = |attr, lead: &str, name: &str| crate::ir::AttrHole { attr, lead: lead.to_owned(), name: name.to_owned() };
+        assert_eq!(f.attr(&hole(Attr::Href, "/contact/", "id")).as_deref(), Some("/contact/ab12"));
+        assert_eq!(f.attr(&hole(Attr::Href, "/", "away")), None, "never another origin");
+        assert_eq!(f.attr(&hole(Attr::Href, "/contact/", "gone")), None, "no row, no link");
+        assert_eq!(f.refused, 1, "a missing value isn't a refused one");
+        assert_eq!(f.attr(&hole(Attr::Value, "", "odd")).as_deref(), Some("&quot;&gt;&lt;b&gt;"));
     }
 
     #[test]

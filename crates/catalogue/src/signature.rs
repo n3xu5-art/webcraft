@@ -48,6 +48,7 @@ fn without_words(tag: &Tag) -> Tag {
                 Href::Page(_) => Href::Page(String::new()),
                 Href::Url(_) => Href::Url(String::new()),
                 Href::Hole(_) => Href::Hole(String::new()),
+                Href::Row { .. } => Href::Row { page: String::new(), row: String::new() },
             },
         },
         Tag::Img { alt, .. } => Tag::Img {

@@ -89,7 +89,7 @@ pub(crate) fn kind_name(kind: TrackKind) -> &'static str {
 /// The transcript as the field shows it: a page as `/slug`, a file as its path.
 pub(crate) fn transcript_text(transcript: Option<&Href>) -> String {
     match transcript {
-        Some(Href::Page(slug)) => format!("/{slug}"),
+        Some(Href::Page(slug) | Href::Row { page: slug, .. }) => format!("/{slug}"),
         Some(Href::Url(path) | Href::Hole(path)) => path.clone(),
         None => String::new(),
     }

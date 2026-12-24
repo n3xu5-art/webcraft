@@ -45,8 +45,10 @@ fn tick(ui: &mut Ui, label: &'static str, on: bool) -> Option<bool> {
 /// The field changed to another type: what the new type doesn't have is dropped, and a radio or hidden field, which must have
 /// a value, gets one.
 pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
-    let Tag::Input { name, id, required, placeholder, value, min, max, .. } = tag else { return tag.clone() };
+    let Tag::Input { name, id, required, placeholder, value, min, max, from, .. } = tag else { return tag.clone() };
+    let from = from.clone().filter(|_| to == InputKind::Hidden);
     let value = match to {
+        _ if from.is_some() => None,
         InputKind::Radio | InputKind::Hidden => Some(value.clone().filter(|v| !v.is_empty()).unwrap_or_else(|| "on".to_owned())),
         InputKind::Number | InputKind::Date => None,
         _ => value.clone(),
@@ -60,6 +62,7 @@ pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
         value,
         min: min.clone().filter(|_| to.has_range()),
         max: max.clone().filter(|_| to.has_range()),
+        from,
     }
 }
 
@@ -76,7 +79,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             flow_choice(ui, facts, action, flow.as_deref(), edits);
         }
         Tag::Label { control } => label_fields(ui, facts, control.as_deref(), edits),
-        Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
+        Tag::Input { kind, name, id, required, placeholder, value, min, max, from } => {
             let kinds: Vec<&'static str> = InputKind::ALL.iter().map(|k| kind_name(*k)).collect();
             let before = InputKind::ALL.iter().position(|k| k == kind).unwrap_or(0);
             let list = crate::pick::entries(&kinds);
@@ -88,7 +91,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 edits.push(Edit::Tag(with_kind(&facts.element.tag, *to)));
             }
             let rebuilt = |name: String, id: Option<String>, required: bool, placeholder: Option<String>, value: Option<String>, min, max| {
-                Tag::Input { kind: *kind, name, id, required, placeholder, value, min, max }
+                Tag::Input { kind: *kind, name, id, required, placeholder, value, min, max, from: from.clone() }
             };
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
                 edits.push(Edit::Tag(rebuilt(
@@ -127,7 +130,10 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 InputKind::Hidden => tr("Value sent"),
                 _ => tr("Starting value"),
             };
-            if let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default()) {
+            if let Some(name) = from {
+                // Which value it takes is chosen in the data slice's panel (WC-28c); here it is only named.
+                note(ui, &format!("{} {name}", tr("The value comes from the site's data:")));
+            } else if let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default()) {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed), min.clone(), max.clone())));
             }
             if kind.has_range() {

@@ -197,6 +197,10 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   so it needs no script. Without `?month=`, or with one that isn't a month, it shows the current month in the site's time zone. Its
   field is a required date or date and time, and a date and time is on the day it is in the site's time zone. A page has at most one,
   outside every repeat, and the site needs an item page for the collection. Every row of the month is read, however many there are.
+- **Links between rows** (WC-38b). A link of the kind `row` goes to a row's own item page: the row it stands in, or with `row` the one a
+  reference names. A hole may follow one reference: `contact.name` is the name of the row that `contact` refers to. On an item page, a
+  repeat's filter may name `id`, for the rows that refer to this one, and a hidden field may take its value `from` a hole, so a form
+  there says which row it is about. A flow may answer with an item page, given the row's `id`: the visitor is sent (303) to its address.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **An Atom feed** (#203g). A page that repeats a collection can have a `feed`, set with the `setPageFeed` command. It names the

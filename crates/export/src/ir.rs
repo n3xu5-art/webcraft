@@ -194,17 +194,28 @@ pub enum Data {
     Repeat,
     /// A month grid (#206f): the element is replaced by the table its path is given (see [`crate::fill::PageFill::grids`]).
     MonthGrid,
-    /// The element's `href` or `src` is the value of this name, if it passes the address rule.
-    Address { attr: Attr, name: String },
+    /// An attribute of the element holds a value.
+    Attr(Box<AttrHole>),
 }
 
-/// The two attributes that may hold a hole.
+/// An attribute filled with the value of `name`, after `lead` (`/contact/`, for a link to a row): an address only if it passes the
+/// address rule. Boxed where it is kept, so an element stays small enough for the deepest tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttrHole {
+    pub attr: Attr,
+    pub lead: String,
+    pub name: String,
+}
+
+/// The attributes that may hold a hole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attr {
     /// A link's address: a path on the site or an `https://` address.
     Href,
     /// An image's source: a file of the site.
     Src,
+    /// What a hidden field sends: any value, since it is no address.
+    Value,
 }
 
 impl Attr {
@@ -213,6 +224,7 @@ impl Attr {
         match self {
             Attr::Href => "href",
             Attr::Src => "src",
+            Attr::Value => "value",
         }
     }
 }

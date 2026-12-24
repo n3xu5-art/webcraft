@@ -21,7 +21,7 @@
 //! by copying one, or on a new page with its own code or islands). The site's name and language, page
 //! order and review marks stay open.
 
-use webcraft_model::{Element, Href, Paint, Role, Site, Tag};
+use webcraft_model::{Element, Paint, Role, Site, Tag};
 
 use crate::command::Command;
 use crate::path::at;
@@ -382,7 +382,7 @@ fn locked_link_to(site: &Site, slug: &str) -> bool {
     site.pages.iter().any(|page| {
         let mut stack: Vec<&Element> = page.body.iter().collect();
         while let Some(e) = stack.pop() {
-            if e.role == Role::Locked && matches!(&e.tag, Tag::A { href: Href::Page(to) } if to == slug) {
+            if e.role == Role::Locked && matches!(&e.tag, Tag::A { href } if href.page() == Some(slug)) {
                 return true;
             }
             stack.extend(e.children.iter());

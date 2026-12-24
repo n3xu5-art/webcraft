@@ -42,7 +42,7 @@ fn site(body: Vec<Element>) -> Site {
 }
 
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn with_id(mut tag: Tag, to: &str) -> Tag {
@@ -241,6 +241,20 @@ fn a_hidden_field_has_a_value_is_never_required_and_has_no_id() {
     set(&mut with_an_id, |_, v, _, _| *v = Some("1".into()));
     let with_an_id = with_id(with_an_id, "x");
     assert!(forms_why(vec![form(vec![field(with_an_id)])]).contains("no id"));
+}
+
+#[test]
+fn only_a_hidden_field_takes_its_value_from_the_sites_data_and_then_has_none_of_its_own() {
+    let from_data = |kind, value: Option<&str>| {
+        let mut tag = input(kind, "h");
+        if let Tag::Input { from, value: v, .. } = &mut tag {
+            (*from, *v) = (Some("id".into()), value.map(str::to_owned));
+        }
+        vec![form(vec![field(tag)])]
+    };
+    assert_eq!(forms_ok(&site(from_data(InputKind::Hidden, None))), Ok(()));
+    assert!(forms_why(from_data(InputKind::Hidden, Some("1"))).contains("not both"));
+    assert!(forms_why(from_data(InputKind::Text, None)).contains("only a hidden field"));
 }
 
 #[test]

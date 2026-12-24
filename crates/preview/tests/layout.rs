@@ -454,7 +454,7 @@ fn an_island_is_a_block_whatever_layout_it_was_given() {
 }
 
 fn field(kind: webcraft_model::InputKind) -> Element {
-    let tag = Tag::Input { kind, name: "f".into(), id: None, required: false, placeholder: None, value: None, min: None, max: None };
+    let tag = Tag::Input { kind, name: "f".into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None };
     Element::new(tag, "Field")
 }
 

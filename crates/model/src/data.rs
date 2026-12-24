@@ -12,22 +12,26 @@
 //!
 //! - **What a hole names, by place:** inside a repeat, a field of that repeat's collection or `id`; on an item page, a field of the
 //!   item collection or `id`; elsewhere, an input of the page. A hole that names none of these is refused, saying where it is.
-//! - **Repeats:** the collection exists; a filter names a field of it and an input of the page, of a kind that fits the field; an
-//!   order names a field; a limit, when set, is at least 1; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
+//!   A name with a dot follows one reference (WC-38b): `contact.name` is the `name` of the row that `contact` refers to.
+//! - **A hidden field** may take its value from a hole ([`Tag::Input`]'s `from`), by the same names: one line of text, a number, a day or
+//!   a row's id.
+//! - **A link to a row** ([`Href::Row`]) goes to an item page of the row's own collection, which everyone who sees the link may open.
+//! - **Repeats:** the collection exists; a filter names a field of it and an input of the page (on an item page, a field of its row, or
+//!   `id`: the rows that refer to it), of a kind that fits the field; an order names a field; a limit, when set, is at least 1; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
 //!   by a required date or date-and-time field, the order (if any) is by that field, and the heading level is 2 to 6.
 //! - **The site's time zone** ([`crate::Site::time_zone`]) is shaped like an IANA name ([`time_zone_ok`]).
-//! - **Who may see it:** the collection of a repeat or an item page has a `shown_to` ([`crate::Collection::shown_to`]), and the
+//! - **Who may see it:** every collection a value comes from ([`collections_shown`]) has a `shown_to` ([`crate::Collection::shown_to`]), and the
 //!   page's `access` is at least as strict: `anyone` is less strict than `signedIn`, which is less strict than any role, and a role
 //!   is only as strict as itself.
-//! - **Answers:** a `Respond` page's `values` name only the page's inputs and every required one. An item page has no inputs and
-//!   is never the answer of a flow: nobody can give it a row.
+//! - **Answers:** a `Respond` page's `values` name only the page's inputs and every required one. An item page has no inputs: a flow
+//!   that answers with one gives it `id`, a row of its collection, and the visitor is sent to that row's address.
 //! - `shown_to` names a role that exists, and needs a provider, like any other [`Access`].
 
 use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
 use crate::backend::{BackendError, fields_ok};
-use crate::{Access, Collection, Element, Field, Href, NodeKind, Page, Response, Site, Tag, assignable, kind_word};
+use crate::{Access, Backend, Collection, Element, Field, FieldKind, Href, NodeKind, Page, Response, Site, Tag, assignable, inputs_of, kind_word};
 
 /// The most inputs a page declares.
 pub const MAX_PAGE_INPUTS: usize = 16;
@@ -40,7 +44,7 @@ pub const HOLE_SRC_PREFIX: &str = "hole:";
 pub struct RepeatFilter {
     /// A field of the repeat's collection.
     pub field: String,
-    /// An input of the page.
+    /// An input of the page; on an item page, a field of its row, or `id`.
     pub value: String,
 }
 
@@ -145,10 +149,23 @@ pub fn hole_of_src(src: &str) -> Option<&str> {
 /// Whether the element is itself a hole, a repeat, or has a hole in its address or source: what makes a page need `serve`.
 fn is_data_element(el: &Element) -> bool {
     match &el.tag {
-        Tag::Hole { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Hole(_) } => true,
-        Tag::Img { src, .. } => hole_of_src(src).is_some(),
-        _ => false,
+        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Row { .. } } => true,
+        _ => hole_in(el).is_some(),
     }
+}
+
+/// The name an element reads a value by, when it does: a hole's own, or the one its address, source or hidden value comes from.
+pub fn hole_in(el: &Element) -> Option<&str> {
+    match &el.tag {
+        Tag::Hole { name } | Tag::A { href: Href::Hole(name) } | Tag::Input { from: Some(name), .. } => Some(name),
+        Tag::Img { src, .. } => hole_of_src(src),
+        _ => None,
+    }
+}
+
+/// A name that follows a reference, split: `contact.name` is the field `name` of the row that `contact` refers to.
+pub fn followed(name: &str) -> Option<(&str, &str)> {
+    name.split_once('.')
 }
 
 /// Whether `page` shows data, so that only `serve` can fill it: it has an element that is a hole, a repeat or has a hole in an
@@ -220,25 +237,68 @@ enum Scope<'a> {
     Page(&'a [Field]),
 }
 
-fn resolves(scope: &Scope<'_>, name: &str) -> Result<(), String> {
-    let field_of = |c: &Collection, place: &str| {
-        if name == "id" || c.field(name).is_some() {
-            Ok(())
-        } else {
-            Err(format!("names no field of {:?}, and isn't id: {place} a hole is a field of the collection", c.name))
-        }
+/// The kind of what `name` stands for here, with no reference followed. `id` is a reference to the row itself.
+fn direct(scope: &Scope<'_>, name: &str) -> Result<FieldKind, String> {
+    let field_of = |c: &Collection, place: &str| match c.field(name) {
+        Some(f) => Ok(f.kind.clone()),
+        None if name == "id" => Ok(FieldKind::Ref { collection: c.name.clone() }),
+        None => Err(format!("names no field of {:?}, and isn't id: {place} a hole is a field of the collection", c.name)),
     };
     match scope {
         Scope::Repeat(c) => field_of(c, "inside a repeat"),
         Scope::Item(c) => field_of(c, "on an item page"),
-        Scope::Page(inputs) => {
-            if inputs.iter().any(|f| f.name == name) {
-                Ok(())
-            } else {
-                Err("names no input of the page: outside a repeat and an item page a hole is an input of the page, so declare it first".to_owned())
+        Scope::Page(inputs) => inputs.iter().find(|f| f.name == name).map(|f| f.kind.clone()).ok_or_else(|| {
+            "names no input of the page: outside a repeat and an item page a hole is an input of the page, so declare it first".to_owned()
+        }),
+    }
+}
+
+/// The kind of what `name` stands for here, and the collection it is read from when it follows a reference.
+fn resolve<'a>(backend: &'a Backend, scope: &Scope<'_>, name: &str) -> Result<(FieldKind, Option<&'a Collection>), String> {
+    let Some((by, field)) = followed(name) else { return direct(scope, name).map(|kind| (kind, None)) };
+    let FieldKind::Ref { collection } = direct(scope, by)? else {
+        return Err(format!("follows {by:?}, which isn't a reference to a row"));
+    };
+    let c = backend.collection(&collection).filter(|_| by != "id").ok_or_else(|| format!("follows {by:?}, which refers to no other row"))?;
+    let kind = c.field(field).map(|f| f.kind.clone());
+    kind.map(|kind| (kind, Some(c))).ok_or_else(|| format!("names no field of {collection:?}, which {by:?} refers to"))
+}
+
+/// Every element of a page with what a name stands for there, in document order. An element whose repeat or item page names no
+/// collection of the site is taken as the page's own: [`page_data_ok`] refuses such a site.
+fn scoped<'a>(backend: &'a Backend, page: &'a Page) -> impl Iterator<Item = (&'a Element, Scope<'a>, bool)> {
+    let item = page.item.as_deref().and_then(|name| backend.collection(name));
+    let mut todo: Vec<(&Element, Option<&Collection>)> = page.body.iter().rev().map(|e| (e, None)).collect();
+    std::iter::from_fn(move || {
+        let (el, in_repeat) = todo.pop()?;
+        let inner = match &el.tag {
+            Tag::Repeat { collection, .. } => backend.collection(collection),
+            _ => in_repeat,
+        };
+        todo.extend(el.children.iter().rev().map(|e| (e, inner)));
+        let scope = match (in_repeat, item) {
+            (Some(c), _) => Scope::Repeat(c),
+            (None, Some(c)) => Scope::Item(c),
+            (None, None) => Scope::Page(&page.inputs),
+        };
+        Some((el, scope, in_repeat.is_some()))
+    })
+}
+
+/// The collections a page shows values of: an item page's, each repeat's and month grid's, and each a hole reaches by a reference. A
+/// name may come more than once. The page is at least as strict as every one's `shown_to`; `serve` asks it again when it draws a page.
+pub fn collections_shown<'a>(site: &'a Site, page: &'a Page) -> Vec<&'a str> {
+    let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
+    for (el, scope, _) in scoped(&site.backend, page) {
+        match &el.tag {
+            Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } => shown.push(collection),
+            _ => {
+                let far = hole_in(el).and_then(|name| resolve(&site.backend, &scope, name).ok()?.1);
+                shown.extend(far.map(|c| c.name.as_str()));
             }
         }
     }
+    shown
 }
 
 /// Judges the data pages of a site (see the module's list); the first break is returned. Run by [`crate::backend_ok`], after the
@@ -266,18 +326,15 @@ pub fn data_pages_ok(site: &Site) -> Result<(), BackendError> {
             let NodeKind::Respond { response: Response::Page { page, values } } = &node.kind else { continue };
             let place = format!("flow {}, node {}", flow.id, node.id);
             let Some(target) = site.pages.iter().find(|p| p.slug == *page) else { continue };
-            if target.item.is_some() {
-                return fail(place, format!("the page {page:?} is an item page, reached at its row's id: a flow can't answer with it"));
-            }
+            let inputs = inputs_of(&node.kind, site).or_else(|why| fail(place.clone(), why))?;
             for name in values.keys() {
-                if !target.inputs.iter().any(|f| f.name == *name) {
+                if !inputs.iter().any(|i| i.name == *name) {
                     return fail(place, format!("the answer gives {name:?}, and the page {page:?} has no such input"));
                 }
             }
-            for input in target.inputs.iter().filter(|f| f.required) {
-                if !values.contains_key(&input.name) {
-                    return fail(place, format!("the page {page:?} needs the input {:?}, and the answer doesn't give it", input.name));
-                }
+            if let Some(input) = inputs.iter().find(|i| i.required && !values.contains_key(&i.name)) {
+                let what = if target.item.is_some() { "shows one row, so it needs its" } else { "needs the input" };
+                return fail(place, format!("the page {page:?} {what} {:?}, and the answer doesn't give it", input.name));
             }
         }
     }
@@ -291,43 +348,38 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         return fail(place, format!("a page has at most {MAX_PAGE_INPUTS} inputs, not {}", page.inputs.len()));
     }
     fields_ok(&page.inputs, backend).or_else(|why| fail(place.clone(), format!("the page's inputs: {why}")))?;
-    let item = match &page.item {
-        None => None,
-        Some(name) => {
-            let Some(c) = backend.collection(name) else {
-                return fail(place, format!("the page shows one row of the collection {name:?}, which the site doesn't have"));
-            };
-            if !page.inputs.is_empty() {
-                return fail(place, "an item page is filled from its row, so it has no inputs: nobody could give it values");
-            }
-            shown_to_page(&place, page, c)?;
-            Some(c)
+    if let Some(name) = &page.item {
+        let Some(c) = backend.collection(name) else {
+            return fail(place, format!("the page shows one row of the collection {name:?}, which the site doesn't have"));
+        };
+        if !page.inputs.is_empty() {
+            return fail(place, "an item page is filled from its row, so it has no inputs: nobody could give it values");
         }
-    };
+        shown_to_page(&place, page, c)?;
+    }
     let mut grids = 0usize;
-    // Each element, with the collection of the repeat it is inside (if any).
-    let mut todo: Vec<(&Element, Option<&Collection>)> = page.body.iter().rev().map(|e| (e, None)).collect();
-    while let Some((el, in_repeat)) = todo.pop() {
-        let scope = match (in_repeat, item) {
-            (Some(c), _) => Scope::Repeat(c),
-            (None, Some(c)) => Scope::Item(c),
-            (None, None) => Scope::Page(&page.inputs),
-        };
-        let name = match &el.tag {
-            Tag::Hole { name } | Tag::A { href: Href::Hole(name) } => Some(name.as_str()),
-            Tag::Img { src, .. } => hole_of_src(src),
-            _ => None,
-        };
-        if let Some(name) = name {
-            resolves(&scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
+    for (el, scope, in_repeat) in scoped(backend, page) {
+        if let Some(name) = hole_in(el) {
+            let (kind, far) = resolve(backend, &scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
+            if let Some(c) = far {
+                shown_to_page(&place, page, c)?;
+            }
+            if matches!(el.tag, Tag::Input { .. })
+                && matches!(kind, FieldKind::LongText { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Sealed)
+            {
+                let why = format!("a hidden field takes its value from {name:?}, which is {}: it holds one short value", kind_word(&kind));
+                return fail(place, why);
+            }
+        }
+        if let Tag::A { href: Href::Row { page: to, row } } = &el.tag {
+            row_link_ok(site, page, &scope, to, row).or_else(|why| fail(place.clone(), why))?;
         }
         if let Tag::MonthGrid { collection, field, title } = &el.tag {
             grids = grids.saturating_add(1);
-            month_grid_ok(site, page, &place, (collection, field, title), in_repeat.is_some(), grids)?;
+            month_grid_ok(site, page, &place, (collection, field, title), in_repeat, grids)?;
         }
-        let mut inner = in_repeat;
         if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
-            if in_repeat.is_some() {
+            if in_repeat {
                 return fail(place, "a repeat stands inside another repeat; in this release a repeat holds no repeat");
             }
             let Some(c) = backend.collection(collection) else {
@@ -340,21 +392,21 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 let Some(field) = c.field(&f.field) else {
                     return fail(place, format!("the repeat of {collection:?} filters by {:?}, which isn't a field of it", f.field));
                 };
-                let Some(input) = page.inputs.iter().find(|i| i.name == f.value) else {
-                    return fail(
-                        place,
-                        format!("the repeat of {collection:?} filters by the page input {:?}, which the page doesn't declare", f.value),
-                    );
+                let (what, given) = match &page.item {
+                    Some(item) => (format!("its row's {:?}", f.value), format!("which isn't id or a field of {item:?}")),
+                    None => (format!("the page input {:?}", f.value), "which the page doesn't declare".to_owned()),
                 };
-                if !assignable(&input.kind, &field.kind) {
+                let Ok(kind) = direct(&scope, &f.value) else {
+                    return fail(place, format!("the repeat of {collection:?} filters by {what}, {given}"));
+                };
+                if !assignable(&kind, &field.kind) {
                     return fail(
                         place,
                         format!(
-                            "the repeat of {collection:?} filters {} {:?} by the page input {:?}, which is {}",
+                            "the repeat of {collection:?} filters {} {:?} by {what}, which is {}",
                             kind_word(&field.kind),
                             f.field,
-                            f.value,
-                            kind_word(&input.kind)
+                            kind_word(&kind)
                         ),
                     );
                 }
@@ -372,12 +424,26 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 group_ok(&place, c, g, order.as_ref())?;
             }
             shown_to_page(&place, page, c)?;
-            inner = Some(c);
         }
-        todo.extend(el.children.iter().rev().map(|e| (e, inner)));
     }
     if let Some(feed) = &page.feed {
         feed_ok(site, page, &place, feed)?;
+    }
+    Ok(())
+}
+
+/// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it.
+fn row_link_ok(site: &Site, page: &Page, scope: &Scope<'_>, to: &str, row: &str) -> Result<(), String> {
+    let link = format!("the link to the page {to:?}");
+    let kind = direct(scope, row).map_err(|why| format!("{link}, for the row {row:?}: it {why}"))?;
+    let FieldKind::Ref { collection } = &kind else {
+        return Err(format!("{link} is for {row:?}, which is {}: it takes id or a reference to a row", kind_word(&kind)));
+    };
+    let Some(target) = site.pages.iter().find(|p| p.slug == to && p.item.as_ref() == Some(collection)) else {
+        return Err(format!("{link} is for a row of {collection:?}, and no page {to:?} shows one row of it"));
+    };
+    if !at_least_as_strict(&page.access, &target.access) {
+        return Err(format!("{link} is seen by {}, and that page is only for {}", who(&page.access), who(&target.access)));
     }
     Ok(())
 }

@@ -3,6 +3,14 @@
 Each release says what changed for people who use WebCraft, in plain words. Versions follow [SemVer](https://semver.org). Until 1.0,
 a minor version can change the site file or the command line, and when it does, the entry says how.
 
+## Unreleased
+
+**Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
+to. A row's page can list what refers to it, and hold a form that says which row it is about. A value can come from the row a
+reference names (`contact.name`). A flow can answer with a row's own page. A build before this one refuses a site that uses these.
+
+**Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:

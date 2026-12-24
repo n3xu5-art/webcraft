@@ -524,11 +524,11 @@ impl Writer<'_> {
                 let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
-        // The address a hole gives, checked by the rule of `crate::fill` (WC-28b): written only if it passes.
-        if let (Some(fill), Some(Data::Address { attr, name })) = (self.fill.as_mut(), &el.data)
-            && let Some(value) = fill.address(*attr, name)
+        // The address or value a hole gives, checked by the rule of `crate::fill` (WC-28b): written only if it passes.
+        if let (Some(fill), Some(Data::Attr(hole))) = (self.fill.as_mut(), &el.data)
+            && let Some(value) = fill.attr(hole)
         {
-            let _ = write!(open, " {}=\"{value}\"", attr.name());
+            let _ = write!(open, " {}=\"{value}\"", hole.attr.name());
         }
         // A textarea's starting text is a child in the IR (HTML's content). React gets it as an attribute and no children.
         let starting = self.react_textarea_text(el);

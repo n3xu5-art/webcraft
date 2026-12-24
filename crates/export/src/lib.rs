@@ -743,9 +743,16 @@ impl PageBuild<'_> {
             Tag::Hole { name } => Some(ir::Data::Hole(name.clone())),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
-            Tag::A { href: Href::Hole(name) } => Some(ir::Data::Address { attr: ir::Attr::Href, name: name.clone() }),
-            Tag::Img { src, .. } => webcraft_model::hole_of_src(src).map(|name| ir::Data::Address { attr: ir::Attr::Src, name: name.to_owned() }),
-            _ => None,
+            tag => {
+                let (attr, lead) = match tag {
+                    Tag::A { href: Href::Row { page, .. } } => (ir::Attr::Href, format!("/{page}/")),
+                    Tag::A { .. } => (ir::Attr::Href, String::new()),
+                    Tag::Img { .. } => (ir::Attr::Src, String::new()),
+                    _ => (ir::Attr::Value, String::new()),
+                };
+                let name = if let Tag::A { href: Href::Row { row, .. } } = tag { row } else { webcraft_model::hole_in(el)? };
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr, lead, name: name.to_owned() })))
+            }
         }
     }
 
@@ -772,7 +779,7 @@ impl PageBuild<'_> {
             Tag::Ol => "ol",
             Tag::Li => "li",
             // A link whose address `serve` fills in has none here: an `a` with no `href` is a placeholder, not a broken link.
-            Tag::A { href: Href::Hole(_) } => return Ok(("a", Vec::new())),
+            Tag::A { href: Href::Hole(_) | Href::Row { .. } } => return Ok(("a", Vec::new())),
             Tag::A { href } => return Ok(("a", vec![("href".to_owned(), self.href(href)?)])),
             Tag::Button => return Ok(("button", vec![("type".to_owned(), "button".to_owned())])),
             Tag::ModeSwitch { .. } => {
@@ -818,7 +825,7 @@ impl PageBuild<'_> {
                 return Ok(("form", attrs));
             }
             Tag::Label { control } => return Ok(("label", control.iter().map(|id| ("for".to_owned(), id.clone())).collect())),
-            Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
+            Tag::Input { kind, name, id, required, placeholder, value, min, max, .. } => {
                 let mut attrs = vec![("type".to_owned(), kind.html().to_owned()), ("name".to_owned(), name.clone())];
                 attrs.extend(self.control_attrs(id.as_deref(), *required));
                 for (word, attr) in [("placeholder", placeholder), ("value", value), ("min", min), ("max", max)] {
@@ -884,8 +891,8 @@ impl PageBuild<'_> {
                     Ok(u.clone())
                 }
             }
-            // Written by `tag`, which never asks for one: a hole has no address in a static page.
-            Href::Hole(_) => Ok(String::new()),
+            // Written by `tag`, which never asks for one: a hole or a row has no address in a static page.
+            Href::Hole(_) | Href::Row { .. } => Ok(String::new()),
         }
     }
 }
