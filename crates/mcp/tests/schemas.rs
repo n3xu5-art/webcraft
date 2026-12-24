@@ -12,7 +12,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 use webcraft_edit::Command;
 use webcraft_mcp::{catalogue_entry_schema, catalogue_script_schema, command_schema, file_schema, review_notes_schema, site_check_schema};
-use webcraft_model::file::{SiteFile, from_json, to_json};
+use webcraft_model::file::{SiteFile, VERSION, from_json, to_json};
 
 fn docs(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema").join(name)
@@ -47,6 +47,22 @@ fn the_command_schema_is_its_published_file() {
 #[test]
 fn the_file_schema_is_its_published_file() {
     matches_file(&file_schema(), "webcraft-file.schema.json");
+}
+
+/// The files people start from, so the newest version the schema has to know is among them.
+#[test]
+fn every_sample_is_a_file_the_schema_describes() {
+    let schema = file_schema();
+    let samples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let inside = |dir: &std::path::Path| -> Vec<PathBuf> { std::fs::read_dir(dir).expect("a folder").map(|e| e.expect("an entry").path()).collect() };
+    let files: Vec<PathBuf> = inside(&samples).iter().filter(|p| p.is_dir()).flat_map(|p| inside(p)).collect();
+    let mut seen = 0;
+    for file in files.iter().filter(|p| p.extension().is_some_and(|e| e == "webcraft")) {
+        let text = std::fs::read_to_string(file).expect("reads");
+        validate(&schema, &serde_json::from_str(&text).expect("JSON")).unwrap_or_else(|why| panic!("{}: {why}", file.display()));
+        seen += 1;
+    }
+    assert!(seen > 1, "the samples are there");
 }
 
 #[test]
@@ -163,7 +179,7 @@ fn what_is_not_a_command_or_a_file_is_refused() {
     let good: Value = serde_json::from_str(&text).expect("json");
     for (what, mutate) in [
         ("another format", (|v: &mut Value| v["format"] = json!("figcraft")) as fn(&mut Value)),
-        ("another version", |v| v["version"] = json!(3)),
+        ("a later version", |v| v["version"] = json!(VERSION + 1)),
         ("no site", |v| {
             v.as_object_mut().expect("object").remove("site");
         }),
