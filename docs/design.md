@@ -1867,6 +1867,8 @@ An onion site can't send readers to another origin to sign in, so it keeps its o
 
   Every POST is same-origin (§20.1) and carries a form token tied to the short-lived sign-in cookie (§20.1's browser binding), so
   login CSRF is closed here too. The site's `sign-in` page lists the local form beside any other providers.
+  These pages, and `serve`'s refusals, take their margins and the size of their fields from `/_webcraft/pages.css`, over the site's own
+  `style.css`. It is a file because the onion profile's policy takes no inline style.
 - **Never logged or shown:** a password, a code, a hash or a name that failed. Status counts sign-ups, sign-ins, failures and recoveries.
 - **Agents:** none of these pages is reachable through WebCraft's agent tools. Accounts are people's own.
 
@@ -3688,11 +3690,11 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 1 | One page: a page of links, or an event | Elements, text, colours | 1 | Built (`samples/links`, `samples/event`) |
 | 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Built (`samples/zine`) |
 | 3 | A small business, with a contact form | A form, a flow, a collection, a page for the people who work there | 2, and 3 for that page | Built (`samples/cycles`) |
-| 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now |
+| 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now; linking the list to each post needs WC-38b |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
-| 6 | A members' club | Accounts, roles, pages for some people | 3 | Now |
-| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to c); §39.6 is the rest |
-| 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38g |
+| 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
+| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a); §39.6 is the rest |
+| 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38c and WC-38g |
 | 9 | A tipline | The onion profile, sealing, the offline machine | 4 | Now |
 | 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
@@ -3843,3 +3845,6 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 4 | Text made from parts in a flow (gap 13 of `docs/dogfood/quiet-ledger.md`) | The repair shop's mail to its owner | The mail says only that a message came. Its words are read on the site, by people with the role `shop` |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 6 | Rows from today on: a repeat that leaves out what has passed (beside §39.6's row 14) | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
+| 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
+| 8 | Room for a day's names in the month grid on a phone | The venue's calendar | At 320 pixels a name breaks after every letter: the list's indent wins over the grid's rule. The fix is one selector, and rates `events-calendar` again |
+| 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |

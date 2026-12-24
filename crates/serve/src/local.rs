@@ -35,7 +35,7 @@ use tokio::sync::Semaphore;
 use unicode_normalization::UnicodeNormalization;
 use webcraft_model::{LOCAL_ISSUER, Provider, ProviderKind, SignUp};
 
-use crate::app::{AppState, respond};
+use crate::app::{AppState, own_page, respond};
 use crate::auth::{Auth, PREFIX, redirect, safe_next};
 use crate::people;
 use crate::store::{Db, DbFault, fault};
@@ -389,12 +389,7 @@ struct Field<'a> {
 }
 
 fn page(st: &AppState, title: &str, main: &str) -> String {
-    let stylesheet = if st.files.has("/style.css") { "<link rel=\"stylesheet\" href=\"/style.css\">\n" } else { "" };
-    let lang = craft_html::escape(&st.site.lang);
-    let title = craft_html::escape(title);
-    format!(
-        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n{stylesheet}</head>\n<body>\n<main>\n<h1>{title}</h1>\n{main}</main>\n</body>\n</html>\n"
-    )
+    own_page(&st.site.lang, st.files.has("/style.css"), title, main)
 }
 
 fn answer(status: StatusCode, body: String) -> Response {

@@ -5,15 +5,11 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
-**Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
-to. A row's page can list what refers to it, and hold a form that says which row it is about. A value can come from the row a
-reference names (`contact.name`). A flow can answer with a row's own page. A build before this one refuses a site that uses these.
+**The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
+a phone. They still take the site's own colours and letters.
 
-**Changing and removing what was saved.** Two new nodes: Update changes a row's fields, and Delete removes a row, with what refers to it if
-you say so. A form on a row's page can start with what the row holds. The CRM sample uses them for contacts, deals and requests, and asks
-before it removes. A file with such a form is version 3, which a build before this one refuses.
-
-**Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
+**Fixed:** a number field on a page refused `6.5`, and any other number with a part after the point. The browser takes them now, as the
+flow behind the form always did.
 
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.

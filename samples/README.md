@@ -10,7 +10,8 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
 | [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
-| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be changed and removed, a list by month, a calendar |
+| [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
 
@@ -64,6 +65,18 @@ night first.
 **What it can't do yet:** leave out nights that have passed, link a night in the list to its page (the calendar does), or change or remove
 a night or an address on the site. So don't collect real people's addresses with it until they can be removed
 ([`docs/design.md`](../docs/design.md) §39.7). WebCraft doesn't send the letter: it keeps who asked for it.
+
+## The members' club
+
+Three doors: a page for anyone, a page for whoever has signed in, and a page for people with the role `keeper`. Members write in a log, and
+the name beside each entry comes from their account, never from the form.
+
+1. Run it: `webcraft-cli serve samples/club/club.webcraft --data club-data`.
+2. Make an invite code, which works once for whatever name its holder chooses: `webcraft-cli people samples/club/club.webcraft --data club-data invite`.
+3. Choose "For members", make an account with the code, and write in the log.
+4. To let someone post notices, find them with `people … list`, then give them the role with `people … grant <id> keeper`.
+
+An entry can't be changed or removed on the site yet, and a member who leaves is stopped with `people … forget <id>`, not on a page.
 
 ## The CRM
 
