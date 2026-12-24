@@ -11,7 +11,7 @@ new="${1:?usage: packaging/nightly-version.sh <version>}"
 [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}(\.[0-9]+)?$ ]] || { echo "error: $new isn't a nightly's version" >&2; exit 1; }
 # shellcheck source=env.sh
 old="$(. packaging/env.sh && echo "$VERSION")"
-# In Cargo.lock only this workspace's own crates have this version.
-OLD="$old" NEW="$new" perl -pi -e 's/^version = "\Q$ENV{OLD}\E"$/version = "$ENV{NEW}"/' Cargo.toml Cargo.lock
-grep -qx "version = \"$new\"" Cargo.toml || { echo "error: the version in Cargo.toml wasn't set" >&2; exit 1; }
+# In Cargo.lock only this workspace's own crates have this version. On Windows git checks lines out with a \r.
+OLD="$old" NEW="$new" perl -pi -e 's/^version = "\Q$ENV{OLD}\E"(\r?)$/version = "$ENV{NEW}"$1/' Cargo.toml Cargo.lock
+grep -qF "version = \"$new\"" Cargo.toml || { echo "error: the version in Cargo.toml wasn't set" >&2; exit 1; }
 echo "$old is now $new"
