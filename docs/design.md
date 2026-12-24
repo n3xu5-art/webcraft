@@ -2239,7 +2239,10 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). More than that: **on a site
   that seals anything, what a visitor relies on is the designer's and stays as it is:**
   - every form: its controls, its words, where it sends and which versions show it, and no other form is added;
-  - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere;
+  - who may open a form's page: one that asks for signing in tells the server who writes;
+  - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere; none is moved to a form's
+    page, and scripts that are blocked stay blocked;
+  - the profile and the ways to sign in, the site's and each mirror's (a profile may be put on, and a mirror added);
   - every flow that seals, or takes a message that holds something sealed, whole;
   - every collection those flows store into or read, since one more required field would make every tip fail while the visitor is thanked;
   - every field that takes only what is sealed.
