@@ -11,6 +11,9 @@ reference names (`contact.name`). A flow can answer with a row's own page. A bui
 
 **Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
 
+**Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
+as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:

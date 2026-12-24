@@ -6,6 +6,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | Sample | What it is | What it shows |
 |---|---|---|
 | [`links/`](links/links.webcraft) | A band's page of links | One page: headings, a list of links, colours and a font by name |
+| [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -19,6 +20,12 @@ also be written out as plain files for any host: `webcraft-cli export samples/li
 One page and nothing else, so it is the one to read first. Its four colours are tokens, so changing
 a token under Colours changes it everywhere. The links are a real list in a `nav`, which a screen reader announces with its length.
 Each link fills its row, so the whole bar can be tapped.
+
+## The event
+
+One page about one evening. The three facts (when, where, cost) are a grid with one column on a phone and three from 640 pixels up: the
+only breakpoint in the file. The programme is a real table whose times head their rows, and the questions are `details`, which open with
+the keyboard and need no script.
 
 ## The CRM
 
