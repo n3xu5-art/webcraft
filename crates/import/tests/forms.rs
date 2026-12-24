@@ -215,3 +215,12 @@ fn a_number_field_that_takes_any_number_comes_back_unreported_and_another_step_i
     };
     assert_eq!((step("any"), step("0.5")), (false, true));
 }
+
+#[test]
+fn the_mark_of_a_link_to_the_page_it_is_on_comes_back_unreported_and_any_other_is_reported() {
+    let link = |href: &str, current: &str| {
+        mentions(&read(&format!("<main><p><a href=\"{href}\" aria-current=\"{current}\">Here</a></p></main>")).1, "`aria-current`", "attribute")
+    };
+    assert!(!link("index.html", "page"), "export writes it again");
+    assert!(link("index.html", "step") && link("https://example.org/", "page"));
+}

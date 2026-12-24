@@ -768,6 +768,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                         || (n == "value" && matches!(kept.tag, Tag::Submit) && el.name == "input")
                         // What export writes on every number field; any other step is the designer's, and is reported.
                         || (n == "step" && v == "any" && matches!(kept.tag, Tag::Input { kind: InputKind::Number, .. }))
+                        // Export writes it again on a link to the page it is on; anywhere else it is the designer's.
+                        || (n == "aria-current" && v == "page" && matches!(&kept.tag, Tag::A { href: Href::Page(to) } if to == slug))
                         || hooks && HOOK_ATTRS.contains(&n.as_str());
                     if n == "style" {
                         report.add(
