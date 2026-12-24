@@ -54,6 +54,7 @@ mod proxy;
 mod ranges;
 mod rate;
 mod render;
+pub mod rows;
 mod schedules;
 mod sealing;
 mod status;
@@ -324,6 +325,39 @@ impl Running {
     }
 }
 
+/// Whether the site's parts send each other messages, which take tables of their own.
+fn sends(site: &Site) -> bool {
+    !site.backend.services.is_empty()
+        || site.backend.flows.iter().any(|f| {
+            matches!(f.trigger, webcraft_model::Trigger::Message { .. })
+                || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
+        })
+}
+
+/// Opens the database of the service `id`, made if need be (WC-26b): the data folder's own `site.db` when the site lists no services, else
+/// `services/<id>/site.db`, from that service's own migration, one of the `backend` files. The people and sessions of sign-in live in the front
+/// service's. `None` when the service keeps nothing.
+async fn open_service(site: &Site, backend: &[webcraft_export::OutFile], data: &Path, id: &str) -> Result<Option<Db>, ServeError> {
+    let split = !site.backend.services.is_empty();
+    let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
+        Some(service) if split => service.collections.iter().filter_map(|c| site.backend.collection(c).cloned()).collect(),
+        _ => site.backend.collections.clone(),
+    };
+    let sign_in = !site.backend.auth.is_empty() && id == store::front_service(&site.backend);
+    if !(split || sign_in || sends(site) || !collections.is_empty() || !schedules::of_service(&site.backend, id).is_empty()) {
+        return Ok(None);
+    }
+    let path = if split {
+        format!("{}/{id}/{}", store::SERVICES_DIR, webcraft_export::backend::MIGRATION)
+    } else {
+        webcraft_export::backend::MIGRATION.to_owned()
+    };
+    let migration = backend.iter().find(|f| f.path == path).map(|f| f.contents.as_str()).filter(|_| !collections.is_empty());
+    let dir = store::db_dir(&site.backend, data, id);
+    std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
+    Db::open(&dir, migration, &collections, sign_in, sends(site)).await.map(Some)
+}
+
 /// Loads `site` and starts serving it. The site must be one that exports (the model's checks and export's refusals are the same
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
@@ -406,36 +440,14 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         log(w);
     }
     std::fs::create_dir_all(&options.data).map_err(|e| ServeError::new(format!("{}: {e}", options.data.display())))?;
-    // One database for each service (WC-26b): the data folder's own `site.db` when the site lists none, as before, else
-    // `services/<id>/site.db`, made from that service's own migration. The people and sessions of sign-in live in the front service's.
-    let split = !site.backend.services.is_empty();
-    let messaging = split
-        || site.backend.flows.iter().any(|f| {
-            matches!(f.trigger, webcraft_model::Trigger::Message { .. })
-                || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
-        });
     let front = store::front_service(&site.backend);
     let searched = webcraft_model::searched(&site);
+    let messaging = sends(&site);
     let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
     for id in &local_ids {
-        let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
-            Some(service) if split => service.collections.iter().filter_map(|c| site.backend.collection(c).cloned()).collect(),
-            _ => site.backend.collections.clone(),
-        };
-        let sign_in = signing_in && *id == front;
+        let Some(db) = open_service(&site, &backend, &options.data, id).await? else { continue };
         let scheduled = schedules::of_service(&site.backend, id);
-        if !(split || sign_in || messaging || !collections.is_empty() || !scheduled.is_empty()) {
-            continue;
-        }
-        let path = if split {
-            format!("{}/{id}/{}", store::SERVICES_DIR, webcraft_export::backend::MIGRATION)
-        } else {
-            webcraft_export::backend::MIGRATION.to_owned()
-        };
-        let migration = backend.iter().find(|f| f.path == path).map(|f| f.contents.clone()).filter(|_| !collections.is_empty());
         let dir = store::db_dir(&site.backend, &options.data, id);
-        std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
-        let db = Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?;
         db.index_words(&searched).await?;
         let due = schedules::prepare(&db, &scheduled, (options.clock)())
             .await

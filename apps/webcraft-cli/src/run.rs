@@ -251,6 +251,51 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror
     Ok(ExitCode::SUCCESS)
 }
 
+/// `rows`: a collection's rows out to a CSV file and in from one.
+pub fn rows(site_file: &Path, data: &Path, action: crate::RowsAction) -> Outcome {
+    use crate::RowsAction;
+    use webcraft_serve::rows;
+    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    match action {
+        RowsAction::Export { collection, out } => {
+            let text = rows::export(&site, data, &collection).map_err(|e| e.to_string())?;
+            let Some(out) = out else {
+                return std::io::stdout().write_all(text.as_bytes()).map(|()| ExitCode::SUCCESS).map_err(|e| e.to_string());
+            };
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            // For the person who runs the site alone, as what is in it is.
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let done = options.open(&out).and_then(|mut f| f.write_all(text.as_bytes()));
+            done.map_err(|e| format!("{}: {e}", out.display()))?;
+            say(&format!("saved in {}; it isn't encrypted, so delete it when you are done with it", out.display()))?;
+        }
+        RowsAction::Import { collection, file, partly, only_try } => {
+            let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let text =
+                String::from_utf8(bytes).map_err(|_| format!("{}: it isn't UTF-8: save it from the spreadsheet as \"CSV UTF-8\"", file.display()))?;
+            let done = rows::import(&site, data, &collection, &text, partly, only_try).map_err(|e| format!("{}: {e}", file.display()))?;
+            for (line, why) in &done.refused {
+                say(&format!("line {line}: {}", plain(why)))?;
+            }
+            let of = if done.written { "" } else { "would be " };
+            say(&format!("{} {of}added, {} {of}changed, {} refused", done.added, done.changed, done.refused.len()))?;
+            if !done.written {
+                say(if only_try {
+                    "nothing was brought in: this was only a try"
+                } else {
+                    "nothing was brought in: mend those lines, or add --partly to leave them out"
+                })?;
+            }
+            if !done.refused.is_empty() {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `messages`: list, retry and drop the messages between services that gave up, in each service's outbox in the data folder. Nothing it
 /// prints is a message's data.
 pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) -> Outcome {

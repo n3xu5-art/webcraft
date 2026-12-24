@@ -12,6 +12,9 @@ shows late deals, and once a day tells its owner how many there are.
 **Finding things.** A page can have a search box: a form with no address, and a list that keeps the rows with every word typed in it. It needs no
 script, and it looks in an index that `webcraft-cli serve` keeps, so a long list stays quick. The CRM sample finds contacts and requests with it.
 
+**Rows to a spreadsheet and back.** `webcraft-cli rows` saves a collection as a CSV file, and brings one in: new rows, and changes to the rows it
+has. A line it can't take is named with the reason, and then nothing is changed. A cell that a spreadsheet would run as a formula is saved so it can't.
+
 **A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
 each other, and mark it done.
 

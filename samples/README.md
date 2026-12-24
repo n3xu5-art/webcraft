@@ -158,11 +158,13 @@ responsible for the people whose details you put in it: read where the details a
    My deals has only yours that are still open. A deal is yours when you add it, or press "Make this deal mine" on its page.
    Late, on both Deals and My deals, has the open ones whose day has passed. When there are any, a mail once a day says how many: it is
    written to `crm-data/outbox/`.
-7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
+7. Bring in the contacts you have in a spreadsheet: save them as CSV with the columns Name, Company, Email and Phone, then
+   `webcraft-cli rows samples/crm/crm.webcraft --data crm-data import contacts contacts.csv`. `export contacts --out contacts.csv` saves them again.
+8. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 
 **Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
 mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** hand a deal to someone else, or bring in contacts from its own pages. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

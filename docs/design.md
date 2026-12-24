@@ -3756,12 +3756,11 @@ contacts, writes down each call, and follows deals to an answer.
 ### 39.6 What is missing for a CRM
 
 In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
-9 were WC-38d's, 10 and 11 were WC-38e's, 12 was WC-38f's, and 14 was
-WC-38g's; all of them are built.
+9 were WC-38d's, 10 and 11 were WC-38e's, 12 and 13 were WC-38f's, and 14
+was WC-38g's; all of them are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
 | 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
 | 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
 | 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
@@ -3841,7 +3840,7 @@ Each is one pull request with its tests, and each changes the sample to use what
   - **File version 3** for the last two, since an older build would open the file and drop them.
   - The CRM's Board has a column for each stage, in reading order, each with its count and its worth. A stage is changed on the deal's own page:
     dragging would need a script. A contact's page adds up their deals.
-- **WC-38f, finding (built 2026-12-24) and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV
+- **WC-38f, finding and moving (built 2026-12-24):** a search box over the text fields a page names, through SQLite's own full-text index, and CSV
   (RFC 4180) out of and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it
   can't.
   - **A filter that `finds`** is one more way to filter a repeat or a total: it names a text input of the page, and the fields to look in. One box
@@ -3856,7 +3855,14 @@ Each is one pull request with its tests, and each changes the sample to use what
     words at once, as `secure_delete` does the row. For a million contacts it took about 5 seconds to make, and a search about 2 milliseconds.
   - **Not covered:** a word in the middle of another, languages written without spaces (only the start of a run is found), and a word of the row that
     a reference names, such as deals by their contact's name.
-  - **Moving** is still to build.
+  - **Moving** is `webcraft-cli rows`, on the data folder, with the site running or not. Out, a line for each row, oldest first, with its `id`. In, a line
+    with the `id` of a row changes it in the columns the file has, and any other adds one, so a collection can be changed in a spreadsheet and
+    brought back. A value is judged by the rule a form's is, and a refusal names the line and the field, never the value.
+  - **All or nothing:** one transaction, dropped when a line is refused, unless the rest is asked for. `--try` always drops it.
+  - **Formulas:** a text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` before it going out, and loses it coming in, so
+    nothing is changed by the trip. A number is written bare.
+  - **Not covered:** out and in from the site's own pages, for people with no command line; a reference by something people know, such as a contact's
+    email, in place of the row's id; dates and numbers as a country writes them.
 - **WC-38g, mine and late (built 2026-12-24):** a repeat filtered by who is asking (§24.1 left it for later), and by today, so a page can show
   what is late and a daily schedule can tell the owner how many answers are.
   - **Mine:** a filter's `value` may be `person.id`, the name a flow has for whoever is signed in, for a field that is a person. The page must not be
