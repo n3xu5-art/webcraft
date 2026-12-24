@@ -394,9 +394,12 @@ async fn a_stale_canary_is_logged_once_a_day() {
     assert_eq!(said(&s), 1);
     // The next day: once more, with the new age.
     s.clock.store(day + DAY + 120, Ordering::Relaxed);
-    s.canary().await;
+    // The new age is read back, not worked out: a canary signed in the two minutes after midnight UTC is a day older still 120
+    // seconds on (the test once failed on CI that way, at 00:00:51).
+    let next = s.canary().await["canary"]["age_days"].as_i64().expect("an age");
+    assert!(next > age, "{next} after {age}");
     assert_eq!(said(&s), 2);
-    assert!(s.lines().iter().any(|l| *l == format!("the canary is {} days old", age + 1)), "{:?}", s.lines());
+    assert!(s.lines().iter().any(|l| *l == format!("the canary is {next} days old")), "{:?}", s.lines());
     s.running.stop().await;
 }
 
