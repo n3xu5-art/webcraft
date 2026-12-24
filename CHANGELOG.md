@@ -14,6 +14,9 @@ of the text around it, and never wider than the screen. A phone no longer zooms 
 published again gets this where its fields had no size. A Tailwind export also has the rules for videos, audio, carousels and month grids, which it
 left out before.
 
+**Menus without bullets.** A list in a Navigation has no bullets and no indent, and the link of the page you are on is bold. Any weight or padding you
+give wins, and other lists are as they were.
+
 **What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.

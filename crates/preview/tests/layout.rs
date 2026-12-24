@@ -179,18 +179,20 @@ fn the_intro_is_at_most_640_wide_at_1024() {
 
 /// The menu's items are `Home` and `About`, 16 px type, so 8 px a character: "Home" is 32 wide.
 #[test]
-fn list_items_are_indented_24_from_the_list() {
-    let s = site();
-    let placed = layout_page(&s, 0, 375.0, &FixedMeasure).expect("lays out");
-    let list = at(&placed, &[0, 0, 0]);
-    assert_eq!(at(&placed, &[0, 0, 0, 0]).x - list.x, 24.0);
-    assert_eq!(at(&placed, &[0, 0, 0, 1]).x - list.x, 24.0, "stacked at 375: each item is indented");
-
-    // At 1024 the menu is a row with a 24 gap: the first item is indented 24, the second follows it.
-    let placed = layout_page(&s, 0, 1024.0, &FixedMeasure).expect("lays out");
-    let list = at(&placed, &[0, 0, 0]);
-    assert_eq!(at(&placed, &[0, 0, 0, 0]).x - list.x, 24.0);
-    assert_eq!(at(&placed, &[0, 0, 0, 1]).x - list.x, 24.0 + 32.0 + 24.0, "24 + the width of Home + the gap");
+fn list_items_are_indented_24_from_the_list_and_not_at_all_in_a_menu() {
+    let menu = site();
+    let mut list = site();
+    list.pages[0].body[0].children[0].tag = Tag::Div;
+    for (s, indent) in [(&list, 24.0), (&menu, 0.0)] {
+        let x = |width: f64| {
+            let placed = layout_page(s, 0, width, &FixedMeasure).expect("lays out");
+            let from = at(&placed, &[0, 0, 0]).x;
+            [at(&placed, &[0, 0, 0, 0]).x - from, at(&placed, &[0, 0, 0, 1]).x - from]
+        };
+        assert_eq!(x(375.0), [indent, indent], "stacked at 375: each item is indented");
+        // At 1024 the list is a row with a 24 gap: the first item is indented, the second follows it.
+        assert_eq!(x(1024.0), [indent, indent + 32.0 + 24.0], "the width of Home and the gap");
+    }
 }
 
 #[test]
@@ -211,7 +213,10 @@ fn a_300_deep_tree_is_refused() {
 
 #[test]
 fn text_boxes_sit_inside_padding_and_the_list_indent_with_the_inherited_size() {
-    let placed = layout_page(&site(), 0, 1024.0, &FixedMeasure).expect("lays out");
+    let mut s = site();
+    // A list outside a menu, where it is indented.
+    s.pages[0].body[0].children[0].tag = Tag::Div;
+    let placed = layout_page(&s, 0, 1024.0, &FixedMeasure).expect("lays out");
     // The h1 is at main's padding (16), with the 40 px font size it was drawn with.
     let h1 = at(&placed, &[1, 0]);
     assert_eq!(h1.font_size, 40.0);

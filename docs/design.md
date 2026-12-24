@@ -3984,3 +3984,17 @@ starts from Insert › Field got none of it.
   export left them out.
 - **A site already out** looks different once it is exported or published again, where its fields had no size.
 - The nine catalogue entries whose files changed were rated again, in Chromium 158. Each came out as it was.
+
+## 42. A list in a menu (issue #217, WC-41, built 2026-12-24)
+
+A menu is a list of links in a `nav`, which is what a screen reader counts for a person who can't see how long it is. A browser draws a bullet before
+each, indents them all, and WebCraft had no way to say otherwise. So most samples have no list in their menu, and the CRM's, which does, had bullets
+between its links.
+
+- **Decided: a list in a `nav` has no bullets and no indent,** by one rule for a site with a `nav`. The canvas, which never drew the bullets, now
+  leaves out the indent too.
+- **Any other list keeps both.** Safari stops calling a list a list to VoiceOver when its bullets are gone, but not in a `nav`. A setting for other
+  lists, such as a row of cards, would have to say so; nobody has met the need in a sample yet.
+- **The link of the page a person is on is bold,** where it says so to a screen reader (§39.9's number 2), unless the designer gave it a weight. Every
+  sample made it so by hand, which is a difference between pages, so none of them could share its header (§40).
+- A padding the designer gives the list wins, as it did over the indent.

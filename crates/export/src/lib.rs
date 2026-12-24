@@ -1436,8 +1436,22 @@ pub const MONTH_GRID_RULES: &str = "
 }
 ";
 
+/// The rules of a site with a menu (WC-41): a list in a `nav` has no bullets, which say nothing beside links, and no room for them; and the link
+/// of the page itself stands out for people who see it, as `aria-current` tells those who hear it. The list's selectors name the elements, since
+/// the base's do. Safari still calls a list in a `nav` a list to VoiceOver without its bullets, which it doesn't elsewhere, so other lists keep theirs.
+pub const NAV_RULES: &str = "
+nav ul, nav ol {
+  list-style: none;
+  padding-left: 0px;
+}
+
+:where(nav a[aria-current=\"page\"]) {
+  font-weight: 700;
+}
+";
+
 /// The rules of the kinds of element that need some, each for a site that has one: written after the page's rules and before the classes.
-/// Every selector is under `:where`, so any class wins.
+/// Any class wins over all of them.
 fn kind_rules(site: &Site) -> String {
     let has = |wanted: fn(&Tag) -> bool| {
         let mut todo: Vec<&Element> = site.pages.iter().flat_map(|p| &p.body).collect();
@@ -1455,6 +1469,7 @@ fn kind_rules(site: &Site) -> String {
     }
     // Every player, written by the page or put in by `video.js`, is an `iframe` the browser would draw with a border.
     for (there, text) in [
+        (has(|tag| *tag == Tag::Nav), NAV_RULES),
         (video::has_video(site), video::VIDEO_RULES),
         (webcraft_model::has_media(site), media::MEDIA_RULES),
         (webcraft_model::has_carousel(site), carousel::CAROUSEL_RULES),

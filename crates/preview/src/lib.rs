@@ -210,7 +210,7 @@ pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureTe
     bps.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
     let upto: Vec<Breakpoint> = bps.into_iter().filter(|b| b.min_width <= width).collect();
 
-    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new() };
+    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new(), in_nav: false };
     build.tree.disable_rounding();
     let mut kids = Vec::with_capacity(p.body.len());
     for (i, el) in p.body.iter().enumerate() {
@@ -261,6 +261,8 @@ struct Build<'a> {
     upto: Vec<Breakpoint>,
     slug: &'a str,
     out: Vec<Entry>,
+    /// The element being laid out is in a `nav`, where a list has no indent.
+    in_nav: bool,
 }
 
 impl<'a> Build<'a> {
@@ -308,7 +310,7 @@ impl<'a> Build<'a> {
         let own_layout = if island { &ISLAND_LAYOUT } else { effective_layout(el, &self.upto) };
         let resolved =
             resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout, is_replaced(&el.tag)).map_err(PreviewError::Style)?;
-        let mut style = taffy_style(&resolved, &el.tag);
+        let mut style = taffy_style(&resolved, matches!(el.tag, Tag::Ul | Tag::Ol) && !self.in_nav);
         if island && resolved.height == Size::Auto {
             // Nothing to measure: the box is as tall as the canvas draws a piece of code.
             style.size.height = length(ISLAND_HEIGHT);
@@ -392,11 +394,14 @@ impl<'a> Build<'a> {
             }
             kids.push(leaf);
         }
+        let outside = self.in_nav;
+        self.in_nav |= el.tag == Tag::Nav;
         for (i, child) in el.children.iter().enumerate().take(if carousel { 1 } else { usize::MAX }) {
             let mut child_path = path.clone();
             child_path.push(i);
             kids.push(self.element(child, child_path, Some(idx), Some(own_layout), font_size, depth.saturating_add(1))?);
         }
+        self.in_nav = outside;
         self.tree.set_children(node, &kids).map_err(layout_err)?;
         Ok(node)
     }
@@ -463,8 +468,8 @@ fn control_size(measure: &dyn MeasureText, control: &Control) -> (f32, f32) {
     }
 }
 
-/// The taffy style for a resolved element.
-fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
+/// The taffy style for a resolved element, `indented` when it is a list whose items are.
+fn taffy_style(r: &Resolved, indented: bool) -> TStyle {
     let mut s = TStyle::default();
     match &r.display {
         Display::Block | Display::Free => s.display = TDisplay::Block,
@@ -490,7 +495,7 @@ fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
     // A list is indented by `LIST_INDENT` unless its own padding says otherwise (the class rule
     // beats the `ul` rule in CSS, so any padding above 0 replaces the indent).
     let [top, right, bottom, left] = r.padding;
-    let indent = matches!(tag, Tag::Ul | Tag::Ol) && r.padding.iter().all(|v| *v <= 0.0);
+    let indent = indented && r.padding.iter().all(|v| *v <= 0.0);
     let left = if indent { LIST_INDENT } else { left };
     s.padding = TRect { top: length(top), right: length(right), bottom: length(bottom), left: length(left) };
 
