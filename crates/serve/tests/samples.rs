@@ -565,6 +565,32 @@ async fn my_deals_are_the_open_ones_i_have_and_a_deal_can_be_taken_over() {
 }
 
 #[tokio::test]
+async fn a_deal_is_late_when_its_day_has_passed_and_it_is_still_open() {
+    let s = crm("crm-late").await;
+    let (kit, sam) = (s.seller("kit").await, s.seller("sam").await);
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = s.hidden(&ada, &kit, "contact").await;
+    for (who, title, stage, expected) in [
+        (&kit, "Posters", "Quoted", "2020-01-05"),
+        (&kit, "Cards", "Won", "2020-01-05"),
+        (&kit, "Zines", "New", "2099-01-05"),
+        (&sam, "Stickers", "Talking", "2020-01-06"),
+    ] {
+        let deal = [("contact", id.as_str()), ("title", title), ("amount", "20"), ("stage", stage), ("expected", expected)];
+        assert_eq!(s.post("/deals/new", who, &deal).await.status, 303, "{title}");
+    }
+    // What stands under the heading Late, up to the next heading of its level.
+    let late = async |path: &str, who: &str| {
+        let page = s.get(path, who).await.text();
+        let part = page.split("<h2").find(|part| part.contains(">Late")).expect("a section").to_owned();
+        ["Posters", "Cards", "Zines", "Stickers"].into_iter().filter(|t| part.contains(t)).collect::<Vec<_>>()
+    };
+    assert_eq!(late("/deals.html", &kit).await, ["Posters", "Stickers"], "everyone's");
+    assert_eq!((late("/mine.html", &kit).await, late("/mine.html", &sam).await), (vec!["Posters"], vec!["Stickers"]));
+    s.running.stop().await;
+}
+
+#[tokio::test]
 async fn nobody_is_a_contact_twice() {
     let s = crm("crm-twice").await;
     let kit = s.seller("kit").await;

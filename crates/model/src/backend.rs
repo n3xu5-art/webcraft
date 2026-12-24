@@ -35,6 +35,7 @@ use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::component::{MAX_COMPONENTS, component_ok};
+use crate::data::RepeatFilter;
 use crate::{Access, Element, Grants, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok, data_pages_ok};
 
 /// The most collections a site has.
@@ -72,8 +73,24 @@ pub const MAX_SERVICES: usize = 32;
 /// The service a site is when it lists none: everything is in it.
 pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 14] =
-    ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component", "seal", "update", "delete"];
+pub const NODE_KINDS: [&str; 16] = [
+    "validate",
+    "store",
+    "get",
+    "list",
+    "respond",
+    "notify",
+    "if",
+    "forEach",
+    "value",
+    "send",
+    "component",
+    "seal",
+    "update",
+    "delete",
+    "total",
+    "text",
+];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
@@ -510,6 +527,45 @@ pub enum NodeKind {
         #[serde(default, skip_serializing_if = "is_false")]
         with_referrers: bool,
     },
+    /// How many rows of `collection` there are, or what their number field `sum` comes to (WC-38g): as [`crate::Tag::Total`], in a flow. Its
+    /// output is `total`, a number.
+    Total {
+        collection: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<RepeatFilter>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sum: Option<String>,
+    },
+    /// Words with values in them (WC-38g): `{late} answers are late` has the input `late`, any one value, written as a person reads it. Its output
+    /// is `text`. A brace round anything but a name is a brace.
+    Text { text: String },
+}
+
+/// The inputs of a [`NodeKind::Text`]: each name between braces, once, in order.
+pub fn text_names(text: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    for name in text_parts(text).into_iter().filter_map(Result::err) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The words of a [`NodeKind::Text`] in order: `Ok` for what stands as it is, `Err` for the name of an input.
+pub fn text_parts(text: &str) -> Vec<Result<&str, &str>> {
+    let mut parts = Vec::new();
+    let mut rest = text;
+    while let Some((at, name)) = rest.char_indices().filter(|(_, c)| *c == '{').find_map(|(at, _)| {
+        let (name, _) = rest.get(at + 1..)?.split_once('}')?;
+        name_ok("name", name).is_ok().then_some((at, name))
+    }) {
+        parts.extend(rest.get(..at).filter(|t| !t.is_empty()).map(Ok));
+        parts.push(Err(name));
+        rest = rest.get(at + name.len() + 2..).unwrap_or_default();
+    }
+    parts.extend((!rest.is_empty()).then_some(Ok(rest)));
+    parts
 }
 
 impl NodeKind {
@@ -530,6 +586,8 @@ impl NodeKind {
             NodeKind::Seal { .. } => "seal",
             NodeKind::Update { .. } => "update",
             NodeKind::Delete { .. } => "delete",
+            NodeKind::Total { .. } => "total",
+            NodeKind::Text { .. } => "text",
         }
     }
 
@@ -540,7 +598,8 @@ impl NodeKind {
             | NodeKind::Get { collection }
             | NodeKind::List { collection, .. }
             | NodeKind::Update { collection }
-            | NodeKind::Delete { collection, .. } => Some(collection),
+            | NodeKind::Delete { collection, .. }
+            | NodeKind::Total { collection, .. } => Some(collection),
             _ => None,
         }
     }
@@ -552,7 +611,8 @@ impl NodeKind {
             | NodeKind::Get { collection }
             | NodeKind::List { collection, .. }
             | NodeKind::Update { collection }
-            | NodeKind::Delete { collection, .. } => Some(collection),
+            | NodeKind::Delete { collection, .. }
+            | NodeKind::Total { collection, .. } => Some(collection),
             _ => None,
         }
     }
@@ -938,7 +998,8 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
                 None => target.map_or_else(Vec::new, |p| of_fields(&p.inputs)),
             }
         }
-        NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
+        NodeKind::Respond { .. } | NodeKind::Value { .. } | NodeKind::Total { .. } => Vec::new(),
+        NodeKind::Text { text } => text_names(text).into_iter().map(|n| Socket { name: n.to_owned(), want: Want::Any, required: true }).collect(),
         NodeKind::Notify { .. } => {
             vec![Socket { name: "message".to_owned(), want: Want::Kind(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }), required: true }]
         }
@@ -1153,6 +1214,8 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
         }
         NodeKind::Component { outputs, .. } => from_fields(outputs),
         NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
+        NodeKind::Total { .. } => (output == "total").then_some(FieldKind::Number { min: None, max: None, whole: false }),
+        NodeKind::Text { .. } => (output == "text").then_some(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => None,
     }
 }
@@ -1634,6 +1697,16 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
             Ok(())
         }
         NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
+        NodeKind::Total { collection, filter, sum } => {
+            let c = backend.collection(collection).ok_or_else(|| format!("there is no collection {collection:?}"))?;
+            crate::data::flow_total_ok(c, filter.as_ref(), sum.as_deref())
+        }
+        NodeKind::Text { text } => {
+            if text.trim().is_empty() || text.chars().count() > MAX_LITERAL_CHARS || text.chars().any(|c| c.is_control() && c != '\n') {
+                return Err(format!("a text is 1 to {MAX_LITERAL_CHARS} characters, with a name between braces where a value goes"));
+            }
+            Ok(())
+        }
         NodeKind::Send { message } => name_ok("message name", message),
         NodeKind::Seal { to, fields } => {
             name_ok("list of keys", to)?;

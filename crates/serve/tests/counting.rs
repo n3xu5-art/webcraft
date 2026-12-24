@@ -12,7 +12,7 @@ use webcraft_serve::{Options, start};
 
 /// A page of its things: totals called by a letter, the open ones, and a list that is always empty; and a page for one thing, which counts the
 /// others with its note.
-const SITE: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Things", "lang": "en", "breakpoints": [], "tokens": [],
+const SITE: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Things", "lang": "en", "timeZone": "America/New_York", "breakpoints": [], "tokens": [],
 "theme": {"page": "#ffffff", "text": "#1a1a1a"},
 "pages": [{"slug": "index", "title": "Things", "body": [
   TOTALS,
@@ -31,7 +31,7 @@ const SITE: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Th
   {"name": "price", "kind": {"type": "number"}}, {"name": "sold", "kind": {"type": "bool"}}, {"name": "day", "kind": {"type": "date"}}]}]}}}"##;
 
 /// Each total of the page, and what it comes to over the rows of the test.
-const TOTALS: [(&str, &str); 9] = [
+const TOTALS: [(&str, &str); 13] = [
     ("", "4"),
     (r#", "sum": "price""#, "160.6"),
     (r#", "filter": {"field": "state", "is": "Open"}"#, "3"),
@@ -44,6 +44,12 @@ const TOTALS: [(&str, &str); 9] = [
         "80.2",
     ),
     (r#", "filter": {"field": "day", "is": "2027-01-05"}"#, "2"),
+    // Anything but red is also what has no note at all.
+    (r#", "filter": {"field": "note", "isNot": "red"}"#, "2"),
+    // It is the 6th at 00:30 in UTC, and still the 5th for this site.
+    (r#", "filter": {"field": "day", "beforeDay": 0}"#, "0"),
+    (r#", "filter": {"field": "day", "fromDay": 0, "and": {"field": "day", "beforeDay": 1}}"#, "2"),
+    (r#", "filter": {"field": "day", "fromDay": 1}"#, "1"),
 ];
 
 #[tokio::test]
@@ -61,6 +67,7 @@ async fn totals_rows_by_a_fixed_value_words_for_no_rows_and_lines_left_out() {
     let _ = std::fs::remove_dir_all(&data);
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
     options.log = Arc::new(|_: &str| {});
+    options.clock = Arc::new(|| 1_799_195_400);
     // An operator's limit on the rows drawn isn't one on what is counted.
     options.limits.page_rows = Some(2);
     let running = start(site, options).await.unwrap_or_else(|why| panic!("{why}"));

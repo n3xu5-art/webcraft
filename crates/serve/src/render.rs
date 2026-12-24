@@ -34,7 +34,7 @@ use crate::app::{AppState, error, respond};
 use crate::files::Files;
 use crate::flow::literal;
 use crate::months::Months as SiteMonths;
-use crate::store::{Db, DbFault, RowQuery};
+use crate::store::{Db, DbFault, Match, RowQuery};
 use crate::value::Value;
 
 /// How long a request has to read its rows.
@@ -204,6 +204,11 @@ impl DataPages {
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
         Ok(Self { ir, plans, months, max_rows: None })
+    }
+
+    /// The day it is at `unix`, in the site's time zone.
+    pub fn today(&self, unix: i64) -> Option<NaiveDate> {
+        self.months.today(unix)
     }
 
     /// Whether the site's language has no month names of its own, so month headings are in English: said once at start.
@@ -377,16 +382,26 @@ async fn follow<'a>(
     Ok(())
 }
 
-/// What a filter asks for here: each field with its value, none for every row, and `None` for no row at all, when it asks for an input the page wasn't given or a
+/// What a filter asks for here, `today` being the day in the site's time zone: each field and what it must be, none for every row, and `None` for no row at all, when it asks for an input the page wasn't given or a
 /// value its row doesn't have. So the rows are never all of them by mistake.
-fn wanted<'a>(filter: Option<&'a RepeatFilter>, given: &BTreeMap<String, Value>, who: Option<&str>) -> Option<Vec<(&'a str, Value)>> {
+pub(crate) fn wanted<'a>(
+    filter: Option<&'a RepeatFilter>,
+    given: &BTreeMap<String, Value>,
+    who: Option<&str>,
+    today: Option<NaiveDate>,
+) -> Option<Vec<Match<'a>>> {
     let one = |f: &'a RepeatFilter| {
-        let value = match &f.by {
-            FilterBy::Value(name) if name == ASKING => Value::Text(who?.to_owned()),
-            FilterBy::Value(name) => given.get(name)?.clone(),
-            FilterBy::Is(value) => literal(value),
+        // Days are stored as ISO 8601 writes them, so as text they are in order.
+        let day = |days: i32| Some(Value::Text(today?.checked_add_signed(chrono::Duration::days(days.into()))?.format("%Y-%m-%d").to_string()));
+        let (how, value) = match &f.by {
+            FilterBy::Value(name) if name == ASKING => ("=", Value::Text(who?.to_owned())),
+            FilterBy::Value(name) => ("=", given.get(name)?.clone()),
+            FilterBy::Is(value) => ("=", literal(value)),
+            FilterBy::IsNot(value) => ("IS NOT", literal(value)),
+            FilterBy::BeforeDay(days) => ("<", day(*days)?),
+            FilterBy::FromDay(days) => (">=", day(*days)?),
         };
-        Some((f.field.as_str(), value))
+        Some(Match { field: f.field.as_str(), how, value })
     };
     filter.into_iter().flat_map(RepeatFilter::each).map(one).collect()
 }
@@ -423,9 +438,10 @@ async fn gather(
             follow(st, &page.inputs, &plan.follows, [(values, &mut fill.page)]).await?;
         }
     }
+    let today = st.data.today((st.clock)());
     for repeat in &plan.repeats {
         let mut rows = Rows { param: repeat.param.clone(), empty: repeat.empty.clone(), ..Rows::default() };
-        if let Some(wanted) = wanted(repeat.filter.as_ref(), given, who) {
+        if let Some(wanted) = wanted(repeat.filter.as_ref(), given, who, today) {
             let after = cursor(query, &repeat.param);
             let set = db_of(st, &repeat.collection)?
                 .read_rows(&RowQuery {
@@ -454,8 +470,8 @@ async fn gather(
         fill.repeats.insert(repeat.path.clone(), rows);
     }
     for Total { path, collection, filter, sum } in &plan.totals {
-        let total = match wanted(filter.as_ref(), given, who) {
-            Some(wanted) => db_of(st, collection)?.read_total(collection, &wanted, sum.as_deref()).await?,
+        let total = match wanted(filter.as_ref(), given, who, today) {
+            Some(wanted) => db_of(st, collection)?.total(None, collection, &wanted, sum.as_deref()).await?,
             None => 0.0,
         };
         fill.totals.insert(path.clone(), fill::show_number(total));
@@ -827,8 +843,14 @@ pub async fn episode_file(st: &AppState, path: &str, method: &axum::http::Method
             // A row may name the file with or without the leading slash.
             for value in [rel.to_owned(), format!("/{rel}")] {
                 let wanted = Value::Text(value);
-                let query =
-                    RowQuery { collection: &feed.collection, filter: &[(field, wanted)], between: None, order: None, after: None, limit: Some(1) };
+                let query = RowQuery {
+                    collection: &feed.collection,
+                    filter: &[Match::is(field, wanted)],
+                    between: None,
+                    order: None,
+                    after: None,
+                    limit: Some(1),
+                };
                 let found = tokio::time::timeout(READ_TIME, db.read_rows(&query)).await;
                 if matches!(&found, Ok(Ok(set)) if !set.rows.is_empty()) {
                     return Some(crate::ranges::from_disk(root, rel, crate::files::content_type(rel), method, headers).await);

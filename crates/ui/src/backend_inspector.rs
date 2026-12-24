@@ -789,6 +789,30 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
                 }
             }
         }
+        NodeKind::Total { collection, filter, sum } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::Total { collection: c, filter: None, sum: None });
+            }
+            let mut entries = vec![tr("Nothing: count the rows").to_owned()];
+            let numbers = |f: &&Field| matches!(f.kind, FieldKind::Number { .. });
+            let names: Vec<String> =
+                site.backend.collection(collection).map(|c| c.fields.iter().filter(numbers).map(|f| f.name.clone()).collect()).unwrap_or_default();
+            entries.extend(names.iter().cloned());
+            let at = sum.as_ref().and_then(|f| names.iter().position(|n| n == f)).map_or(0, |i| i + 1);
+            if let Some(chosen) = form.pick(ui, "node/sum", tr("Adds up"), &entries, at) {
+                let sum = chosen.checked_sub(1).and_then(|i| names.get(i)).cloned();
+                set(form, NodeKind::Total { collection: collection.clone(), filter: filter.clone(), sum });
+            }
+            if filter.is_some() {
+                note(ui, tr("It keeps only some rows. The site file says which; the window can't change that yet."));
+            }
+        }
+        NodeKind::Text { text } => {
+            if let Some(text) = form.text(ui, "node/text", tr("Text"), text) {
+                set(form, NodeKind::Text { text });
+            }
+            note(ui, tr("A name between braces, such as {name}, is an input: its value stands there."));
+        }
         NodeKind::Notify { subject } => {
             if let Some(text) = form.text(ui, "node/subject", tr("Subject"), subject) {
                 set(form, NodeKind::Notify { subject: text });
@@ -958,6 +982,8 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
                 names
             }
             NodeKind::List { .. } => vec!["items".to_owned()],
+            NodeKind::Total { .. } => vec!["total".to_owned()],
+            NodeKind::Text { .. } => vec!["text".to_owned()],
             NodeKind::ForEach => vec!["item".to_owned()],
             NodeKind::Value { .. } => vec!["value".to_owned()],
             NodeKind::Seal { .. } => vec!["sealed".to_owned()],

@@ -518,6 +518,16 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 for node in &mut flow.nodes {
                     match &mut node.kind {
                         NodeKind::List { collection, filter: Some(filter), .. } if *collection == c && *filter == from => filter.clone_from(&to),
+                        NodeKind::Total { collection, filter, sum } if *collection == c => {
+                            sum.iter_mut().filter(|s| **s == from).for_each(|s| s.clone_from(&to));
+                            let mut at = filter.as_mut();
+                            while let Some(f) = at {
+                                if f.field == from {
+                                    f.field.clone_from(&to);
+                                }
+                                at = f.and.as_deref_mut();
+                            }
+                        }
                         NodeKind::Store { collection } | NodeKind::Update { collection } if *collection == c => {
                             if let Some(input) = node.inputs.remove(&from) {
                                 node.inputs.insert(to.clone(), input);

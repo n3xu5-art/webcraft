@@ -705,6 +705,51 @@ fn rows_are_kept_for_whoever_is_signed_in_and_by_more_than_one_thing() {
 }
 
 #[test]
+fn a_total_in_a_flow_takes_every_filter_but_one_of_a_page_and_a_text_has_an_input_for_each_name() {
+    use webcraft_model::{FilterBy, Literal, text_names, text_parts};
+    let flow = |by: FilterBy, field: &str, sum: Option<&str>, text: &str| {
+        let mut site = blog();
+        let day = Field::new("day", FieldKind::Date);
+        site.backend.collections[0].fields.extend([day, Field::new("price", FieldKind::Number { min: None, max: None, whole: false })]);
+        let filter = Some(RepeatFilter { field: field.into(), by, and: None });
+        let names: Vec<String> = text_names(text).into_iter().map(str::to_owned).collect();
+        let words =
+            names.iter().fold(Node::new("words", NodeKind::Text { text: text.into() }), |n, name| n.with_input(name, Input::wire("count", "total")));
+        site.backend.flows = vec![Flow {
+            id: "late".into(),
+            trigger: Trigger::Schedule { every: webcraft_model::Every::Day },
+            start: Some("count".into()),
+            nodes: vec![
+                Node::new("count", NodeKind::Total { collection: "posts".into(), filter, sum: sum.map(str::to_owned) }).then(Port::Next, "words"),
+                words.then(Port::Next, "tell"),
+                Node::new("tell", NodeKind::Notify { subject: "Late".into() }).with_input("message", Input::wire("words", "text")),
+            ],
+            access: Access::Anyone,
+        }];
+        site
+    };
+    let good = flow(FilterBy::BeforeDay(0), "day", Some("price"), "{late} are late");
+    backend_ok(&good).expect("a day, a sum and a name");
+    assert_eq!(from_json(&to_json(&good).expect("saves")).expect("opens"), good);
+    backend_ok(&flow(FilterBy::IsNot(Literal::Text("a".into())), "title", None, "{a} and {b}")).expect("anything but");
+    for (site, why) in [
+        (flow(FilterBy::FromDay(1), "title", None, "x"), "compares \"title\" with a day"),
+        (flow(FilterBy::IsNot(Literal::Bool(true)), "title", None, "x"), "a value it can't have"),
+        (flow(FilterBy::Value("wanted".into()), "title", None, "x"), "a flow has none"),
+        (flow(FilterBy::Value(webcraft_model::ASKING.into()), "title", None, "x"), "a flow has none"),
+        (flow(FilterBy::BeforeDay(0), "day", Some("title"), "x"), "isn't a number field"),
+        (flow(FilterBy::BeforeDay(0), "day", None, " "), "a text is 1 to"),
+    ] {
+        let said = refused(&site);
+        assert!(said.contains(why), "{why}: {said}");
+    }
+    assert_eq!(text_names("{b} {a} {b} {Not} {} { a} {a"), ["b", "a"]);
+    assert_eq!(text_parts("{{a}} is {b}!"), [Ok("{"), Err("a"), Ok("} is "), Err("b"), Ok("!")]);
+    assert_eq!(text_parts("{x and {y}"), [Ok("{x and "), Err("y")]);
+    assert!(text_parts("").is_empty());
+}
+
+#[test]
 fn a_total_counts_or_adds_up_what_its_page_may_show_outside_every_repeat() {
     use webcraft_model::{FilterBy, Literal};
     let total = |collection: &str, by: Option<FilterBy>, sum: Option<&str>| {

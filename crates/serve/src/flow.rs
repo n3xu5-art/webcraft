@@ -150,6 +150,8 @@ pub struct Run<'a> {
     here: Option<Here<'a>>,
     /// The operator's keys, for a `Seal`.
     sealing: Option<&'a Arc<Sealing>>,
+    /// The day it is for the site, for a `Total` that asks about days.
+    today: Option<chrono::NaiveDate>,
     /// Whether a `Send` wrote a row.
     sent: bool,
     /// The operator's limits on a run (`flows.*`) and on a message's data.
@@ -179,6 +181,7 @@ impl<'a> Run<'a> {
             outbox: Vec::new(),
             here: None,
             sealing: None,
+            today: None,
             sent: false,
             limits: crate::Limits::default(),
         }
@@ -193,6 +196,12 @@ impl<'a> Run<'a> {
     /// Says which service the run is in and how to wake its dispatcher, which a `Send` needs.
     pub fn here(mut self, here: Here<'a>) -> Self {
         self.here = Some(here);
+        self
+    }
+
+    /// Says which day it is for the site.
+    pub fn on(mut self, today: Option<chrono::NaiveDate>) -> Self {
+        self.today = today;
         self
     }
 
@@ -402,6 +411,21 @@ impl<'a> Run<'a> {
                 let ids =
                     db.list(tx, collection, wanted.as_ref().map(|(f, v)| (*f, v)), (*limit).min(MAX_LIST_LIMIT)).await.map_err(|f| db_stop(id, f))?;
                 self.put(id, "items", Value::List(ids.into_iter().map(Value::Text).collect()));
+            }
+            NodeKind::Total { collection, filter, sum } => {
+                let wanted =
+                    crate::render::wanted(filter.as_ref(), &BTreeMap::new(), None, self.today).ok_or_else(|| fault(id, "it doesn't know the day"))?;
+                let (db, tx) = self.tx(id).await?;
+                let total = db.total(Some(tx), collection, &wanted, sum.as_deref()).await.map_err(|f| db_stop(id, f))?;
+                self.put(id, "total", Value::Number(total));
+            }
+            NodeKind::Text { text } => {
+                let put = |part| match part {
+                    Ok(words) => String::from(words),
+                    Err(name) => self.input(node, name).map(|v| in_words(&v)).unwrap_or_default(),
+                };
+                let text: String = webcraft_model::text_parts(text).into_iter().map(put).collect();
+                self.put(id, "text", Value::Text(text));
             }
             NodeKind::Notify { subject } => {
                 let Some(Value::Text(body)) = self.input(node, "message") else {

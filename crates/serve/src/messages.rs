@@ -318,7 +318,7 @@ pub(crate) async fn run_message(
     let counters = st.site.backend.flows.iter().position(|f| f.id == flow.id).and_then(|index| st.status.flow(index));
     counters.inspect(|c| c.ran());
     let failed = || counters.inspect(|c| c.failed());
-    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing).within(&st.limits);
+    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing).within(&st.limits).on(st.data.today((st.clock)()));
     let run = match st.wakes.get(receiver) {
         Some(wake) => run.here(Here { service: receiver, clock: &st.clock, wake }),
         None => run,

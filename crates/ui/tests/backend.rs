@@ -179,6 +179,40 @@ fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
     harness.query_by_role_and_label(role, label).is_some()
 }
 
+/// A count in words, by keyboard (WC-38g): a Total, a Text whose inputs are the names it holds, and the count wired to it.
+#[test]
+fn a_count_is_put_in_words_by_keyboard_and_a_name_taken_out_of_the_text_takes_its_wire_with_it() {
+    use webcraft_model::{Input, NodeKind, Port};
+    let mut harness = loaded();
+    into_list(&mut harness);
+    walk_to(&mut harness, "contact");
+    add(&mut harness, 13, "count");
+    add(&mut harness, 14, "words");
+    walk_to(&mut harness, "words");
+    into_inspector(&mut harness);
+    fill(&mut harness, "Text", "Messages so far: {all}.");
+    into_list(&mut harness);
+    walk_to(&mut harness, "count");
+    into_inspector(&mut harness);
+    choose(&mut harness, "next goes to", "words");
+    into_list(&mut harness);
+    walk_to(&mut harness, "words");
+    into_inspector(&mut harness);
+    choose(&mut harness, "Input all", "from count.total");
+    let node = |harness: &Harness<'_, App>, id: &str| backend(harness).flow("contact").unwrap().node(id).unwrap().clone();
+    let count = node(&harness, "count");
+    assert_eq!(count.kind, NodeKind::Total { collection: "messages".into(), filter: None, sum: None });
+    assert_eq!(count.next.get(&Port::Next).map(String::as_str), Some("words"));
+    assert_eq!(node(&harness, "words").inputs.get("all"), Some(&Input::wire("count", "total")), "{}", status(&harness));
+    into_list(&mut harness);
+    walk_to(&mut harness, "words");
+    into_inspector(&mut harness);
+    fill(&mut harness, "Text", "Look at your messages.");
+    let words = node(&harness, "words");
+    assert_eq!(words.kind, NodeKind::Text { text: "Look at your messages.".into() }, "{}", status(&harness));
+    assert!(words.inputs.is_empty(), "no name, no input");
+}
+
 /// The whole contact flow, built by keyboard: the flow, the collection and its fields, the four nodes, what each takes and where
 /// each goes on to. Then the site's backend is the file `docs/examples/wc13b1/contact.webcraft` holds.
 #[test]
@@ -466,6 +500,8 @@ fn insert_asks_what_to_add_for_where_the_row_is_and_says_why_when_it_cannot() {
             "Seal",
             "Update",
             "Delete",
+            "Total",
+            "Text",
             "A form is sent",
             "A request arrives",
             "A schedule",

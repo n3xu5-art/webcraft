@@ -83,19 +83,33 @@ pub struct Db {
     messaging: bool,
 }
 
+/// What a field of a row must be: `how` is the comparison as SQL writes it, one of a few fixed words (`=`, `IS NOT`, `<`, `>=`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match<'a> {
+    pub field: &'a str,
+    pub how: &'static str,
+    pub value: Value,
+}
+
+impl<'a> Match<'a> {
+    /// The field equals the value.
+    pub fn is(field: &'a str, value: Value) -> Self {
+        Self { field, how: "=", value }
+    }
+}
+
 /// What a repeat of a page asks of a collection (WC-28b).
 ///
 /// - **Order:** newest first (the row stored last first) unless `order` names a field and a direction, then by that field and by id the
 ///   same way, so two rows with one value always come in the same order. A cursor is a row's id.
 /// - **Cursor:** with `after`, only the rows that come after that row in this order, so a row stored since the page was drawn never shifts
 ///   the rows after the cursor. A cursor that names no row gives none.
-/// - **Filter:** the rows whose field equals the value; the value is a bind.
+/// - **Filter:** the rows that pass every [`Match`]; its value is a bind.
 /// - **Between** (a month grid, #206f): the rows whose field, as stored text, is at least the first value and below the second; both are
 ///   binds. A month grid reads [`GRID_BATCH`] rows at a time, going on from the last row read until the month is done.
 pub struct RowQuery<'a> {
     pub collection: &'a str,
-    /// Each field and what it must equal.
-    pub filter: &'a [(&'a str, Value)],
+    pub filter: &'a [Match<'a>],
     pub between: Option<(&'a str, &'a str, &'a str)>,
     pub order: Option<(&'a str, bool)>,
     pub after: Option<&'a str>,
@@ -534,9 +548,9 @@ impl Db {
         Ok(out)
     }
 
-    /// How many rows of `collection` there are, or what their number field `sum` comes to; only of those whose field equals its
-    /// value for each `filter`. Read on the read-only connection.
-    pub async fn read_total(&self, collection: &str, filter: &[(&str, Value)], sum: Option<&str>) -> Result<f64, DbFault> {
+    /// How many rows of `collection` that pass every `filter` there are, or what their number field `sum` comes to: read in the transaction of a
+    /// flow, which sees what it wrote, or without one on the read-only connection.
+    pub async fn total(&self, tx: Option<&mut Tx>, collection: &str, filter: &[Match<'_>], sum: Option<&str>) -> Result<f64, DbFault> {
         let table = self.tables.get(collection).ok_or(DbFault::Other)?;
         // As in `read_rows`: a name is one of the table's own and quoted, and a value is a bind.
         let known = |name: &str| table.fields.iter().find(|(n, _)| n == name).map(|(_, k)| k).ok_or(DbFault::Other);
@@ -547,12 +561,17 @@ impl Db {
         };
         let mut sql = format!("SELECT {what} FROM {}", quote("collection name", collection)?);
         let mut binds = Vec::new();
-        for (field, value) in filter {
-            binds.push(to_bind(known(field)?, Some(value)));
+        for m in filter {
+            binds.push(to_bind(known(m.field)?, Some(&m.value)));
             let word = if binds.len() == 1 { "WHERE" } else { "AND" };
-            sql.push_str(&format!(" {word} {} = ?{}", quote("field name", field)?, binds.len()));
+            sql.push_str(&format!(" {word} {} {} ?{}", quote("field name", m.field)?, m.how, binds.len()));
         }
-        let row = prepared(&sql, binds).fetch_one(&self.reader).await.map_err(|e| fault(&e))?;
+        let statement = prepared(&sql, binds);
+        let row = match tx {
+            Some(tx) => statement.fetch_one(&mut **tx).await,
+            None => statement.fetch_one(&self.reader).await,
+        };
+        let row = row.map_err(|e| fault(&e))?;
         let total: f64 = row.try_get_unchecked(0).map_err(|e| fault(&e))?;
         // Tenths and cents have no exact number in binary, so a long sum ends in stray digits: 15 are what a number is good for.
         Ok(format!("{total:.14e}").parse().unwrap_or(total))
@@ -577,10 +596,10 @@ impl Db {
             binds.len()
         };
         let mut wheres: Vec<String> = Vec::new();
-        for (field, value) in q.filter {
-            let kind = known(field).ok_or(DbFault::Other)?;
-            let n = at(to_bind(kind, Some(value)), &mut binds);
-            wheres.push(format!("{} = ?{n}", quote("field name", field)?));
+        for m in q.filter {
+            let kind = known(m.field).ok_or(DbFault::Other)?;
+            let n = at(to_bind(kind, Some(&m.value)), &mut binds);
+            wheres.push(format!("{} {} ?{n}", quote("field name", m.field)?, m.how));
         }
         if let Some((field, from, below)) = q.between {
             known(field).ok_or(DbFault::Other)?;

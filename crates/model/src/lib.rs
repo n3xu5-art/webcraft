@@ -49,7 +49,7 @@ pub use backend::{
     MAX_OPTIONS, MAX_SERVICES, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, PERSON_ID_CHARS, PERSON_NAME_CHARS, Port, Response,
     SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage, ValueSource, Want, assignable, backend_ok, checkable,
     form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase, kind_word, literal_ok, may_be_unique, messages_ok, name_ok,
-    output_kind, request_fields, trigger_fields, unknown_kind, untaken_messages,
+    output_kind, request_fields, text_names, text_parts, trigger_fields, unknown_kind, untaken_messages,
 };
 
 pub use component::{
