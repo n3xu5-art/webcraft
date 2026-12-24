@@ -34,10 +34,6 @@ use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, O
 pub const MAX_NOTE_FILES: usize = 100;
 /// The largest snapshot file `notes` reads.
 pub const MAX_NOTE_BYTES: u64 = MAX_GET_BYTES;
-/// The most drafts and versions the index holds.
-const MAX_ENTRIES: usize = 10_000;
-/// The largest `versions.json` read.
-const MAX_INDEX_BYTES: usize = 4_000_000;
 /// The most bytes of a marker read.
 const MAX_MARKER: usize = 256;
 
@@ -266,12 +262,12 @@ impl<S: Store> FilesHost<S> {
         let Some(bytes) = self.store.get(&path)? else {
             return Ok(Index { format: FORMAT.to_owned(), version: 1, next: 1, ..Index::default() });
         };
-        if bytes.len() > MAX_INDEX_BYTES {
+        if bytes.len() > crate::limits::index_bytes() {
             return Err(PublishError::new("versions.json is too large to be WebCraft's."));
         }
         let index: Index = serde_json::from_slice(&bytes)
             .map_err(|_| PublishError::new("versions.json isn't one WebCraft wrote. Move it away to start the list again."))?;
-        if index.format != FORMAT || index.version != 1 || index.entries.len() > MAX_ENTRIES {
+        if index.format != FORMAT || index.version != 1 || index.entries.len() > crate::limits::index_entries() {
             return Err(PublishError::new("versions.json isn't one this WebCraft can read."));
         }
         if index.live_files.iter().any(|f| path_ok(f).is_err()) || index.live_files.len() > crate::store::MAX_LISTED {
@@ -448,7 +444,7 @@ impl<S: Store> Host for FilesHost<S> {
         FilesHost::<S>::check_files(&build.review, build.assets.len())?;
         let mut index = self.read_index()?;
         let n = index.next.max(index.entries.iter().map(|e| e.id + 1).max().unwrap_or(1)).max(1);
-        if index.entries.len() >= MAX_ENTRIES {
+        if index.entries.len() >= crate::limits::index_entries() {
             return Err(PublishError::new(format!(
                 "The {} holds too many drafts. Remove old ones from drafts/ and staged/ and versions.json.",
                 self.store.noun()
@@ -499,7 +495,7 @@ impl<S: Store> Host for FilesHost<S> {
         let mut found: Vec<(i64, String, String)> = Vec::new();
         for Listed { path, size, modified, link } in listed {
             let Some(name) = path.strip_prefix(&prefix) else { continue };
-            if link || name.contains('/') || !name.ends_with(".json") || size.is_some_and(|s| s > MAX_NOTE_BYTES) {
+            if link || name.contains('/') || !name.ends_with(".json") || size.is_some_and(|s| s > crate::limits::file_bytes()) {
                 continue;
             }
             // A host that doesn't say when a file changed gives every snapshot, every time: reading one twice is harmless.

@@ -171,7 +171,7 @@ impl Report {
             plural(s.link_checks as usize),
         ));
         if s.page_limit_reached {
-            out.push_str(&format!("More pages were found than the {} a check reads; the rest were left out.\n", crate::MAX_PAGES));
+            out.push_str(&format!("More pages were found than the {} a check reads; the rest were left out.\n", crate::max_pages()));
         }
         if s.other_origin_not_checked > 0 {
             out.push_str(&format!(

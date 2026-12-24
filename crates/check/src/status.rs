@@ -19,6 +19,12 @@ pub const MAX_ENTRIES: usize = 500;
 /// How many messages a service's outbox holds before a flow that sends fails (`docs/status.md`, `services`; `webcraft-serve`'s
 /// `MAX_OUTBOX`).
 pub const OUTBOX_LIMIT: u64 = 10_000;
+
+/// The messages a served site's outbox may hold, to judge how full it is: `check.outbox` in `[limits]` ([`OUTBOX_LIMIT`] by default,
+/// `u64::MAX` for no limit).
+pub fn outbox_limit() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().check.outbox)
+}
 /// The longest name or reason kept.
 const MAX_TEXT: usize = 200;
 
@@ -42,7 +48,7 @@ pub struct StatusV1 {
     pub rows: Vec<(String, u64)>,
     /// The operator's mail files: waiting, and the most the folder holds.
     pub mail: (u64, u64),
-    /// Each service's outbox: its id and the messages waiting (against [`OUTBOX_LIMIT`]).
+    /// Each service's outbox: its id and the messages waiting (against [`outbox_limit`]).
     pub outboxes: Vec<(String, u64)>,
     /// Posts refused by the rate limit since the start.
     pub rate_limited: u64,

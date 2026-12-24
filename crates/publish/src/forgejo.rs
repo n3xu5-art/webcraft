@@ -31,12 +31,7 @@ use webcraft_model::HostRef;
 use crate::PublishError;
 use crate::api::{Api, Body, Service, object_id_ok, text_at};
 use crate::git::{Change, Forge, GitStore, Head, TreeEntry, blob_bytes, moved_sentence, repo_words, repo_writable, tree_entry};
-use crate::store::MAX_GET_BYTES;
 use crate::web::encode_path;
-
-const MAX_BLOB_ANSWER: u64 = MAX_GET_BYTES * 4 / 3 + 4096;
-/// The most pages of a tree WebCraft reads.
-const MAX_PAGES: usize = 200;
 
 /// A repository's branch on a Forgejo or Gitea server.
 pub struct Forgejo {
@@ -95,7 +90,7 @@ impl Forge for Forgejo {
 
     fn tree(&mut self, head: &Head) -> Result<Vec<TreeEntry>, PublishError> {
         let mut out: Vec<TreeEntry> = Vec::new();
-        for page in 1..=MAX_PAGES {
+        for page in 1..=crate::limits::listing_pages() {
             let url = self.url(&format!("/git/trees/{}?recursive=true&per_page=1000&page={page}", head.commit));
             let found = self.api.json("GET", &url, Body::None, "listing the branch's files")?;
             let Some(items) = found.get("tree").and_then(Value::as_array) else {
@@ -113,7 +108,13 @@ impl Forge for Forgejo {
     }
 
     fn blob(&mut self, entry: &TreeEntry) -> Result<Vec<u8>, PublishError> {
-        let reply = self.api.send("GET", &self.url(&format!("/git/blobs/{}", entry.sha)), Body::None, MAX_BLOB_ANSWER, "reading a file")?;
+        let reply = self.api.send(
+            "GET",
+            &self.url(&format!("/git/blobs/{}", entry.sha)),
+            Body::None,
+            crate::limits::blob_answer_bytes(),
+            "reading a file",
+        )?;
         let found = self.api.ok(&reply, "reading a file")?;
         blob_bytes(&found, entry, "The server's")
     }
@@ -145,7 +146,7 @@ impl Forge for Forgejo {
             return Err(moved_sentence(&self.branch));
         }
         let body = json!({"branch": self.branch, "message": message, "files": files});
-        let reply = self.api.send("POST", &self.url("/contents"), Body::Json(&body), crate::api::MAX_JSON, "making the commit")?;
+        let reply = self.api.send("POST", &self.url("/contents"), Body::Json(&body), crate::limits::answer_bytes(), "making the commit")?;
         if (200..300).contains(&reply.status) {
             return Ok(());
         }

@@ -29,7 +29,7 @@ use webcraft_model::{Alt, Element, ReviewMark, Site, Tag};
 
 use crate::{Command, ElementPath};
 
-/// The biggest snapshot file read, in bytes.
+/// The biggest snapshot file read by default, in bytes (`notes.file_bytes` in `[limits]` is the person's own).
 pub const MAX_FILE_BYTES: usize = 40_000_000;
 /// The most characters any text of a snapshot may have.
 pub const MAX_TEXT: usize = 20_000;
@@ -49,7 +49,7 @@ pub const MAX_SITE: usize = 64;
 pub const MAX_PAGE: usize = 255;
 /// The most characters an id (of a blank, question or slot) may have.
 pub const MAX_ID: usize = 64;
-/// The most picture and video bytes held for all the snapshots a person has open.
+/// The most picture and video bytes held for all the snapshots a person has open, by default (`notes.open_bytes`).
 pub const MAX_OPEN_BYTES: usize = 200_000_000;
 /// The most snapshot files one folder is read for.
 pub const MAX_FOLDER_FILES: usize = 100;
@@ -223,8 +223,9 @@ fn too_long(text: &str, max: usize) -> bool {
 /// `webcraft-review-notes` version 1, or breaks a limit of the schema (`docs/schema/review-notes.schema.json`).
 /// A file the snapshot lists that can't be read is not a refusal: it is listed, and said.
 pub fn read_snapshot(text: &str) -> Result<Snapshot, String> {
-    if text.len() > MAX_FILE_BYTES {
-        return Err(format!("The file is over {} MB, which is more than a reader's notes are.", MAX_FILE_BYTES / 1_000_000));
+    let most = webcraft_model::limits::most(webcraft_model::limits::current().notes.file_bytes);
+    if text.len() > most {
+        return Err(format!("The file is over {} MB, which is more than a reader's notes are.", most / 1_000_000));
     }
     let head: Head = match serde_json::from_str(text) {
         Ok(head) => head,
@@ -520,8 +521,9 @@ impl OpenNotes {
             return Ok(Added::Older);
         }
         let held: usize = self.snapshots.iter().enumerate().filter(|(i, _)| Some(*i) != at).map(|(_, s)| s.bytes()).sum();
-        if held.saturating_add(snapshot.bytes()) > MAX_OPEN_BYTES {
-            return Err(format!("The notes open together would hold over {} MB of pictures; close some first.", MAX_OPEN_BYTES / 1_000_000));
+        let most = webcraft_model::limits::most(webcraft_model::limits::current().notes.open_bytes);
+        if held.saturating_add(snapshot.bytes()) > most {
+            return Err(format!("The notes open together would hold over {} MB of pictures; close some first.", most / 1_000_000));
         }
         self.version = self.version.saturating_add(1);
         match at {

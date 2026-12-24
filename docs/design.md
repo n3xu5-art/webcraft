@@ -3507,7 +3507,23 @@ builds, outside standards, and abuse guards.
   - The cascade's work and classes became fields of `webcraft-htmlread`'s `CssLimits` (`classes`, `cascade_work`),
     so that crate still depends on nothing of ours. The import fills them from `[limits]`.
   - The skip reasons no longer name a number ("more pages than the limit"), since the number is the person's.
-- **Next:** publishing, checking, notes, offline and parcels (D2c).
+- **Publishing, checking and notes (D2c):**
+  - `[limits.publish]`: `file_bytes`, `answer_bytes`, `listing_bytes`, `listing_pages`, `listing_depth`, `netlify_pages`,
+    `version_pages`, `note_pages`, `index_entries`, `index_bytes`, `inlined_bytes` and `sign_in_answer_bytes`.
+  - A host's own limits stay fixed, because they are the host's: Cloudflare's and n3xu5's largest file, and the WebDAV answer
+    size that craft-dav sets.
+  - `[limits.check]`: `pages`, `refs_per_page`, `robots_bytes`, and `outbox`, the outbox size a served site's status is judged
+    against.
+  - `[limits.notes]`: `file_bytes` and `open_bytes`.
+  - Every value is a TOML integer, so the app can write the whole section back. A default can't be a marker such as
+    `u64::MAX`: the history pages are three keys, one per host.
+- **Not moved, and why:** the offline sidecar (`webcraft-offline`) and parcels keep their limits fixed for now.
+  - The sidecar reads no settings file, since it keeps nothing.
+  - A parcel is read on both sides. A limit set on the online side alone would let it make parcels the sidecar refuses.
+  - A way to set them that fits the sidecar is still to be decided. Carrying them in the parcel would let the side we trust
+    less loosen the side we trust more, so it isn't that.
+  - The model's address lengths, the review draft's fields and the key file size stay fixed as format guards. The
+    passphrase's least 12 characters stays fixed as a security floor.
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 

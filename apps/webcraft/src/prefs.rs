@@ -26,6 +26,25 @@ mod tests {
     }
 
     #[test]
+    fn the_limits_survive_a_restart_and_the_cli_reads_what_the_app_wrote() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch/prefs-limits");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut store, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert_eq!(store.get().limits, webcraft_model::limits::AppLimits::default(), "today's values before anything is set");
+        store.update(|p| {
+            p.limits.files.site_bytes = 0;
+            p.limits.import.folder_pages = 9;
+            p.limits.publish.listing_pages = 3;
+            p.limits.check.pages = 7;
+            p.limits.notes.open_bytes = 1;
+        });
+        assert!(store.flush().is_ok());
+        let (again, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert_eq!(again.get().limits, store.get().limits);
+        assert_eq!(webcraft_mcp::read_app_limits(&dir), store.get().limits, "the CLI reads the same section");
+    }
+
+    #[test]
     fn the_defaults_are_the_same_on_the_desktop_and_for_the_cli() {
         assert_eq!(Prefs::default().agents, webcraft_mcp::webcraft_agent_defaults());
     }

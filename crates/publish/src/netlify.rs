@@ -40,8 +40,6 @@ use crate::web::encode_path;
 use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, PublishError, Version};
 
 const API: &str = "https://api.netlify.com/api/v1";
-/// The most pages of deploys read, 100 each.
-const MAX_PAGES: usize = 5;
 const TITLE: &str = "WebCraft draft ";
 const REVIEW: &str = " review";
 /// How long a deploy may take to be prepared or processed.
@@ -161,7 +159,7 @@ impl Netlify {
     fn deploys(&mut self) -> Result<Vec<Deploy>, PublishError> {
         let id = self.site_id()?;
         let mut out = Vec::new();
-        for page in 1..=MAX_PAGES {
+        for page in 1..=crate::limits::netlify_pages() {
             let found = self.api.json(
                 "GET",
                 &self.url(&format!("/sites/{id}/deploys?per_page=100&page={page}")),
@@ -231,7 +229,7 @@ impl Netlify {
             let Some((path, _)) = digests.iter().find(|(_, d)| d == sha) else { continue };
             let Some(file) = files.iter().find(|f| &f.path == path) else { continue };
             let url = self.url(&format!("/deploys/{id}/files/{}", encode_path(path)));
-            let reply = self.api.send("PUT", &url, Body::Raw(&file.bytes), crate::api::MAX_JSON, "uploading a file")?;
+            let reply = self.api.send("PUT", &url, Body::Raw(&file.bytes), crate::limits::answer_bytes(), "uploading a file")?;
             self.api.ok(&reply, "uploading a file")?;
         }
         let done = self.wait(&site, &id, &["ready", "current"], "finishing the deploy")?;
@@ -262,7 +260,8 @@ impl Netlify {
 
     fn restore_deploy(&mut self, deploy: &str, doing: &str) -> Result<(), PublishError> {
         let site = self.site_id()?;
-        let reply = self.api.send("POST", &self.url(&format!("/sites/{site}/deploys/{deploy}/restore")), Body::None, crate::api::MAX_JSON, doing)?;
+        let reply =
+            self.api.send("POST", &self.url(&format!("/sites/{site}/deploys/{deploy}/restore")), Body::None, crate::limits::answer_bytes(), doing)?;
         self.api.ok(&reply, doing)?;
         // Look: the deploy must be the published one now.
         let (_, published, _) = self.site_info()?;

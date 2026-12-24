@@ -21,15 +21,11 @@ use std::time::Duration;
 use webcraft_model::HostRef;
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, path_ok, prefix_ok};
+use crate::store::{Listed, MAX_LISTED, Store, file_ok, path_ok, prefix_ok};
 use crate::web::{Call, Web, status_sentence};
 
 /// How long a presigned URL is good for.
 const EXPIRES: Duration = Duration::from_secs(300);
-/// The most bytes of one listing page read.
-const MAX_PAGE: u64 = 16 * 1024 * 1024;
-/// The most pages of a listing.
-const MAX_PAGES: usize = 200;
 
 /// Bytes read as XML for hostile input: no document type declaration, strict, and craft-xml's limits.
 fn read_xml(bytes: &[u8]) -> Result<craft_xml::El, craft_xml::Error> {
@@ -135,7 +131,7 @@ impl S3 {
 
     fn list_page(&self, prefix: &str, token: Option<&str>) -> Result<(Vec<Listed>, Option<String>), PublishError> {
         let url = self.list_url(prefix, token, 1000);
-        let reply = self.send("GET", &url, None, MAX_PAGE, "listing the bucket")?;
+        let reply = self.send("GET", &url, None, crate::limits::listing_bytes(), "listing the bucket")?;
         if reply.status != 200 {
             return Err(self.failed(&reply, "listing the bucket"));
         }
@@ -182,7 +178,7 @@ impl Store for S3 {
         let wanted = if wanted.is_empty() { wanted } else { format!("{wanted}/") };
         let mut out: Vec<Listed> = Vec::new();
         let mut token: Option<String> = None;
-        for _ in 0..MAX_PAGES {
+        for _ in 0..crate::limits::listing_pages() {
             let (page, next) = self.list_page(&wanted, token.as_deref())?;
             out.extend(page);
             if out.len() > MAX_LISTED {
@@ -202,7 +198,7 @@ impl Store for S3 {
     fn get(&mut self, path: &str) -> Result<Option<Vec<u8>>, PublishError> {
         path_ok(path)?;
         let url = self.bucket.get_object(Some(&self.credentials), &self.key(path)).sign(EXPIRES);
-        let reply = self.send("GET", &url, None, MAX_GET_BYTES, "reading a file")?;
+        let reply = self.send("GET", &url, None, crate::limits::file_bytes(), "reading a file")?;
         match reply.status {
             200 => Ok(Some(reply.body)),
             404 => Ok(None),
@@ -235,7 +231,7 @@ impl Store for S3 {
         }
         // Not an object of that name: is it a folder, that is, a prefix with something under it?
         let url = self.list_url(&format!("{}/", self.key(path)), None, 1);
-        let reply = self.send("GET", &url, None, MAX_PAGE, "looking for a folder")?;
+        let reply = self.send("GET", &url, None, crate::limits::listing_bytes(), "looking for a folder")?;
         if reply.status != 200 {
             return Err(self.failed(&reply, "looking for a folder"));
         }

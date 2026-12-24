@@ -36,15 +36,12 @@ use crate::PublishError;
 use crate::api::{Api, Body, Service, object_id_ok, text_at};
 use crate::cloudflare::Endpoints;
 use crate::git::{Change, Forge, GitStore, Head, TreeEntry, blob_bytes, moved_sentence, repo_words, repo_writable, tree_entry};
-use crate::store::MAX_GET_BYTES;
 use crate::web::encode_path;
 
 /// GitHub's API.
 const API: &str = "https://api.github.com";
 /// The REST API version asked for.
 pub const API_VERSION: &str = "2026-03-10";
-/// The most bytes of a file's JSON answer: its base64 form, with room.
-const MAX_BLOB_ANSWER: u64 = MAX_GET_BYTES * 4 / 3 + 4096;
 
 /// A GitHub repository's branch.
 pub struct GitHub {
@@ -142,7 +139,7 @@ impl Forge for GitHub {
 
     fn blob(&mut self, entry: &TreeEntry) -> Result<Vec<u8>, PublishError> {
         let url = self.url(&format!("/git/blobs/{}", entry.sha));
-        let reply = self.api.send("GET", &url, Body::None, MAX_BLOB_ANSWER, "reading a file")?;
+        let reply = self.api.send("GET", &url, Body::None, crate::limits::blob_answer_bytes(), "reading a file")?;
         let found = self.api.ok(&reply, "reading a file")?;
         blob_bytes(&found, entry, "GitHub's")
     }
@@ -167,7 +164,8 @@ impl Forge for GitHub {
         let new_tree = self.create("/git/trees", &json!({"base_tree": head.tree, "tree": entries}), "making the new tree")?;
         let commit = self.create("/git/commits", &json!({"message": message, "tree": new_tree, "parents": [head.commit]}), "making the commit")?;
         let url = self.url(&format!("/git/refs/heads/{}", encode_path(&self.branch)));
-        let reply = self.api.send("PATCH", &url, Body::Json(&json!({"sha": commit, "force": false})), crate::api::MAX_JSON, "moving the branch")?;
+        let reply =
+            self.api.send("PATCH", &url, Body::Json(&json!({"sha": commit, "force": false})), crate::limits::answer_bytes(), "moving the branch")?;
         if (200..300).contains(&reply.status) {
             return Ok(());
         }

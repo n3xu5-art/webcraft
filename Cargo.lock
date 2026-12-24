@@ -8988,6 +8988,7 @@ dependencies = [
  "url",
  "webcraft-htmlread",
  "webcraft-mcp",
+ "webcraft-model",
 ]
 
 [[package]]
