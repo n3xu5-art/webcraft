@@ -506,10 +506,10 @@ impl Db {
         Ok(None)
     }
 
-    /// Stores a row of `collection`, one value per field (`None` for a field with none), and returns its new id.
-    pub async fn insert(&self, tx: &mut Tx, collection: &str, values: &BTreeMap<String, Option<Value>>) -> Result<String, DbFault> {
+    /// Stores a row of `collection`, one value per field (`None` for a field with none), and returns its id: `id`, or a new one.
+    pub async fn insert(&self, tx: &mut Tx, collection: &str, id: Option<&str>, values: &BTreeMap<String, Option<Value>>) -> Result<String, DbFault> {
         let table = self.tables.get(collection).ok_or(DbFault::Other)?;
-        let id = new_id().map_err(|_| DbFault::Other)?;
+        let id = id.map_or_else(|| new_id().map_err(|_| DbFault::Other), |id| Ok(id.to_owned()))?;
         let mut binds = vec![Bind::Text(id.clone())];
         for (name, kind) in &table.fields {
             binds.push(to_bind(kind, values.get(name).and_then(Option::as_ref)));

@@ -116,6 +116,31 @@ pub enum PeopleAction {
 }
 
 #[derive(Subcommand)]
+pub enum RowsAction {
+    /// Save every row, with a first line of names. It holds what the site knows about people, and isn't encrypted
+    Export {
+        /// The collection
+        collection: String,
+        /// The file to make, which must not be there. Without it the rows are printed
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
+    /// Bring in the rows of a file whose first line names the collection's fields. A line with the id of a row changes that row, in the columns the file has; any other is a new row. If a line can't be taken, it says which and why, and nothing is brought in
+    Import {
+        /// The collection
+        collection: String,
+        /// The CSV file, in UTF-8
+        file: PathBuf,
+        /// Bring in the lines that can be, and leave out the others
+        #[arg(long)]
+        partly: bool,
+        /// Only say what would happen
+        #[arg(long = "try")]
+        only_try: bool,
+    },
+}
+
+#[derive(Subcommand)]
 pub enum ParcelAction {
     /// Make a parcel in a new folder. Each --need is make-keys=LIST (a key and a spare for seal/LIST.pub.asc), check-keys=LIST (a test message sealed to LIST's keys now, which the keys held offline must open) or open-tips=LIST:COLLECTION.FIELD[:before=ID] (the newest 256 sealed values of that field, or the 256 older than the row ID, to be read on the offline machine)
     Make {
@@ -364,6 +389,16 @@ enum Command {
         #[command(subcommand)]
         action: PeopleAction,
     },
+    /// Save a collection's rows as a file any spreadsheet opens (CSV), and bring rows in from one (WC-38f). A server may be running: it waits while rows come in
+    Rows {
+        /// The .webcraft file whose collection it is
+        site: PathBuf,
+        /// The folder the site is served with (its site.db holds the rows)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        #[command(subcommand)]
+        action: RowsAction,
+    },
     /// List, retry and drop the messages between services that gave up (WC-26b), working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     Messages {
         /// The .webcraft file whose services say where each outbox is
@@ -457,6 +492,7 @@ fn main() -> ExitCode {
             }
         },
         Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
+        Command::Rows { site, data, action } => run::rows(&site, &data, action),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Parcel { action } => run::parcel(action),
         Command::Outline { action } => run::outline(action),

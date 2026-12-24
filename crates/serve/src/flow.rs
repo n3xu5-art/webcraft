@@ -361,7 +361,7 @@ impl<'a> Run<'a> {
                 }
                 let (db, tx) = self.tx(id).await?;
                 free(db.taken(tx, collection, "", &values).await, id)?;
-                let row = db.insert(tx, collection, &values).await.map_err(|f| db_stop(id, f))?;
+                let row = db.insert(tx, collection, None, &values).await.map_err(|f| db_stop(id, f))?;
                 self.put(id, "id", Value::Text(row));
             }
             NodeKind::Get { collection } => {
