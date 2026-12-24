@@ -4093,10 +4093,11 @@
       "$ref": "#/$defs/site"
     },
     "version": {
-      "description": "The file version; this release writes 2 for a site with services, pages that show data, mirrors or stylesheet code, and 1 for every other, and reads up to 2.",
+      "description": "The file version; this release writes 3 for a site with a field that a person fills in and that starts from the site's data, 2 for another site with services, pages that show data, mirrors or stylesheet code, and 1 for every other, and reads up to 3.",
       "enum": [
         1,
-        2
+        2,
+        3
       ]
     }
   },
