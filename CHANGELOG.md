@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**One header for every page.** An element can be shared: choose it, press "Share with other pages" in Properties, and whatever is the same on the
+other pages becomes one part with it. From then on a change on any page is a change on all of them, in one undo step. Insert… adds a shared part to
+another page. The file holds it once, so a file with one is version 3, which a build before this one refuses. The CRM sample's menu is one.
+
 **What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.

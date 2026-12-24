@@ -25,6 +25,7 @@ use crate::colours::{Picker, PickerState, paint_picker};
 use crate::columns::{self, ColumnsError};
 use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
+use crate::shared_part::{self, Standing};
 use crate::tips::Tip;
 use crate::{App, tags, tr};
 
@@ -182,6 +183,10 @@ enum Edit {
     ChooseMedia(crate::files::MediaPick),
     /// The versions of the site that show the element (WC-34b): `main` and mirrors' ids, none for every version.
     ShownOn(Vec<String>),
+    /// The element becomes a part that pages share, or a copy of one stops being it.
+    Share(bool),
+    /// The new name of a part that pages share, in all its places.
+    PartName(String),
 }
 
 /// One change the Page code group asks for.
@@ -351,6 +356,7 @@ impl App {
         }
         let site = self.doc.site();
         let versions = versions(site);
+        let standing = shared_part::standing(site, self.doc.open_page().map_or(&[], |p| p.body.as_slice()), &path);
 
         let mut edits = Vec::new();
         let mut page_edits = Vec::new();
@@ -367,6 +373,7 @@ impl App {
             }
             who_group(ui, state, &facts, site.handover, &mut edits);
             shown_on_group(ui, &facts, &versions, &mut edits);
+            shared_group(ui, state, &standing, &mut edits);
             drawn_group(ui, state, &facts, &mut edits);
             // Code has no layout of its own and writes no style: its source is all of it.
             if !island {
@@ -593,6 +600,15 @@ impl App {
                 replaced = Some(tr("Changed which versions of the site show this part."));
                 Command::SetShownOn { path, on }
             }
+            Edit::Share(true) => {
+                replaced = Some(tr("Shared. Choose it in Insert… to add it to another page."));
+                Command::SetPart { path, part: Some(shared_part::name_for(self.doc.site(), &element)) }
+            }
+            Edit::Share(false) => {
+                replaced = Some(tr("This copy belongs to this page alone now."));
+                Command::SetPart { path, part: None }
+            }
+            Edit::PartName(name) => Command::SetPart { path, part: Some(name) },
             Edit::Say(sentence) => {
                 self.status = sentence;
                 return;
@@ -1117,6 +1133,21 @@ fn shown_on_group(ui: &mut Ui, facts: &Facts, versions: &[(String, String)], edi
                 };
                 edits.push(Edit::ShownOn(on));
             }
+        }
+    });
+}
+
+/// "Shared part" (`docs/design.md` §40): whether other pages have this too, and a button to share it or to stop.
+fn shared_group(ui: &mut Ui, state: &mut PropertiesState, standing: &Standing, edits: &mut Vec<Edit>) {
+    group(ui, tr("Shared part"), |ui| {
+        ui.label(shared_part::sentence(standing));
+        if let Standing::Copy(name, _) = standing
+            && let Some(name) = text_on_leave(state, ui, "part", tr("Shared as"), name, true).commit
+        {
+            edits.push(Edit::PartName(name));
+        }
+        if shared_part::button(ui, standing) {
+            edits.push(Edit::Share(matches!(standing, Standing::Own(_))));
         }
     });
 }
@@ -1691,6 +1722,7 @@ fn leave_tip(key: &str) -> &'static str {
     match key {
         "alt" => tr("Words that say what the image shows, for people who cannot see it."),
         "url" => tr("The web address the link goes to."),
+        "part" => tr("What this shared part is called in Insert… and in the site's file: small letters, digits and -."),
         "columns" => tr("The width of each column, like 1fr 2fr or 200px auto."),
         "form-action" => tr("The path the form sends what people fill in to."),
         "field-name" => tr("The name the field\'s value is sent under."),

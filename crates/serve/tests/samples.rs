@@ -564,6 +564,17 @@ async fn my_deals_are_the_open_ones_i_have_and_a_deal_can_be_taken_over() {
     s.running.stop().await;
 }
 
+#[test]
+fn the_crms_menu_is_kept_once_and_stands_on_every_page_its_team_opens() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft");
+    let text = std::fs::read_to_string(&file).expect("the sample");
+    assert_eq!(text.matches("\"nav\"").count(), 1);
+    let site = open(&file);
+    let with: Vec<&str> = site.pages.iter().filter(|p| p.body[0].part.as_deref() == Some("header")).map(|p| p.slug.as_str()).collect();
+    let team: Vec<&str> = site.pages.iter().filter(|p| p.access != Default::default()).map(|p| p.slug.as_str()).collect();
+    assert!(with == team && with.len() == webcraft_model::places(&site, "header") && with.len() > 10, "{with:?} {team:?}");
+}
+
 #[tokio::test]
 async fn a_deal_is_late_when_its_day_has_passed_and_it_is_still_open() {
     let s = crm("crm-late").await;

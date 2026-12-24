@@ -110,6 +110,7 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } | Command::SetShownOn { .. } => {
             Err(protected("The site's mirrors, and what each one shows, are part of the design; ask the designer to change them.".to_owned()))
         }
+        Command::SetPart { .. } => Err(protected("Which parts the pages share is part of the design; ask the designer to change it.".to_owned())),
         Command::SetIslandScripts { .. } => {
             Err(protected("Whether island scripts may run when the site is served is part of the design; ask the designer to change it.".to_owned()))
         }

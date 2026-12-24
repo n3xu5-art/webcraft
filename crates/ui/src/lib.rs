@@ -56,6 +56,7 @@ mod publish;
 mod rating;
 mod regions;
 mod services;
+mod shared_part;
 mod signin;
 mod site;
 mod tags;
