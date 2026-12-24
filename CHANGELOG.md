@@ -15,6 +15,12 @@ reference names (`contact.name`). A flow can answer with a row's own page. A bui
 you say so. A form on a row's page can start with what the row holds. The CRM sample uses them for contacts, deals and requests, and asks
 before it removes. A file with such a form is version 3, which a build before this one refuses.
 
+**Choosing a row, and values no two rows share.** A choice list can offer the rows of a collection by name, so a form can say which row it
+is about without typing. A list's first choice may have no value, such as "Choose one". A collection's field can be unique, with a box in
+the editor: a second row with the same value is refused, and the answer names the field. A site already in use takes this too, unless two
+of its rows are alike, and then the server says which. The CRM sample adds a deal for a contact chosen by name, and keeps one contact for
+each email. Files with either are version 3.
+
 **Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
 
 **The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
