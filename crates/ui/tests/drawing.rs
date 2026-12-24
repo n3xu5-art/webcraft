@@ -35,6 +35,7 @@ fn drawing_document(rects: &[Rect]) -> Document {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     let mut doc = Document::new(site);
     doc.apply(Command::Unlayout { path: AREA.to_vec(), rects: Vec::new() }).unwrap();
@@ -566,8 +567,16 @@ fn an_image_and_three_boxes_keep_their_drawn_sizes_after_lay_out_and_accept() {
     let mut kids = vec![image];
     kids.extend(boxes);
     let area = Element::new(Tag::Div, "Area").with_children(kids);
-    let page =
-        Page { slug: "index".into(), title: "Home".into(), body: vec![area], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![area],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     let mut site = slice_site();
     site.pages = vec![page];
     site.breakpoints = vec![];

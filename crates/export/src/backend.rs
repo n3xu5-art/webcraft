@@ -324,7 +324,8 @@ fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
         }
         FieldKind::Bool => ("INTEGER", vec![format!("{name} IN (0, 1)")]),
         FieldKind::Date => ("TEXT", vec![format!("date({name}) = {name}")]),
-        FieldKind::DateTime => ("TEXT", vec![format!("julianday({name}) IS NOT NULL")]),
+        // `julianday(NULL) IS NOT NULL` is false, not unknown, so without `IS NULL` an optional field could never be left empty.
+        FieldKind::DateTime => ("TEXT", vec![format!("{name} IS NULL OR julianday({name}) IS NOT NULL")]),
         FieldKind::Choice { options } => {
             let list: Vec<String> = options.iter().map(|o| sql_text(o)).collect();
             ("TEXT", vec![format!("{name} IN ({})", list.join(", "))])

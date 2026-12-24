@@ -26,6 +26,7 @@ pub fn blank_site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,

@@ -55,6 +55,20 @@ impl Months {
         }
     }
 
+    /// A stored value of `kind` as an RFC 3339 instant, for a feed (#203g): a date and time as stored, a date at the start of its day in
+    /// the site's zone. `None` when it isn't a date of that kind.
+    pub fn instant_of(&self, kind: &FieldKind, value: &Value) -> Option<String> {
+        let Value::Text(text) = value else { return None };
+        let at = match kind {
+            FieldKind::Date => {
+                NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?.and_hms_opt(0, 0, 0)?.and_local_timezone(self.zone).earliest()?.fixed_offset()
+            }
+            FieldKind::DateTime => DateTime::parse_from_rfc3339(text).ok()?,
+            _ => return None,
+        };
+        Some(at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
+    }
+
     /// The year and month a stored value of `kind` falls in, or `None` when it isn't a date of that kind.
     pub fn month_of(&self, kind: &FieldKind, value: &Value) -> Option<(i64, u8)> {
         let d = self.day_of(kind, value)?;

@@ -215,7 +215,16 @@ fn page() -> impl Strategy<Value = Page> {
         prop::collection::vec(name().prop_map(|name| webcraft_model::Field::new(name, webcraft_model::FieldKind::Bool)), 0..3),
         prop::option::of(name()),
     )
-        .prop_map(|(slug, title, body, code, inputs, item)| Page { slug, title, body, code, access: Default::default(), inputs, item })
+        .prop_map(|(slug, title, body, code, inputs, item)| Page {
+            slug,
+            title,
+            body,
+            code,
+            access: Default::default(),
+            inputs,
+            item,
+            feed: None,
+        })
 }
 
 fn breakpoint() -> impl Strategy<Value = Breakpoint> {

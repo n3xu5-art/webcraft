@@ -105,8 +105,8 @@ pub use video::{
 };
 
 pub use data::{
-    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict, data_pages_ok,
-    hole_of_src, page_has_data, site_has_data, time_zone_ok,
+    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
+    data_pages_ok, hole_of_src, page_has_data, site_has_data, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -240,6 +240,10 @@ pub struct Page {
     /// of the file when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// The page's Atom feed (#203g, `docs/design.md` §37.5), which `serve` answers at `/<slug>.atom`; judged by [`data_pages_ok`]. Left
+    /// out of the file when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<PageFeed>,
 }
 
 /// One element on a page.

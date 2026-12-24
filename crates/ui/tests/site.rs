@@ -250,6 +250,7 @@ fn site_with_an_empty_link() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let link = Element::new(Tag::A { href: Href::Url("https://example.com/".into()) }, "Link");
     let contacts = Page {
@@ -260,6 +261,7 @@ fn site_with_an_empty_link() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let bare = Page {
         slug: "bare".into(),
@@ -269,6 +271,7 @@ fn site_with_an_empty_link() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,

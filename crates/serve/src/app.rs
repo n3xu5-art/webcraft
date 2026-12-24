@@ -510,6 +510,18 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
     if !st.serves_pages() {
         return not_found();
     }
+    // A page's feed (#203g, #203h) is behind its page's gate.
+    if st.data.any()
+        && let Some(slug) = unescape(path).and_then(|p| st.data.feed_target(&st.site, &p))
+    {
+        if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == slug)) {
+            match auth.gate(st, headers, &page.access).await {
+                Gate::Open(_) => {}
+                refused => return auth::turn_away(&refused, false, path),
+            }
+        }
+        return crate::render::feed(st, &slug, *method == Method::HEAD).await;
+    }
     // A page that shows data is never in the table of files: it is drawn for each request, after the same gate as any page.
     if let Some(target) = data_target(st, path) {
         if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == target.slug)) {
@@ -522,6 +534,15 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
             }
         }
         return crate::render::page(st, &target.slug, target.id.as_deref(), query, &BTreeMap::new(), *method == Method::HEAD).await;
+    }
+    // A file of `media/` that only a podcast's episode names (#203h): sent while a row names it, and nothing else of the folder.
+    if st.data.any()
+        && let Some(p) = unescape(path)
+        && p.starts_with("/media/")
+        && !st.files.has(&p)
+        && let Some(r) = crate::render::episode_file(st, &p, method, headers).await
+    {
+        return r;
     }
     let Some(auth) = &st.auth else { return static_file(st, method, path, headers).await };
     let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });

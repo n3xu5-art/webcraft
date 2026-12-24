@@ -23,6 +23,7 @@ fn site() -> Site {
         pages: vec![Page {
             inputs: Vec::new(),
             item: None,
+            feed: None,
             slug: "index".into(),
             title: "Notes".into(),
             body: vec![main],

@@ -95,6 +95,7 @@ fn a_text_with_a_newline_in_it_still_gets_the_right_lines() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     let (files, map) = export_with_map(&site).expect("exports");
     let html = &files[0].contents;
@@ -115,6 +116,7 @@ fn a_refused_site_returns_the_error_and_no_map() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     let refused: Site = site;
     assert!(export_with_map(&refused).is_err());

@@ -874,3 +874,411 @@ async fn rows_of_another_service_are_read_in_one_process_and_refused_when_run_ap
     let why = start(shop_with_a_list(), options).await.err().expect("refused").to_string();
     assert!(why.contains("\"list\"") && why.contains("shows data from service \"orders\"") && why.contains("WC-28d"), "{why}");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Atom feeds (#203g).
+
+/// The blog with an optional `when` (a date and time) on its posts, a public address, and a feed on its index: each post's title,
+/// dated by `when`, with its body as the summary.
+fn with_feed() -> Site {
+    let mut site = blog();
+    site.host = Some(webcraft_model::HostRef::Folder {
+        id: "live".into(),
+        path: "/srv/blog".into(),
+        gate: false,
+        live_at_top: false,
+        public: Some("https://blog.example.org/".into()),
+    });
+    let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
+    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::DateTime, required: false });
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    index.title = "Notes & news".into();
+    index.feed = Some(webcraft_model::PageFeed {
+        collection: "posts".into(),
+        title: "title".into(),
+        date: "when".into(),
+        summary: Some("body".into()),
+        audio: None,
+        transcript: None,
+    });
+    site
+}
+
+/// What breaks RFC 4287's rules in `xml`, the ones a validator checks: the root, the elements a feed and each entry must have exactly
+/// once, whole addresses for ids, RFC 3339 dates, an author for every entry, an alternate link for an entry with no content, no two
+/// entries with one id, and no two links of a feed or an entry with the same `rel` and `type`. Empty when it keeps them all.
+fn atom_problems(xml: &[u8]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let options = craft_xml::Options { doctype: craft_xml::Doctype::Reject, ..craft_xml::Options::default() };
+    let root = match options.parse(xml) {
+        Ok(root) => root,
+        Err(e) => return vec![format!("not well-formed: {e:?}")],
+    };
+    if root.name != "feed" || root.attr("xmlns") != Some(webcraft_export::atom::NAMESPACE) {
+        problems.push(format!("the root is {} in {:?}, not feed in the Atom namespace", root.name, root.attr("xmlns")));
+    }
+    if root.descendants().any(|el| !el.prefix().is_empty()) {
+        problems.push("an element outside the Atom namespace".into());
+    }
+    let once = |el: &craft_xml::El, of: &str, problems: &mut Vec<String>| {
+        for name in ["id", "title", "updated"] {
+            let n = el.children(name).count();
+            if n != 1 {
+                problems.push(format!("{of} has {n} {name} elements, not one"));
+            }
+        }
+        if let Some(id) = el.child_text("id")
+            && !(id.starts_with("https://") || id.starts_with("http://") || id.starts_with("tag:") || id.starts_with("urn:"))
+        {
+            problems.push(format!("{of}'s id {id:?} isn't a whole IRI"));
+        }
+        if let Some(updated) = el.child_text("updated")
+            && chrono::DateTime::parse_from_rfc3339(&updated).is_err()
+        {
+            problems.push(format!("{of}'s updated {updated:?} isn't an RFC 3339 date"));
+        }
+        let mut links: Vec<(&str, &str)> =
+            el.children("link").map(|l| (l.attr("rel").unwrap_or("alternate"), l.attr("type").unwrap_or(""))).collect();
+        if el.children("link").any(|l| l.attr("href").is_none()) {
+            problems.push(format!("{of} has a link with no href"));
+        }
+        let n = links.len();
+        links.sort_unstable();
+        links.dedup();
+        if links.len() != n {
+            problems.push(format!("{of} has two links with the same rel and type"));
+        }
+    };
+    once(&root, "the feed", &mut problems);
+    let feed_author = root.child("author").is_some_and(|a| a.child("name").is_some());
+    let mut ids = std::collections::HashSet::new();
+    for (n, entry) in root.children("entry").enumerate() {
+        let of = format!("entry {n}");
+        once(entry, &of, &mut problems);
+        if !feed_author && entry.child("author").is_none() {
+            problems.push(format!("{of} has no author, and nor has the feed"));
+        }
+        let alternate = entry.children("link").any(|l| l.attr("rel").unwrap_or("alternate") == "alternate");
+        if entry.child("content").is_none() && !alternate {
+            problems.push(format!("{of} has neither content nor an alternate link"));
+        }
+        if let Some(id) = entry.child_text("id")
+            && !ids.insert(id.into_owned())
+        {
+            problems.push(format!("{of} has an id another entry has"));
+        }
+    }
+    problems
+}
+
+#[test]
+fn the_atom_rules_catch_what_they_are_for() {
+    let good = br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>https://a.example/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author></feed>"#;
+    assert_eq!(atom_problems(good), Vec::<String>::new());
+    for (bad, says) in [
+        (&br#"<feed><id>https://a.example/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author></feed>"#[..], "namespace"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author></feed>"#, "0 id"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author></feed>"#, "whole IRI"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>https://a.example/f</id><title>T</title><updated>1 Dec 2026</updated><author><name>A</name></author></feed>"#, "RFC 3339"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>https://a.example/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><entry><id>https://a.example/1</id><title>E</title><updated>2026-12-01T00:00:00Z</updated><link href="https://a.example/1"/></entry></feed>"#, "no author"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>https://a.example/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author><entry><id>https://a.example/1</id><title>E</title><updated>2026-12-01T00:00:00Z</updated></entry></feed>"#, "neither content"),
+        (br#"<feed xmlns="http://www.w3.org/2005/Atom"><id>https://a.example/f</id><title>T</title><updated>2026-12-01T00:00:00Z</updated><author><name>A</name></author><entry><id>https://a.example/1</id><title>E</title><updated>2026-12-01T00:00:00Z</updated><link href="https://a.example/1"/></entry><entry><id>https://a.example/1</id><title>F</title><updated>2026-12-01T00:00:00Z</updated><link href="https://a.example/1"/></entry></feed>"#, "another entry"),
+    ] {
+        let found = atom_problems(bad);
+        assert!(found.iter().any(|p| p.contains(says)), "{says}: {found:?}");
+    }
+}
+
+async fn add_dated(pool: &sqlx::SqlitePool, n: u32, title: &str, body: &str, when: Option<&str>) {
+    sqlx::query("INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"path\", \"when\") VALUES (?1, ?2, ?3, '/', ?4)")
+        .bind(id(n))
+        .bind(title)
+        .bind(body)
+        .bind(when)
+        .execute(pool)
+        .await
+        .expect("a row");
+}
+
+#[tokio::test]
+async fn a_page_with_a_feed_links_to_it_and_the_feed_keeps_the_atom_rules() {
+    let s = launch("feed", with_feed()).await;
+    let pool = s.db(None).await;
+    add_dated(&pool, 1, "Older", "The first <b>one</b>", Some("2026-11-30T12:00:00-05:00")).await;
+    add_dated(&pool, 2, "Newer & better", "", Some("2026-12-20T09:30:00Z")).await;
+    add_dated(&pool, 3, "Undated", "No date, no entry", None).await;
+    let page = get(&s, "/").await;
+    assert_eq!(page.status, 200, "{}", page.text());
+    assert!(
+        page.text().contains(r#"<link rel="alternate" type="application/atom+xml" title="Notes &amp; news" href="/index.atom">"#),
+        "{}",
+        page.text()
+    );
+    let r = get(&s, "/index.atom").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(r.header("content-type"), Some("application/atom+xml; charset=utf-8"));
+    assert_eq!(atom_problems(&r.body), Vec::<String>::new(), "{}", r.text());
+    let root = craft_xml::Options::default().parse(&r.body).expect("well-formed");
+    assert_eq!(root.child_text("id").as_deref(), Some("https://blog.example.org/index.atom"));
+    assert_eq!(root.child_text("title").as_deref(), Some("Notes & news"));
+    assert_eq!(root.child("author").and_then(|a| a.child_text("name")).as_deref(), Some(blog().name.as_str()));
+    assert_eq!(root.child_text("updated").as_deref(), Some("2026-12-20T09:30:00Z"), "the newest entry's date");
+    let self_link = root.children("link").find(|l| l.attr("rel") == Some("self")).and_then(|l| l.attr("href"));
+    assert_eq!(self_link, Some("https://blog.example.org/index.atom"));
+    let entries: Vec<_> = root.children("entry").collect();
+    let titles: Vec<String> = entries.iter().filter_map(|e| e.child_text("title").map(|t| t.into_owned())).collect();
+    assert_eq!(titles, ["Newer & better", "Older"], "newest first; a row with no date isn't an entry");
+    assert_eq!(entries[0].child_text("id").as_deref(), Some(format!("https://blog.example.org/post/{}", id(2)).as_str()));
+    assert_eq!(entries[1].child_text("updated").as_deref(), Some("2026-11-30T12:00:00-05:00"), "kept with its own offset");
+    assert_eq!(entries[1].child_text("summary").as_deref(), Some("The first <b>one</b>"), "text, never markup");
+    let head = request(s.addr, "HEAD", "/index.atom", &[], b"").await;
+    assert_eq!(head.status, 200);
+    assert!(head.body.is_empty());
+    assert_eq!(head.header("content-length").and_then(|n| n.parse::<usize>().ok()), Some(r.body.len()));
+    // Only a page with a feed has one, and only at its own address.
+    for no in ["/thanks.atom", "/post.atom", "/index.atom/", "/nothing.atom", "/inbox.atom"] {
+        assert_eq!(get(&s, no).await.status, 404, "{no}");
+    }
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_feed_with_no_rows_is_still_a_feed_and_a_date_is_the_start_of_its_day_in_the_site_zone() {
+    let mut site = with_feed();
+    site.time_zone = Some("America/New_York".into());
+    let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
+    posts.fields.retain(|f| f.name != "when");
+    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::Date, required: false });
+    let s = launch("feed-dates", site).await;
+    let empty = get(&s, "/index.atom").await;
+    assert_eq!(empty.status, 200, "{}", empty.text());
+    assert_eq!(atom_problems(&empty.body), Vec::<String>::new(), "{}", empty.text());
+    let pool = s.db(None).await;
+    add_dated(&pool, 1, "Winter", "", Some("2026-12-21")).await;
+    let r = get(&s, "/index.atom").await;
+    assert_eq!(atom_problems(&r.body), Vec::<String>::new(), "{}", r.text());
+    let root = craft_xml::Options::default().parse(&r.body).expect("well-formed");
+    let entry = root.child("entry").expect("an entry");
+    assert_eq!(entry.child_text("updated").as_deref(), Some("2026-12-21T00:00:00-05:00"));
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn without_a_public_address_there_is_no_feed_and_no_link_to_one() {
+    let mut site = with_feed();
+    site.host = None;
+    let s = launch("feed-nowhere", site).await;
+    assert_eq!(get(&s, "/index.atom").await.status, 404);
+    let page = get(&s, "/").await;
+    assert_eq!(page.status, 200);
+    assert!(!page.text().contains("application/atom+xml"), "{}", page.text());
+    s.running.stop().await;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Podcasts (#203h).
+
+/// [`with_feed`] as a podcast: each post names its audio and its transcript, files of the site's `media/` folder.
+fn with_podcast() -> Site {
+    let mut site = with_feed();
+    let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
+    posts.fields.push(webcraft_model::Field { name: "audio".into(), kind: FieldKind::Text { max: 200 }, required: false });
+    posts.fields.push(webcraft_model::Field { name: "transcript".into(), kind: FieldKind::Text { max: 200 }, required: false });
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    if let Some(feed) = &mut index.feed {
+        feed.audio = Some("audio".into());
+        feed.transcript = Some("transcript".into());
+    }
+    site
+}
+
+/// The audio of the one episode whose file is there.
+const EPISODE: &[u8] = b"ID3 not really an mp3, but the server never looks inside";
+
+/// A site folder with one episode's audio and transcript, an audio file no row names, and a text file.
+fn podcast_folder(name: &str) -> PathBuf {
+    let folder = data_dir(&format!("{name}-site"));
+    std::fs::create_dir_all(folder.join("media")).expect("a folder");
+    std::fs::write(folder.join("media/one.mp3"), EPISODE).expect("the audio");
+    std::fs::write(folder.join("media/one.vtt"), b"WEBVTT\n").expect("the transcript");
+    std::fs::write(folder.join("media/unpublished.mp3"), b"not yet").expect("another audio file");
+    std::fs::write(folder.join("media/notes.txt"), b"notes").expect("a text file");
+    folder
+}
+
+async fn add_episode(pool: &sqlx::SqlitePool, n: u32, title: &str, when: &str, audio: Option<&str>, transcript: Option<&str>) {
+    sqlx::query(
+        "INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"path\", \"when\", \"audio\", \"transcript\") VALUES (?1, ?2, 'Show notes', '/', ?3, ?4, ?5)",
+    )
+    .bind(id(n))
+    .bind(title)
+    .bind(when)
+    .bind(audio)
+    .bind(transcript)
+    .execute(pool)
+    .await
+    .expect("a row");
+}
+
+/// What breaks RSS 2.0's rules, and the podcast conventions apps rely on, in `xml`: the root and its version; one channel with one
+/// title, link and description; RFC 822 dates; an item with a title or a description; at most one enclosure an item, with a whole
+/// address, a length in bytes and a type; unique guids; the feed's own `atom:link rel="self"`; a transcript with an address and a type.
+/// Empty when it keeps them all.
+fn rss_problems(xml: &[u8]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let options = craft_xml::Options { doctype: craft_xml::Doctype::Reject, ..craft_xml::Options::default() };
+    let root = match options.parse(xml) {
+        Ok(root) => root,
+        Err(e) => return vec![format!("not well-formed: {e:?}")],
+    };
+    if root.name != "rss" || root.attr("version") != Some("2.0") {
+        problems.push(format!("the root is {} version {:?}, not rss 2.0", root.name, root.attr("version")));
+    }
+    let channels: Vec<_> = root.children("channel").collect();
+    let [channel] = channels.as_slice() else { return [problems, vec![format!("{} channels, not one", channels.len())]].concat() };
+    for name in ["title", "link", "description"] {
+        let n = channel.children(name).count();
+        if n != 1 {
+            problems.push(format!("the channel has {n} {name} elements, not one"));
+        }
+    }
+    let whole = |url: &str| url.starts_with("https://") || url.starts_with("http://");
+    let date = |el: &craft_xml::El, name: &str, of: &str, problems: &mut Vec<String>| {
+        if let Some(d) = el.child_text(name)
+            && chrono::DateTime::parse_from_rfc2822(&d).is_err()
+        {
+            problems.push(format!("{of}'s {name} {d:?} isn't an RFC 822 date"));
+        }
+    };
+    date(channel, "lastBuildDate", "the channel", &mut problems);
+    let own = channel.elements().filter(|el| el.prefix() == "atom" && el.local() == "link").find(|l| l.attr("rel") == Some("self"));
+    if !own.and_then(|l| l.attr("href")).is_some_and(whole) {
+        problems.push("the channel has no atom:link rel=\"self\" with a whole address".into());
+    }
+    let mut guids = std::collections::HashSet::new();
+    for (n, item) in channel.children("item").enumerate() {
+        let of = format!("item {n}");
+        if item.child("title").is_none() && item.child("description").is_none() {
+            problems.push(format!("{of} has neither a title nor a description"));
+        }
+        date(item, "pubDate", &of, &mut problems);
+        if let Some(guid) = item.child_text("guid")
+            && !guids.insert(guid.into_owned())
+        {
+            problems.push(format!("{of} has a guid another item has"));
+        }
+        let enclosures: Vec<_> = item.children("enclosure").collect();
+        if enclosures.len() > 1 {
+            problems.push(format!("{of} has {} enclosures; podcast apps play one", enclosures.len()));
+        }
+        for e in enclosures {
+            if !e.attr("url").is_some_and(whole) {
+                problems.push(format!("{of}'s enclosure has no whole url"));
+            }
+            if e.attr("length").and_then(|l| l.parse::<u64>().ok()).is_none() {
+                problems.push(format!("{of}'s enclosure has no length in bytes"));
+            }
+            if e.attr("type").is_none_or(str::is_empty) {
+                problems.push(format!("{of}'s enclosure has no type"));
+            }
+        }
+        for t in item.elements().filter(|el| el.prefix() == "podcast" && el.local() == "transcript") {
+            if !t.attr("url").is_some_and(whole) || t.attr("type").is_none() {
+                problems.push(format!("{of}'s transcript has no whole url or no type"));
+            }
+        }
+    }
+    problems
+}
+
+#[test]
+fn the_rss_rules_catch_what_they_are_for() {
+    const HEAD: &str = r#"<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>T</title><link>https://a.example/</link><description>D</description><atom:link href="https://a.example/f.rss" rel="self" type="application/rss+xml"/>"#;
+    let good = format!(
+        "{HEAD}<item><title>E</title><guid>https://a.example/1</guid><pubDate>Mon, 21 Dec 2026 09:30:00 +0000</pubDate><enclosure url=\"https://a.example/media/1.mp3\" length=\"10\" type=\"audio/mpeg\"/></item></channel></rss>"
+    );
+    assert_eq!(rss_problems(good.as_bytes()), Vec::<String>::new());
+    for (bad, says) in [
+        (good.replace("version=\"2.0\"", "version=\"0.91\""), "not rss 2.0"),
+        (good.replace("<description>D</description>", ""), "0 description"),
+        (good.replace("Mon, 21 Dec 2026 09:30:00 +0000", "2026-12-21T09:30:00Z"), "RFC 822"),
+        (good.replace("rel=\"self\"", "rel=\"alternate\""), "rel=\"self\""),
+        (good.replace("length=\"10\"", ""), "length in bytes"),
+        (good.replace("https://a.example/media/1.mp3", "/media/1.mp3"), "whole url"),
+        (good.replace("<title>E</title>", ""), "neither a title"),
+        (good.replace("</item>", "</item><item><title>F</title><guid>https://a.example/1</guid></item>"), "another item"),
+        (
+            good.replace("</enclosure>", "").replace(
+                "type=\"audio/mpeg\"/>",
+                "type=\"audio/mpeg\"/><enclosure url=\"https://a.example/2.mp3\" length=\"1\" type=\"audio/mpeg\"/>",
+            ),
+            "enclosures",
+        ),
+    ] {
+        let found = rss_problems(bad.as_bytes());
+        assert!(found.iter().any(|p| p.contains(says)), "{says}: {found:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_podcast_is_rss_with_one_enclosure_an_episode_and_only_the_files_its_rows_name_are_served() {
+    let folder = podcast_folder("podcast");
+    let s = launch_with("podcast", with_podcast(), |o| o.assets = Some(folder.clone())).await;
+    let pool = s.db(None).await;
+    add_episode(&pool, 1, "Pilot & more", "2026-12-01T10:00:00Z", Some("media/one.mp3"), Some("/media/one.vtt")).await;
+    // Newer, but its audio isn't there, or isn't audio, or isn't in media/: none of these is an episode.
+    add_episode(&pool, 2, "Gone", "2026-12-10T10:00:00Z", Some("media/two.mp3"), None).await;
+    add_episode(&pool, 3, "Notes", "2026-12-11T10:00:00Z", Some("media/notes.txt"), None).await;
+    add_episode(&pool, 4, "Climbing", "2026-12-12T10:00:00Z", Some("../site.db"), None).await;
+    let page = get(&s, "/").await;
+    assert_eq!(page.status, 200, "{}", page.text());
+    assert!(
+        page.text().contains(r#"<link rel="alternate" type="application/rss+xml" title="Notes &amp; news" href="/index.rss">"#),
+        "{}",
+        page.text()
+    );
+    assert_eq!(get(&s, "/index.atom").await.status, 404, "a podcast's feed is at one address");
+    let r = get(&s, "/index.rss").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(r.header("content-type"), Some("application/rss+xml; charset=utf-8"));
+    assert_eq!(rss_problems(&r.body), Vec::<String>::new(), "{}", r.text());
+    let root = craft_xml::Options::default().parse(&r.body).expect("well-formed");
+    let channel = root.child("channel").expect("a channel");
+    assert_eq!(channel.child_text("title").as_deref(), Some("Notes & news"));
+    assert_eq!(channel.child_text("link").as_deref(), Some("https://blog.example.org/"));
+    assert_eq!(channel.child_text("language").as_deref(), Some(blog().lang.as_str()));
+    let items: Vec<_> = channel.children("item").collect();
+    assert_eq!(items.len(), 1, "only the episode with audio to play: {}", r.text());
+    let item = items[0];
+    assert_eq!(item.child_text("title").as_deref(), Some("Pilot & more"));
+    assert_eq!(item.child_text("guid").as_deref(), Some(format!("https://blog.example.org/post/{}", id(1)).as_str()));
+    assert_eq!(item.child_text("pubDate").as_deref(), Some("Tue, 1 Dec 2026 10:00:00 +0000"));
+    assert_eq!(item.child_text("description").as_deref(), Some("Show notes"));
+    let enclosure = item.child("enclosure").expect("an enclosure");
+    assert_eq!(enclosure.attr("url"), Some("https://blog.example.org/media/one.mp3"));
+    assert_eq!(enclosure.attr("length"), Some(EPISODE.len().to_string().as_str()));
+    assert_eq!(enclosure.attr("type"), Some("audio/mpeg"));
+    let transcript = item.elements().find(|el| el.local() == "transcript").expect("a transcript");
+    assert_eq!(transcript.attr("url"), Some("https://blog.example.org/media/one.vtt"));
+    assert_eq!(transcript.attr("type"), Some("text/vtt"));
+    assert!(s.log().contains("3 episode(s) left out"), "{}", s.log());
+    // The files a row names are served; nothing else of the folder is.
+    let audio = get(&s, "/media/one.mp3").await;
+    assert_eq!(audio.status, 200);
+    assert_eq!(audio.header("content-type"), Some("audio/mpeg"));
+    assert_eq!(audio.body, EPISODE);
+    let part = request(s.addr, "GET", "/media/one.mp3", &[("range", "bytes=0-2")], b"").await;
+    assert_eq!(part.status, 206);
+    assert_eq!(part.body, &EPISODE[..3]);
+    assert_eq!(get(&s, "/media/one.vtt").await.status, 200);
+    for no in ["/media/unpublished.mp3", "/media/notes.txt", "/media/two.mp3", "/media/", "/media/../site.db"] {
+        assert_eq!(get(&s, no).await.status, 404, "{no}");
+    }
+    // A row taken away takes its file with it.
+    sqlx::query("DELETE FROM \"posts\" WHERE \"id\" = ?1").bind(id(1)).execute(&pool).await.expect("deleted");
+    assert_eq!(get(&s, "/media/one.mp3").await.status, 404);
+    pool.close().await;
+    s.running.stop().await;
+}

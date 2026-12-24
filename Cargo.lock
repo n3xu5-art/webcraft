@@ -9239,6 +9239,7 @@ dependencies = [
  "craft-html",
  "craft-i18n",
  "craft-openpgp",
+ "craft-xml",
  "form_urlencoded",
  "getrandom 0.3.4",
  "hmac 0.12.1",

@@ -41,7 +41,8 @@ certificate. Check the download against `SHA256SUMS.txt`, then:
 - **macOS:** drag WebCraft to Applications and open it once. macOS refuses; choose **Done**. Then, in System Settings, Privacy & Security,
   scroll down and choose **Open Anyway**. On macOS 14 or older you can Control-click WebCraft and choose **Open** instead.
 - **Windows:** unzip it, run `webcraft.exe`. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
-- **Linux:** `chmod +x webcraft-*.AppImage` and run it, or unpack the `.tar.gz` and run `bin/webcraft`.
+- **Linux:** `chmod +x webcraft-*.AppImage` and run it, or unpack the `.tar.gz` and run `bin/webcraft`. For a `.flatpak`, see
+  [`docs/flatpak.md`](docs/flatpak.md).
 
 ### Build from source
 

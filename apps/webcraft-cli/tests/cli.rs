@@ -72,6 +72,7 @@ fn a_page_without_main_exports_with_a_warning() {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: Vec::new(),

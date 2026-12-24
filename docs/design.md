@@ -3131,8 +3131,8 @@ the model holds, which formats and checks apply, and the slices, before any code
 - **Converting media** (a smaller encode, a second format, a poster from a frame). Bundling a converter is heavy; calling one the
   person already has (FFmpeg) is likelier. It waits for a slice of its own.
 - **Live streams and adaptive streaming** (HLS, DASH). Both need a script in the page; out of scope until a rated part asks for them.
-- **A podcast feed** (RSS with enclosures) from a page of audio. It is a standard worth supporting, in its own design: now §37.5
-  (#203h).
+- **A podcast feed** (RSS with enclosures) from a page of audio. It is a standard worth supporting, in its own design: now §37.5,
+  built in #203h.
 - **Playing media inside the editor.** egui has no media pipeline, and bringing one in for this alone would be heavy.
 
 ### 35.4 Slices
@@ -3595,10 +3595,39 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **Atom** (RFC 4287) is the default feed, as the IETF standard. A data page (§24) that repeats a collection shown to anyone can offer
   one. The designer picks the fields that give each entry its title, date, summary and link; the link is to the row's item page.
   `serve` answers `/<slug>.atom`, and the page carries `<link rel="alternate" type="application/atom+xml">`.
+  - *As built (#203g, 2026-12-24):*
+    - `Page.feed` (`PageFeed`: collection, title, date, an optional summary) is set by `setPageFeed`. It is protected while the
+      site is handed over, as the rest of the backend is.
+    - `data_pages_ok` asks for all of these: the page and the collection are for anyone, the page repeats the collection, the
+      collection's item page is for anyone, the title and summary are text fields, and the date is a date or date-and-time field.
+      So hiding the collection, or making its item page private, is refused while a page has a feed of it.
+    - `webcraft_export::atom` writes the XML with craft-xml. Ids are whole addresses at the version's public address
+      (`Site::public_address`), so with no address there is no feed, and the page doesn't link to one. The feed's author is the
+      site's name.
+    - A date is the start of its day in the site's zone, and a date and time keeps its stored offset. A row with no date is left
+      out. The feed reads every row unless the operator's `pages.rows` limits it.
+    - The editor's control waits for WC-28c, with the other data-page settings.
+    - Found while building it: an optional date-and-time field's SQL check refused NULL, so the field could never be left empty.
+      The check now allows NULL. A database made before the fix keeps the old check, since `0001_init.sql` runs once.
 - **A podcast is RSS 2.0,** because podcast apps and directories read RSS. It has one enclosure an episode, an audio file of the
   site's own in `media/`. `serve` gives its length and type from the file itself (§35's sniffing). An episode's transcript (§35)
   goes in the Podcasting 2.0 `podcast:transcript` tag, so apps that show transcripts get it. This is the podcast feed that §35.3 set
   aside.
+  - *As built (#203h, 2026-12-24):*
+    - A podcast is a page feed (§37.5, Atom above) that also names an `audio` text field, and optionally a `transcript` one. Each
+      row's value is a file of the site's `media/` folder (`media/one.mp3`, with or without a leading `/`). It is served as RSS 2.0
+      at `/<slug>.rss` instead of Atom, so each feed has one address, and the page's head links to that.
+    - An episode is a dated row whose audio is an audio file there, by the one media-type table (`media_type`). It is opened with
+      `open_plain`, so a path that climbs out or passes through a link is refused, and its length is the file's own. A row whose
+      audio is missing, isn't audio, or is outside `media/` is left out, and the log says how many were. A transcript is
+      `text/vtt`, and one that isn't there is left out of its episode.
+    - `serve` normally sends only the files a page names. A podcast's files are named by rows, so `serve` also sends a file of
+      `media/` while a row of a podcast feed names it, checked per request, with ranges as for any audio. Nothing else in the
+      folder becomes public, and a file whose row is deleted stops being served.
+    - Dates are RFC 822, `guid` is the row's whole address, and the channel's `atom:link rel="self"` names the feed.
+      Directories' own tags (an image, a category, `itunes:explicit`) aren't written yet: they need settings the site doesn't have.
+    - The type is read from the file's ending, not sniffed from its bytes. That is the one table `serve` and publishing already
+      use, so there is one way to say what a file is.
 - **OPML 2.0, in and out:** an OPML file (a podcast app's subscriptions, or any outline) opens as a nested list of links, each with its
   outline text. A list can be written back as OPML from Export. craft-xml's limits apply.
   - *As built (#203f, 2026-12-24):* `webcraft_import::opml`.
@@ -3628,6 +3657,6 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **#203e, the address and the sitemap (built 2026-12-24):** the host's address and per-mirror addresses, and `sitemap.xml`.
   `webcraft-cli check`'s reader reads the result back in a test, for every target.
 - **#203f, OPML (built 2026-12-24):** opening and writing outlines.
-- **#203g, Atom feeds:** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
+- **#203g, Atom feeds (built 2026-12-24):** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
   test.
-- **#203h, podcasts:** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
+- **#203h, podcasts (built 2026-12-24):** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.

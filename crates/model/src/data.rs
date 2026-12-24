@@ -44,6 +44,42 @@ pub struct RepeatFilter {
     pub value: String,
 }
 
+/// The feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by `date`,
+/// linked to the row on the collection's item page. The page and the collection are for anyone, and the page repeats the collection;
+/// [`data_pages_ok`] judges the rest. With `audio` it is a podcast (#203h), written as RSS 2.0 at `/<slug>.rss`; without, Atom at
+/// `/<slug>.atom`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageFeed {
+    /// The collection whose rows are the entries.
+    pub collection: String,
+    /// The text field that is an entry's title.
+    pub title: String,
+    /// The date or date-and-time field that dates an entry, and orders the feed.
+    pub date: String,
+    /// The text field that is an entry's summary, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// For a podcast (#203h): the text field that names each episode's audio, a file of the site's `media/` folder (`media/one.mp3`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// For a podcast: the text field that names each episode's transcript, a WebVTT file of the site's `media/` folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
+}
+
+impl PageFeed {
+    /// Whether the feed is a podcast: RSS 2.0 with an enclosure an episode, not Atom.
+    pub fn is_podcast(&self) -> bool {
+        self.audio.is_some()
+    }
+
+    /// The ending of the feed's address: `rss` for a podcast, `atom` for any other.
+    pub fn ending(&self) -> &'static str {
+        if self.is_podcast() { "rss" } else { "atom" }
+    }
+}
+
 /// How a repeat orders its rows: newest first unless this says otherwise.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -340,7 +376,65 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         }
         todo.extend(el.children.iter().rev().map(|e| (e, inner)));
     }
+    if let Some(feed) = &page.feed {
+        feed_ok(site, page, &place, feed)?;
+    }
     Ok(())
+}
+
+/// A page's feed (#203g): what [`PageFeed`] says it needs.
+fn feed_ok(site: &Site, page: &Page, place: &str, feed: &PageFeed) -> Result<(), BackendError> {
+    let name = &feed.collection;
+    let Some(c) = site.backend.collection(name) else {
+        return fail(place, format!("the feed's entries are rows of {name:?}, which the site doesn't have"));
+    };
+    if page.item.is_some() {
+        return fail(place, "an item page shows one row, so it has no feed; give the feed to the page that lists the rows");
+    }
+    if !page.access.is_anyone() || c.shown_to != Some(Access::Anyone) {
+        return fail(place, format!("a feed is for anyone, so the page and {name:?} must both be shown to anyone"));
+    }
+    let repeats = elements_of(&page.body).any(|el| matches!(&el.tag, Tag::Repeat { collection, .. } if collection == name));
+    if !repeats {
+        return fail(place, format!("the page has a feed of {name:?}, and no repeat of it: the feed is what the page lists"));
+    }
+    match site.pages.iter().find(|p| p.item.as_deref() == Some(name.as_str())) {
+        Some(item) if item.access.is_anyone() => {}
+        Some(item) => return fail(place, format!("the feed's entries link to {:?}, which isn't for anyone", item.slug)),
+        None => return fail(place, format!("the feed's entries link to the item page of {name:?}, and the site has none")),
+    }
+    let text = |field: &str, what: &str| match c.field(field).map(|f| &f.kind) {
+        Some(crate::FieldKind::Text { .. } | crate::FieldKind::LongText { .. }) => Ok(()),
+        Some(kind) => fail(place, format!("the feed's {what} is {field:?}, which is {}, not text", kind_word(kind))),
+        None => fail(place, format!("the feed's {what} is {field:?}, which isn't a field of {name:?}")),
+    };
+    text(&feed.title, "title")?;
+    if let Some(summary) = &feed.summary {
+        text(summary, "summary")?;
+    }
+    if let Some(audio) = &feed.audio {
+        text(audio, "audio")?;
+    }
+    match (&feed.transcript, &feed.audio) {
+        (Some(transcript), Some(_)) => text(transcript, "transcript")?,
+        (Some(_), None) => return fail(place, "a transcript is an episode's: give the feed its audio field first"),
+        (None, _) => {}
+    }
+    match c.field(&feed.date) {
+        Some(f) if matches!(f.kind, crate::FieldKind::Date | crate::FieldKind::DateTime) => Ok(()),
+        Some(f) => fail(place, format!("the feed's date is {:?}, which is {}, not a date", feed.date, kind_word(&f.kind))),
+        None => fail(place, format!("the feed's date is {:?}, which isn't a field of {name:?}", feed.date)),
+    }
+}
+
+/// Every element of `body`, in document order, with an explicit stack.
+fn elements_of(body: &[Element]) -> impl Iterator<Item = &Element> {
+    let mut todo: Vec<&Element> = body.iter().rev().collect();
+    std::iter::from_fn(move || {
+        let el = todo.pop()?;
+        todo.extend(el.children.iter().rev());
+        Some(el)
+    })
 }
 
 /// A month grid on `page` (the `count`th): outside every repeat, the only one of its page, of a collection the site has and an item

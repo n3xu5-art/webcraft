@@ -119,6 +119,7 @@ pub fn site_of(fragment: &[Element]) -> Result<Site, FixtureError> {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     if crate::data::shows_data(&site) {
         crate::data::add_sample(&mut site);

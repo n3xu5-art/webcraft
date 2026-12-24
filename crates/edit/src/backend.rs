@@ -274,7 +274,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
         }
         Command::AddProvider { .. } | Command::AddRole { .. } => Ok(()),
-        Command::SetPageInputs { index, .. } | Command::SetPageItem { index, .. } => {
+        Command::SetPageInputs { index, .. } | Command::SetPageItem { index, .. } | Command::SetPageFeed { index, .. } => {
             site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
         }
         Command::SetShownTo { collection: c, .. } => collection(site, c).map(|_| ()),
@@ -400,6 +400,7 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetPageAccess { .. }
             | Command::SetPageInputs { .. }
             | Command::SetPageItem { .. }
+            | Command::SetPageFeed { .. }
             | Command::SetShownTo { .. }
             | Command::AddService { .. }
             | Command::RemoveService { .. }
@@ -670,6 +671,11 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::SetPageItem { index, item } => {
             if let Some(page) = site.pages.get_mut(index) {
                 page.item = item;
+            }
+        }
+        Command::SetPageFeed { index, feed } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.feed = feed;
             }
         }
         Command::SetShownTo { collection: c, shown_to, .. } => {

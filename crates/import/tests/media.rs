@@ -37,6 +37,7 @@ fn site_with(players: Vec<Element>) -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,

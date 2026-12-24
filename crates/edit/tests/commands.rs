@@ -18,6 +18,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -27,6 +28,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -117,6 +119,7 @@ fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let mut doc = Document::new(Site {
         style_island: None,
@@ -246,8 +249,16 @@ fn set_override_adds_and_clears_at_a_breakpoint() {
 fn add_page_inserts_it_and_the_open_page_stays_open() {
     let mut doc = Document::new(site());
     doc.set_page(1).unwrap();
-    let page =
-        Page { slug: "news".into(), title: "News".into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "news".into(),
+        title: "News".into(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     doc.apply(Command::AddPage { index: 0, page }).unwrap();
     let slugs: Vec<&str> = doc.site().pages.iter().map(|p| p.slug.as_str()).collect();
     assert_eq!(slugs, ["news", "index", "about"]);
@@ -277,8 +288,16 @@ fn remove_page_removes_it() {
 #[test]
 fn move_page_puts_the_page_at_the_new_index() {
     let mut doc = Document::new(site());
-    let page =
-        Page { slug: "news".into(), title: "News".into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "news".into(),
+        title: "News".into(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     doc.apply(Command::AddPage { index: 2, page }).unwrap();
     doc.apply(Command::MovePage { from: 2, to: 0 }).unwrap();
     let slugs: Vec<&str> = doc.site().pages.iter().map(|p| p.slug.as_str()).collect();
@@ -309,6 +328,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -318,6 +338,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let site = Site {
         style_island: None,
@@ -408,6 +429,7 @@ mod drawing {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         };
         Document::new(Site {
             style_island: None,
@@ -537,6 +559,7 @@ mod drawing {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             }],
             breakpoints: vec![],
             tokens: Vec::new(),
@@ -566,7 +589,16 @@ mod drawing {
     fn move_into_a_drawing_draws_the_element_and_out_of_one_clears_it() {
         let mut body = drawn_canvas().site().pages[0].body.clone();
         body.push(Element::new(Tag::Footer, "Foot"));
-        let page = Page { slug: "index".into(), title: "T".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
+        let page = Page {
+            slug: "index".into(),
+            title: "T".into(),
+            body,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+            feed: None,
+        };
         let mut doc2 = Document::new(Site {
             style_island: None,
             fonts: Vec::new(),

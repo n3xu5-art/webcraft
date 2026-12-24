@@ -18,6 +18,7 @@ fn files(body: Vec<Element>) -> (String, String) {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let site = Site {
         style_island: None,

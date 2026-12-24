@@ -37,6 +37,7 @@ pub fn chair_site(host: Option<HostRef>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),

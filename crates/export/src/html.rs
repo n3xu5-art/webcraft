@@ -41,7 +41,16 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
 
 /// The head of a page's document, the attributes of its `<body>` included.
 fn page_head(ir: &SiteIr, page: &PageIr) -> String {
-    let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
+    let mut extra = ir.head.clone();
+    if let Some((media_type, ending)) = page.feed {
+        let _ = writeln!(
+            extra,
+            "<link rel=\"alternate\" type=\"{media_type}\" title=\"{}\" href=\"/{}.{ending}\">",
+            Syntax::Html.escape(&page.title),
+            Syntax::Html.escape(&page.slug)
+        );
+    }
+    let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &extra);
     if !page.body_attrs.is_empty() {
         // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
         head.truncate(head.len().saturating_sub("<body>\n".len()));

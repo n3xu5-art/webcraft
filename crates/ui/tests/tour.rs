@@ -153,6 +153,7 @@ fn each_step_advances_when_its_action_happens() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     harness.state_mut().document_mut().apply(Command::AddPage { index: 1, page }).unwrap();
     harness.run_steps(2);

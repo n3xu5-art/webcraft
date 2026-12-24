@@ -120,6 +120,7 @@ fn sample_site(done: usize) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         });
     }
     if done >= 5 {

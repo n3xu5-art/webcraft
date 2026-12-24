@@ -20,6 +20,7 @@ fn a_page_without_main_is_listed_as_a_sentence() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     });
     harness.state_mut().open_document(Document::new(site), None);
     harness.run();
