@@ -748,16 +748,20 @@ async fn a_night_the_crew_adds_is_on_the_list_and_the_calendar_for_anyone() {
         assert_eq!(s.get("/crew.html", who).await.status, refused);
     }
     let crew = s.staff("kit", "crew").await;
-    for (title, day) in [("The Moth Choir", "2027-03-05"), ("Bo Reyes", "2027-02-12")] {
+    assert!(s.get("/", "").await.text().contains("Nothing is booked yet."));
+    for (title, day) in [("The Moth Choir", "2099-03-05"), ("Bo Reyes", "2099-02-12"), ("Slate", "2020-02-07")] {
         assert_eq!(s.post("/nights", &crew, &night(title, day)).await.header("location"), Some("/calendar.html"), "{title}");
     }
 
     let list = s.get("/", "").await.text();
-    let places: Vec<Option<usize>> = ["February 2027", "Bo Reyes", "March 2027", "The Moth Choir"].iter().map(|t| list.find(t)).collect();
+    let places: Vec<Option<usize>> = ["February 2099", "Bo Reyes", "March 2099", "The Moth Choir"].iter().map(|t| list.find(t)).collect();
     assert!(places.iter().all(Option::is_some) && places.is_sorted(), "by month, soonest first: {list}");
     assert!(!list.contains("Uninvited"), "{list}");
+    // What has passed is on the calendar and the crew's own page, not among what's on.
+    assert!(!list.contains("Slate") && !list.contains("February 2020") && !list.contains("Nothing is booked yet."), "{list}");
+    assert!(s.get("/calendar.html?month=2020-02", "").await.text().contains("Slate") && s.get("/crew.html", &crew).await.text().contains("Slate"));
 
-    let month = s.get("/calendar.html?month=2027-03", "").await.text();
+    let month = s.get("/calendar.html?month=2099-03", "").await.text();
     let link = month.split_once("href=\"/night/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the night");
     let page = s.get(&format!("/night/{link}"), "").await;
     assert!(page.status == 200 && page.text().contains("The Moth Choir"), "{}", page.text());
@@ -766,15 +770,15 @@ async fn a_night_the_crew_adds_is_on_the_list_and_the_calendar_for_anyone() {
 
     // Moved to another day by the crew, it keeps its address. Then it is called off.
     let mut form = s.as_opened(&format!("/night-edit/{link}"), &crew).await;
-    set(&mut form, "day", "2027-04-02");
+    set(&mut form, "day", "2099-04-02");
     assert_eq!((s.send("", &form).await.status, s.send(&member, &form).await.status), (303, 403));
     assert_eq!(s.send(&crew, &form).await.header("location"), Some(address.as_str()));
-    assert!(s.get("/calendar.html?month=2027-04", "").await.text().contains(&address) && s.get(&address, "").await.text().contains("2027-04-02"));
+    assert!(s.get("/calendar.html?month=2099-04", "").await.text().contains(&address) && s.get(&address, "").await.text().contains("2099-04-02"));
     let ask = s.as_opened(&format!("/night-remove/{link}"), &crew).await;
-    assert_eq!((s.send("", &ask).await.status, s.send(&member, &ask).await.status, s.count("events").await), (303, 403, 2));
+    assert_eq!((s.send("", &ask).await.status, s.send(&member, &ask).await.status, s.count("events").await), (303, 403, 3));
     assert_eq!(
         (s.send(&crew, &ask).await.header("location"), s.get(&address, "").await.status, s.count("events").await),
-        (Some("/crew.html"), 404, 1)
+        (Some("/crew.html"), 404, 2)
     );
     s.running.stop().await;
 }
