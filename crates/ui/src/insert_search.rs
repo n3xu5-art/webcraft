@@ -19,6 +19,8 @@ enum Pick {
     Item(usize),
     /// One of Insert's dialogs, by its command.
     Dialog(&'static str),
+    /// A part that pages share, by its place in `InsertDialog::shared`.
+    Shared(usize),
 }
 
 /// The search list, while it is open.
@@ -28,6 +30,8 @@ pub(crate) struct InsertDialog {
     fresh: bool,
     /// The rows: what a person reads, the group, and what choosing does. Worked out once, when the list opens.
     rows: Vec<(String, &'static str, Pick)>,
+    /// The shared parts among them, by name.
+    shared: Vec<String>,
 }
 
 /// The rows `text` matches: by words or group.
@@ -56,7 +60,9 @@ impl App {
         if fits.island_ok() {
             rows.push((tr("Code island…").to_owned(), tr("Parts"), Pick::Dialog(commands::INSERT_ISLAND)));
         }
-        self.insert_dialog = Some(InsertDialog { text: String::new(), active: 0, fresh: true, rows });
+        let shared = self.shared_parts_that_fit();
+        rows.extend(shared.iter().enumerate().map(|(index, name)| (name.clone(), tr("Shared parts"), Pick::Shared(index))));
+        self.insert_dialog = Some(InsertDialog { text: String::new(), active: 0, fresh: true, rows, shared });
     }
 
     /// The list, while it is open.
@@ -140,6 +146,7 @@ impl App {
                 self.layers.focus = true;
                 match pick {
                     Pick::Item(index) => self.insert_item(index),
+                    Pick::Shared(index) => self.insert_shared_part(dialog.shared.get(index).map_or("", String::as_str)),
                     Pick::Dialog(commands::INSERT_WIDGET) => self.open_widget_dialog(),
                     Pick::Dialog(commands::INSERT_BOX) => self.open_box_dialog(),
                     Pick::Dialog(_) => self.open_island_dialog(),

@@ -33,6 +33,7 @@ pub mod limits;
 mod media;
 mod media_files;
 mod mirror;
+mod part;
 pub mod profile;
 mod review;
 mod seal;
@@ -84,6 +85,7 @@ pub use host::{
 };
 
 pub use mirror::{MAIN, MAX_MIRROR_ID_CHARS, MAX_MIRROR_NAME_CHARS, MAX_MIRRORS, Mirror, MirrorError, mirrors_ok};
+pub use part::{Parts, each_outside, keep_parts, parts, parts_ok, places};
 pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, RuleId};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
@@ -223,6 +225,7 @@ pub struct Page {
     /// The document title, shown in the browser tab and read first by screen readers.
     pub title: String,
     /// The children of `<body>`.
+    #[serde(serialize_with = "part::write_placed")]
     pub body: Vec<Element>,
     /// What is around the page's markup in a framework's component file (the imports, state and
     /// the function; the `<script>` block; the front matter), when the page came from one and
@@ -249,8 +252,11 @@ pub struct Page {
 
 /// One element on a page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", try_from = "part::Written")]
 pub struct Element {
+    /// The shared part this is a copy of (`docs/design.md` §40): the copies are the same on every page, by the rule of [`parts_ok`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     pub tag: Tag,
     /// The layer name. It names the element's CSS class when the element needs one.
     pub name: String,
@@ -262,6 +268,7 @@ pub struct Element {
     pub style: Style,
     /// Overrides from a breakpoint up, keyed by [`Breakpoint::id`].
     pub at: BTreeMap<String, Overrides>,
+    #[serde(serialize_with = "part::write_placed")]
     pub children: Vec<Element>,
     /// Where this element was drawn, when its parent's layout is [`Layout::Free`]; `None`
     /// everywhere else. See [`drawing_ok`] for the rule.
@@ -310,6 +317,7 @@ impl Element {
     /// An element with no text, normal flow, natural size and no styling.
     pub fn new(tag: Tag, name: impl Into<String>) -> Self {
         Self {
+            part: None,
             tag,
             name: name.into(),
             text: None,

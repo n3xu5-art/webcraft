@@ -51,6 +51,21 @@ the list. It lists only what fits.
 
 An image asks for its alt text first: write what it shows, or choose Decorative.
 
+## One header for every page
+
+Make the header (or a footer, or anything else that is the same on more than one page) once, and share it.
+
+1. Choose it in Layers, and in Properties under **Shared part** press **Share with other pages**. If other pages have one that is the same in
+   every detail, theirs become this part too.
+2. On a page without it, choose **Insert…** (Ctrl+I, or Cmd+I on a Mac), type its name and press Enter.
+
+From then on, change it on any page and it changes on all of them. One Undo takes the change back everywhere. Layers says "(shared)" after its name,
+and Properties says how many places have it.
+
+- To rename it, use **Shared as**. A name has small letters, digits and `-`.
+- To make one page's copy different, choose the copy there and press **Stop sharing here**. The other pages keep theirs.
+- A shared part can't hold another shared part.
+
 ## Write in Markdown
 
 Insert › Parts › Outline from OPML… opens an OPML file and adds it as a nested list. Each outline's words are an item, a link to its

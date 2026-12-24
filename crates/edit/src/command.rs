@@ -316,6 +316,13 @@ pub enum Command {
         path: ElementPath,
         on: Vec<String>,
     },
+    /// Makes an element a part that pages share (`docs/design.md` §40), with every element of the site that is the same as it: from then on a
+    /// change of one is a change of all. Of a part, the new name of all its copies. `None` makes this one copy an element of its own again.
+    /// Refused when the site has another part of that name, or the element stands in a part or holds one.
+    SetPart {
+        path: ElementPath,
+        part: Option<String>,
+    },
     /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
     /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.
     AddCollection {

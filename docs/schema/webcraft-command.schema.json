@@ -219,109 +219,14 @@
       "type": "string"
     },
     "element": {
-      "additionalProperties": false,
-      "description": "One element of a page.",
-      "properties": {
-        "at": {
-          "additionalProperties": {
-            "$ref": "#/$defs/overrides"
-          },
-          "description": "Overrides from a breakpoint up, by breakpoint id.",
-          "type": "object"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/wholeElement"
         },
-        "children": {
-          "items": {
-            "$ref": "#/$defs/element"
-          },
-          "type": "array"
-        },
-        "drawn": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/rect"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "entry": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/entryRef"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "height": {
-          "$ref": "#/$defs/length"
-        },
-        "layout": {
-          "$ref": "#/$defs/layout"
-        },
-        "name": {
-          "description": "The layer name.",
-          "type": "string"
-        },
-        "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/reviewMark"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "role": {
-          "$ref": "#/$defs/role"
-        },
-        "shownOn": {
-          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
-          "items": {
-            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
-            "maxLength": 32,
-            "minLength": 1,
-            "pattern": "^[a-z0-9-]+$",
-            "type": "string"
-          },
-          "maxItems": 9,
-          "type": "array"
-        },
-        "style": {
-          "$ref": "#/$defs/style"
-        },
-        "tag": {
-          "$ref": "#/$defs/tag"
-        },
-        "text": {
-          "anyOf": [
-            {
-              "description": "Text inside the element, before its children.",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "width": {
-          "$ref": "#/$defs/length"
+        {
+          "$ref": "#/$defs/place"
         }
-      },
-      "required": [
-        "tag",
-        "name",
-        "layout",
-        "width",
-        "height",
-        "style",
-        "at",
-        "children"
-      ],
-      "type": "object"
+      ]
     },
     "entryRef": {
       "additionalProperties": false,
@@ -2532,6 +2437,31 @@
       ],
       "description": "A colour, or {\"token\": id} for a colour the site names."
     },
+    "place": {
+      "additionalProperties": false,
+      "description": "A place for a part that the site has: the part stands here, the same as everywhere else. A file has each part once, in parts, and a place wherever it stands; an add command takes one too.",
+      "properties": {
+        "drawn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "part": {
+          "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "type": "object"
+    },
     "profile": {
       "description": "The profile the site holds itself to. none is the default and is left out of the file. onion is a hidden service for Tor: no script (no code in the pages, no video, no review layer), nothing loaded from another origin, no sign-in provider on another origin, and a policy that allows nothing else. It proves what WebCraft writes and serves, not your Tor or your server.",
       "enum": [
@@ -4547,6 +4477,123 @@
           "type": "object"
         }
       ]
+    },
+    "wholeElement": {
+      "additionalProperties": false,
+      "description": "One element of a page.",
+      "properties": {
+        "at": {
+          "additionalProperties": {
+            "$ref": "#/$defs/overrides"
+          },
+          "description": "Overrides from a breakpoint up, by breakpoint id.",
+          "type": "object"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "type": "array"
+        },
+        "drawn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/entryRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "$ref": "#/$defs/length"
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "name": {
+          "description": "The layer name.",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+              "pattern": "^[a-z0-9-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reviewMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "shownOn": {
+          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "style": {
+          "$ref": "#/$defs/style"
+        },
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "description": "Text inside the element, before its children.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "$ref": "#/$defs/length"
+        }
+      },
+      "required": [
+        "tag",
+        "name",
+        "layout",
+        "width",
+        "height",
+        "style",
+        "at",
+        "children"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5443,6 +5490,41 @@
         "command",
         "path",
         "on"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Makes an element a part that pages share, with every element of the site that is the same as it: from then on a change of one, by any command, is a change of all in the same undo step. Of a part, the new name of all its copies. null makes this copy an element of its own page again. To put a part on another page, add {\"part\": \"its-name\"}. Refused when another part has the name, when the element is in a part or holds one, and while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setPart"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+              "pattern": "^[a-z0-9-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "path",
+        "part"
       ],
       "type": "object"
     },

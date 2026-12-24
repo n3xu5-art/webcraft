@@ -3756,12 +3756,11 @@ contacts, writes down each call, and follows deals to an answer.
 ### 39.6 What is missing for a CRM
 
 In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
-9 were WC-38d's, 10 and 11 were WC-38e's, 12 and 13 were WC-38f's, and 14
-was WC-38g's; all of them are built.
+9 were WC-38d's, 10 and 11 were WC-38e's, 12 and 13 were WC-38f's, 14
+was WC-38g's, and 15, one header for every page, was WC-39's (§40); all of them are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
 | 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
 | 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
 
@@ -3904,7 +3903,7 @@ a phone.
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
 | 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
-| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`) | The zine | It is repeated on each page |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40); the sample waits for number 2, since its bold link differs from page to page | The zine | It is repeated on each page |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
@@ -3915,3 +3914,44 @@ a phone.
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
 | 16 | When a row was saved | The help desk's replies | The newest is first, and none says its day. A flow has no date to keep, and a page can't show the row's own |
+
+## 40. Parts that pages share (issue #217, WC-39, built 2026-12-24)
+
+A site has one header, and a file had one for each page. Adding a page to the menu meant the same change on every page, and the one that was
+missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample with more than one page met it.
+
+### 40.1 Decided
+
+- **A shared part is an element that stands in more than one place.** A header, a footer, a notice, a box to sign up: any element but one that
+  is in another part. It has a name, written as a page's is.
+- **A change of one is a change of all, in one undo step.** There is no master copy to go and find and no "edit the component" mode. The
+  part is changed wherever a person happens to be looking at it, by any command: text, style, order, what is in it.
+- **In memory each place has a whole copy,** and copies of one part are equal. So the export, `serve`, the checks, the canvas and a page's
+  own rules find plain elements, and none of them changed. `edit` keeps the copies equal after every command, before it judges the result, so a
+  change that would break another page (an id that page already has, a link to nowhere) is refused where it is made.
+- **In the file a part is written once,** in `parts` beside `site`, and each place is `{"part": "header"}`. A change of the menu is one change in
+  the file's history too. The place keeps where it is drawn, when it is in a drawing: that belongs to the page.
+- **Sharing finds what is the same already.** Naming an element a part makes every element equal to it that part as well, so an old site's
+  eight equal headers become one with one press.
+- **`{"part": "header"}` is also how one is added** by an agent or a command: an element that says it is a part the site has becomes that part.
+- **Taking one copy out** makes it an element of its page alone. A part with one place left is still a part. One with none is gone, as any
+  element that is deleted is, and Undo brings it back.
+- **No part holds another.** With one inside another, which of the two a change belongs to stops being plain. It can be allowed later without
+  changing a file.
+- **Refused in a file:** a place for a part the file hasn't, a part no page has a place for (it would be lost with the next save), and a name that
+  isn't written as a page's is. A file with parts is version 3, since an older build would open pages with nothing where their header stood.
+- **While the site is handed over,** what is in a part keeps its roles, and changing its words changes them everywhere. Which parts are
+  shared is the designer's.
+
+### 40.2 In the window
+
+- Properties has a group "Shared part" for the selected element: where it stands, in words; "Share with other pages", or "Stop sharing here"; and what
+  the part is called. For an element inside a part it says which one, and in how many places.
+- Insert… lists the site's shared parts that fit, under "Shared parts".
+- The layer list says "(shared)" after a part's name. An agent's `outline` has its `part`.
+
+### 40.3 Not decided here
+
+- **A part with a difference on each page,** such as a heading of its own. The one that menus want, marking the page a person is on, needs no
+  difference in the file: the export knows which page it is writing. That is §39.9's number 2, and comes next.
+- **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).

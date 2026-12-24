@@ -110,7 +110,7 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
     role at sign-up.
 25. **Papercut: status miscounts and a clashing name.** A flow started by a message (`take_tip`) shows `runs: 0` after running. The
     top-level `storage.outbox` (Notify's mail files) and each service's `outbox` (messages) share a word for two different things.
-26. **Works around: no part shared across pages.** The navigation is repeated on every page in the file. A designer changing a menu
+26. **Works around: no part shared across pages.** *(Fixed 2026-12-24, WC-39, `docs/design.md` §40; the ledger's own file hasn't taken it up.)* The navigation is repeated on every page in the file. A designer changing a menu
     link must change it on every page. Shared parts (a site header and footer, or a part used by reference) are needed. Steve's page
     parts (#91) are copies, not shared.
 27. **Works around (onion): the workspace leaves Tor.** The onion mirror's workspace links to n3xu5's clearnet apps. The onion profile

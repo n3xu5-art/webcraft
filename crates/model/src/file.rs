@@ -65,6 +65,9 @@ pub fn max_file_bytes() -> usize {
 pub struct SiteFile {
     pub format: String,
     pub version: u32,
+    /// Each part that pages share, once (`docs/design.md` §40). Where it stands, a page has a place for it: `{"part": "header"}`.
+    #[serde(default, skip_serializing_if = "crate::Parts::is_empty")]
+    pub parts: crate::Parts,
     pub site: Site,
 }
 
@@ -117,6 +120,8 @@ pub enum FileError {
     BadMarkdown(String),
     /// A media element breaks its rule ([`crate::media_ok`]); holds the sentence.
     BadMedia(String),
+    /// The parts that pages share break their rule ([`crate::parts_ok`]); holds the sentence.
+    BadParts(String),
     /// A carousel breaks its rule ([`crate::carousel_ok`]); holds the sentence.
     BadCarousel(String),
 }
@@ -144,6 +149,7 @@ impl fmt::Display for FileError {
             FileError::BadStyle(why) => write!(f, "the file has stylesheet code that can't be kept: {why}"),
             FileError::BadMarkdown(why) => write!(f, "the file has Markdown that can't be kept: {why}"),
             FileError::BadMedia(why) => write!(f, "the file has audio or a video that can't be used: {why}"),
+            FileError::BadParts(why) => write!(f, "the file has shared parts that can't be used: {why}"),
             FileError::BadCarousel(why) => write!(f, "the file has a carousel that can't be used: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
@@ -174,7 +180,9 @@ fn path_error(e: serde_path_to_error::Error<serde_json::Error>) -> FileError {
 
 /// Writes a site as pretty-printed `.webcraft` JSON.
 pub fn to_json(site: &Site) -> Result<String, FileError> {
-    let file = SiteFile { format: FORMAT.to_owned(), version: file_version(site), site: site.clone() };
+    crate::parts_ok(site).map_err(FileError::WouldNotReopen)?;
+    let (version, mut site) = (file_version(site), site.clone());
+    let file = SiteFile { format: FORMAT.to_owned(), version, parts: crate::part::fold(&mut site), site };
     let text = serde_json::to_string_pretty(&file).map_err(json_error)?;
     // JSON has no NaN or infinity: serde_json writes them as `null`, which then can't be read
     // back as a number. Reading the text back here refuses the save instead of writing a file
@@ -214,7 +222,8 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
         return Err(FileError::BadCode(why));
     }
     // Read again from the text, not the parsed value, so the error has a line and column as well as the path to the part.
-    let file: SiteFile = serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(text)).map_err(path_error)?;
+    let mut file: SiteFile = serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(text)).map_err(path_error)?;
+    crate::part::unfold(&mut file.site, file.parts).map_err(FileError::BadParts)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
     tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
     content_ok(&file.site).map_err(|e| FileError::BadContent(e.to_string()))?;

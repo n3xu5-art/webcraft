@@ -67,7 +67,14 @@ impl Document {
         // The rule for drawn elements has one function, in the model. It runs on what the command
         // made, so no command, whatever it carries, can leave a site that a file would refuse.
         // The same for tokens: no command can leave a paint naming a colour the site doesn't have.
+        // The parts that pages share are kept the same first, so that the rest is judged of every page they stand on.
+        let was = webcraft_model::parts(&self.site);
+        let adds = matches!(command, Command::Add { .. } | Command::AddPage { .. } | Command::AddThirdParty { .. });
         let done = perform(self, command)
+            .and_then(|()| {
+                webcraft_model::keep_parts(&mut self.site, &was, adds);
+                webcraft_model::parts_ok(&self.site).map_err(EditError::Part)
+            })
             .and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing))
             .and_then(|()| tokens_ok(&self.site).map_err(EditError::from))
             // And the same for what each element may hold: no command can leave a `div` in a `p`.
@@ -357,6 +364,16 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
             }
         }
         Command::SetShownOn { path, .. } => element_exists(doc, path),
+        Command::SetPart { path, part } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            // The rest of the rule is judged after the change, for every command.
+            match part.as_ref().and_then(|name| Some((name, webcraft_model::parts(&doc.site).remove(name)?))) {
+                Some((name, there)) if !there.same(&Element { part: Some(name.clone()), ..el.clone() }) => {
+                    Err(EditError::Part(format!("the site has a part {name:?} already, and it isn't the same as this: choose another name")))
+                }
+                _ => Ok(()),
+            }
+        }
         Command::SetCanaryDays { days } => webcraft_model::canary_days_ok(*days).map_err(|e| EditError::Canary(e.to_string())),
         Command::SetStyleIsland { source, .. } => match style_island_error(source) {
             Some(why) => Err(EditError::Style(why)),
@@ -668,6 +685,20 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetShownOn { path, on } => {
             doc.element_mut(&path)?.shown_on = on;
+        }
+        Command::SetPart { path, part } => {
+            let el = doc.element_mut(&path)?;
+            let old = el.part.take();
+            let plain = el.clone();
+            el.part.clone_from(&part);
+            if let Some(name) = part {
+                // The part's other copies go by the new name too, and what is the same without being one becomes one.
+                webcraft_model::each_outside(&mut doc.site, |el| {
+                    let was = el.part.take();
+                    let joins = if was.is_some() { was == old } else { el.same(&plain) };
+                    el.part = if joins { Some(name.clone()) } else { was };
+                });
+            }
         }
         Command::SetCanaryDays { days } => {
             doc.site.canary_days = days;

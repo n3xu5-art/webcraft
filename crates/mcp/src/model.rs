@@ -470,8 +470,17 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 ),
             ]),
         ),
+        ("element", json!({"anyOf": [def("wholeElement"), def("place")]})),
         (
-            "element",
+            "place",
+            obj(
+                json!({"part": part_name(), "drawn": nullable(def("rect"))}),
+                &["part"],
+                "A place for a part that the site has: the part stands here, the same as everywhere else. A file has each part once, in parts, and a place wherever it stands; an add command takes one too.",
+            ),
+        ),
+        (
+            "wholeElement",
             obj(
                 json!({
                     "tag": def("tag"),
@@ -487,6 +496,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "review": nullable(def("reviewMark")),
                     "role": def("role"),
                     "entry": nullable(def("entryRef")),
+                    "part": nullable(part_name()),
                     "shownOn": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version."}),
                 }),
                 &["tag", "name", "layout", "width", "height", "style", "at", "children"],
@@ -731,6 +741,11 @@ fn base_defs() -> Vec<(&'static str, Value)> {
 /// The id of a version of the site: `main`, or a mirror's.
 pub(crate) fn version_id() -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_ID_CHARS, "pattern": "^[a-z0-9-]+$", "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id."})
+}
+
+/// The name of a part that pages share.
+pub(crate) fn part_name() -> Value {
+    json!({"type": "string", "pattern": "^[a-z0-9-]+$", "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other."})
 }
 
 /// The id of a host: names its keychain entries.

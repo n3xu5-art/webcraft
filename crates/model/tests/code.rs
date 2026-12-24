@@ -89,7 +89,7 @@ fn a_page_without_code_is_written_as_before() {
 
 /// The file as it would be on disk, written without `to_json`'s own check, as another program could.
 fn written(site: &Site) -> String {
-    serde_json::to_string(&SiteFile { format: "webcraft".into(), version: 1, site: site.clone() }).expect("json")
+    serde_json::to_string(&SiteFile { format: "webcraft".into(), version: 1, parts: Default::default(), site: site.clone() }).expect("json")
 }
 
 fn refused(site: &Site) -> String {
