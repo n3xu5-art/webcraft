@@ -11,7 +11,7 @@ name: Release
 #   Mondays, on main                            the same, so breakage shows before release day (Tuesday)
 #   by hand, on main, with `draft` ticked       builds, checks and makes the draft, at v<version in Cargo.toml>
 #
-# To add a download (a Flatpak, say): a build job that uploads an artifact named `release-<something>`,
+# To add a download: a build job that uploads an artifact named `release-<something>`,
 # and its name in the draft job's `needs`. To sign: the packaging scripts sign when they find the
 # secrets their first lines name, so a build job passes those in `env`.
 on:
@@ -147,7 +147,14 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
 
-  # Opens each download on a machine that didn't build it, and keeps a picture of the window.
+  # Made from the Linux tarballs above, installed and opened by its own workflow (docs/flatpak.md).
+  flatpak:
+    needs: linux
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      tarballs: release-linux
+
+  # Opens each other download on a machine that didn't build it, and keeps a picture of the window.
   check:
     name: Open ${{ matrix.download }} on ${{ matrix.runner }}
     needs: [linux, macos, windows, web]
@@ -187,7 +194,7 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [linux, macos, windows, web, check]
+    needs: [linux, flatpak, macos, windows, web, check]
     if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

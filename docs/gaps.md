@@ -5909,7 +5909,8 @@ craft-common-actions) for this one file, on purpose and for now; the gate, the h
 - **What it does:** builds each download, opens each one on a machine that didn't build it (`packaging/*/check.*`) and keeps a picture of the
   window, and makes a draft (`packaging/draft.sh`) only when run by hand on `main` with `draft` ticked. There is no `release` branch.
 - **It never publishes,** and only the draft job may write to the repository.
-- **Flatpak and signing** are separate work. Each is a job, or a job's `env`, added to this file; its first lines say how.
+- **The Flatpak** is a job of it that calls `flatpak.yml` (`docs/flatpak.md`). **Signing** is separate work: the packaging scripts sign when a
+  build job gives them the secrets.
 - **Going back** is a change to this file alone, once the shared workflow can skip the Flatpak job and build an unsigned pre-release: the packaging
   scripts still fit it.
 
