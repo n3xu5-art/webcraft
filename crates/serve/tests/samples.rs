@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use common::{Reply, request};
 use webcraft_export::check::{Problem, check};
+use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
-use webcraft_model::{Provider, ProviderKind, SignUp, Site};
+use webcraft_model::{Access, Provider, ProviderKind, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
@@ -43,10 +44,12 @@ struct Server {
     data: PathBuf,
 }
 
-async fn launch(name: &str, site: Site) -> Server {
+/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in.
+async fn launch(name: &str, site: Site, file: &Path) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("samples-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.assets = Some(webcraft_serve::assets_of(file));
     options.limits.set_posts(0, 0);
     options.log = Arc::new(|_: &str| {});
     let running = start(site, options).await.unwrap_or_else(|why| panic!("{name}: {why}"));
@@ -56,11 +59,12 @@ async fn launch(name: &str, site: Site) -> Server {
 
 /// The CRM, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
 async fn crm(name: &str) -> Server {
-    let mut site = open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft"));
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft");
+    let mut site = open(&file);
     let closed = Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Closed }, label: "Sign in".into() };
     assert_eq!(site.backend.auth, [closed], "a stranger can't make an account");
     site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
-    launch(name, site).await
+    launch(name, site, &file).await
 }
 
 impl Server {
@@ -124,8 +128,16 @@ async fn every_sample_is_served_and_has_nothing_to_mend() {
         // That a page needs `serve` is not something to mend.
         let mend: Vec<Problem> = check(&site).into_iter().filter(|p| !matches!(p, Problem::DataPage { .. })).collect();
         assert!(mend.is_empty(), "{name}: {mend:?}");
-        let s = launch(&name, site).await;
-        assert_eq!(s.get("/", "").await.status, 200, "{name}");
+        // Everything a stranger may open is there: each page that needs no row or answer to draw, and each file
+        // a page names.
+        let open_page = |p: &&webcraft_model::Page| p.access == Access::Anyone && p.item.is_none() && p.inputs.is_empty();
+        let mut paths: Vec<String> = site.pages.iter().filter(open_page).map(|p| format!("/{}.html", p.slug)).collect();
+        paths.extend(local_refs(&site).into_iter().map(|r| format!("/{}", r.file)));
+        paths.push("/".to_owned());
+        let s = launch(&name, site, &file).await;
+        for path in paths {
+            assert_eq!(s.get(&path, "").await.status, 200, "{name}: {path}");
+        }
         s.running.stop().await;
     }
 }

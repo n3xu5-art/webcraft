@@ -5,9 +5,20 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 
 | Sample | What it is | What it shows |
 |---|---|---|
+| [`links/`](links/links.webcraft) | A band's page of links | One page: headings, a list of links, colours and a font by name |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
-The people and businesses in them are made up.
+The people and businesses in them are made up, and every address in them is at `example.org`.
+
+**To start from one:** copy its folder, open the `.webcraft` file in WebCraft, and change it. To see it in a browser, run
+`webcraft-cli serve samples/links/links.webcraft --data links-data` and open `http://127.0.0.1:8080`. A sample that needs no server can
+also be written out as plain files for any host: `webcraft-cli export samples/links/links.webcraft out/`.
+
+## The page of links
+
+One page and nothing else, so it is the one to read first. Its four colours are tokens, so changing
+a token under Colours changes it everywhere. The links are a real list in a `nav`, which a screen reader announces with its length.
+Each link fills its row, so the whole bar can be tapped.
 
 ## The CRM
 
