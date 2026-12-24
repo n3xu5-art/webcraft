@@ -196,7 +196,7 @@ fn the_flows_trigger_fields_are_the_forms_controls() {
     let site = contact();
     let fields = trigger_fields(&site, &site.backend.flows[0]).expect("fields");
     let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["name", "email", "message"]);
+    assert_eq!(names, ["name", "email", "message", "time.now", "time.today"], "and when it runs, last");
     assert_eq!(fields[1].kind, FieldKind::Email);
     assert_eq!(fields[2].kind, FieldKind::LongText { max: 10_000 });
     assert!(fields.iter().all(|f| f.required));

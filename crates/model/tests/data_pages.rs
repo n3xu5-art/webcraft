@@ -9,7 +9,7 @@ use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, 
 use webcraft_model::{
     Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Literal, Method, Node, NodeKind, Page, Port,
     Provider, ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok, form_fields,
-    inputs_of, page_has_data, site_has_data,
+    inputs_of, page_has_data, page_title, site_has_data,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -1246,4 +1246,29 @@ fn a_page_shows_data_when_it_has_a_hole_a_repeat_or_an_item_and_not_for_inputs_a
     assert!(!page_has_data(&plain), "inputs alone show nothing");
     plain.item = Some("posts".into());
     assert!(page_has_data(&plain));
+}
+
+#[test]
+fn a_title_takes_values_of_the_page_and_reads_well_without_them() {
+    let title = |words: &str, item: Option<&str>, values: &[(&str, &str)]| {
+        let mut site = blog();
+        site.name = "The site".into();
+        site.pages[0].title = words.into();
+        site.pages[0].item = item.map(str::to_owned);
+        site.pages[0].inputs = vec![Field::new("who", text(80))];
+        page_title(&site, &site.pages[0], |name| values.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).to_owned()))
+    };
+    let orders = Some("orders");
+    assert_eq!(title("{item}: Orders", orders, &[("item", "Two\n teapots")]), "Two teapots: Orders", "on one line");
+    assert_eq!(title("Hello {who}", None, &[("who", "Ada")]), "Hello Ada");
+    // Without a value, nothing is left hanging, and there is always a title.
+    assert_eq!(title("{item}: Orders", orders, &[]), "Orders");
+    assert_eq!(title("Orders | {item}", orders, &[]), "Orders");
+    assert_eq!((title("{item}", orders, &[]), title("", None, &[])), ("The site".to_owned(), "The site".to_owned()));
+    // A value is only ever a value: braces in it name nothing.
+    assert_eq!(title("{who}", None, &[("who", "{item} {who}")]), "{item} {who}");
+    // What names no value of this page stays as it was written, spaces and all.
+    for plain in ["{item}: Orders", "Sets {a, b}  - ", "{ who }", "{}", "{who"] {
+        assert_eq!(title(plain, None, &[("who", "Ada"), ("item", "Teapot")]), plain);
+    }
 }

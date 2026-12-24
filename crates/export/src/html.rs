@@ -26,6 +26,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
             extra: 0,
             pre: false,
             fill: None,
+            here: Some(&page.file),
         };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
@@ -74,6 +75,7 @@ pub(crate) fn render_page_filled(ir: &SiteIr, page: &PageIr, with: &PageFill, ju
         extra: 0,
         pre: false,
         fill: Some(Filling::new(with, judge)),
+        here: Some(&page.file),
     };
     for node in &page.body {
         out.node(node, 1, &page.slug)?;
@@ -300,7 +302,7 @@ impl Syntax {
 /// The files of a template or component target are made of these: a page's own content, and each shared
 /// part. `page` names the page in a depth error.
 pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize) -> Result<String, ExportError> {
-    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false, fill: None };
+    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false, fill: None, here: None };
     for node in nodes {
         out.node(node, 1, page)?;
     }
@@ -334,9 +336,19 @@ struct Writer<'f> {
     pre: bool,
     /// Filling a page that shows data (WC-28b, [`crate::fill`]); `None` for every static target.
     fill: Option<Filling<'f>>,
+    /// The file of the page being written, in plain HTML: a link to it is marked. `None` for a template target, where pages share the menu.
+    here: Option<&'f str>,
 }
 
 impl Writer<'_> {
+    /// What a link to the page it is on says besides its address, so a screen reader can tell which link of a menu that is: looks tell only
+    /// the people who see them.
+    fn current(&self, el: &ElementIr) -> &'static str {
+        let to = el.attrs.iter().find(|(name, _)| el.tag == "a" && name == "href").map(|(_, to)| to.strip_prefix('/').unwrap_or(to));
+        let to = to.map(|to| if to.is_empty() { "index.html" } else { to });
+        if to.is_some() && to == self.here { " aria-current=\"page\"" } else { "" }
+    }
+
     fn indent(&self, depth: usize) -> String {
         "  ".repeat(depth.saturating_sub(1).saturating_add(self.extra))
     }
@@ -529,6 +541,7 @@ impl Writer<'_> {
                 let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
+        open.push_str(self.current(el));
         // The address or value a hole gives, checked by the rule of `crate::fill` (WC-28b): written only if it passes.
         if let (Some(fill), Some(Data::Attr(hole))) = (self.fill.as_mut(), &el.data)
             && let Some(value) = fill.attr(hole)
@@ -671,6 +684,7 @@ impl Writer<'_> {
                     for (name, value) in &el.attrs {
                         let _ = write!(out, " {}=\"{}\"", self.attr_name(el, name), self.syntax.escape(value));
                     }
+                    out.push_str(self.current(el));
                     if el.void {
                         out.push_str(self.syntax.void_end());
                     } else {

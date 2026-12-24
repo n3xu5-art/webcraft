@@ -251,7 +251,13 @@ fn boxes_and_sockets_have_the_names_the_block_view_gives_and_say_what_they_are_w
         .collect();
     assert_eq!(
         inside,
-        ["name output, goes to Validate › name", "email output, goes to Validate › email", "message output, goes to Validate › message"]
+        [
+            "name output, goes to Validate › name",
+            "email output, goes to Validate › email",
+            "message output, goes to Validate › message",
+            "time.now output, not used",
+            "time.today output, not used"
+        ]
     );
     assert_eq!(cursor(&harness), Some((Role::Group, TRIGGER_NAME.to_owned())), "the keyboard starts on the trigger");
     // A socket says its kind in words too, so the colour and the shape are never the only sign.
@@ -786,7 +792,15 @@ fn an_input_is_offered_what_serve_can_read_not_what_runs_later_and_any_value_nod
     assert!(has(&harness, Role::Dialog, "Fill the slot"));
     assert_eq!(
         rows(&harness, "Fits here"),
-        ["Request › name (text)", "Request › email (email)", "Request › message (long text)", "Seed › value (email)", "Clear"],
+        [
+            "Request › name (text)",
+            "Request › email (email)",
+            "Request › message (long text)",
+            "Request › time.now (date and time)",
+            "Request › time.today (date)",
+            "Seed › value (email)",
+            "Clear"
+        ],
         "what runs later (the Get's email) is not offered, and a Value nothing goes to is"
     );
 }

@@ -498,7 +498,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             obj(
                 json!({
                     "slug": string("The file name without .html."),
-                    "title": string("The document title."),
+                    "title": string("The document title. On a page that shows data, a name between braces is the value a hole of that name shows outside every repeat: {title}: My shop."),
                     "body": array(def("element"), "The children of body."),
                     "code": nullable(def("pageCode")),
                     "access": def("access"),

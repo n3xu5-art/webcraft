@@ -238,7 +238,8 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   checks the rows it has as it starts: if two are alike it names them by their ids and doesn't start, so change one of them first.
   On a form anyone can send, a refusal tells a stranger that the value is there, so keep unique fields to forms for people you know, or to
   values that are nobody's secret.
-- **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
+- **An item page** is at `/<slug>/<id>`. Its title may name the row's fields between braces, such as `{title}: Second Kettle`, so each row has its
+  own words in the browser's tab and in bookmarks. A static export leaves the values out. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **An Atom feed** (#203g). A page that repeats a collection can have a `feed`, set with the `setPageFeed` command. It names the
   collection, the text field that is each entry's title, the date or date-and-time field that dates it, and optionally a text field
@@ -257,7 +258,9 @@ script runs, so it works without JavaScript and under the onion profile. A stati
     podcast names it, with ranges for seeking, and no other file of the folder.
   - The editor has no control for it yet; it comes with the editor's part of data pages (WC-28c).
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
-- **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A link whose address is a hole is
+- **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A date is written as people write it in the
+  site's language (`January 8, 2027`), and a date and time on the clock of the site's `timeZone`, in a `time` element whose `datetime` is the
+  stored value. A form's field that starts `from` a date still takes the stored value. A link whose address is a hole is
   drawn with an `href` only if the value is a path on the site (starts with `/`, not `//`, no backslash, space or control character, at most
   2048 bytes) or an `https://` address that parses; anything else, `javascript:` and `http:` included, draws the link without an `href` and
   logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in

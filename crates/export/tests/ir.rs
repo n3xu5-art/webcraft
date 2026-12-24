@@ -432,7 +432,9 @@ proptest! {
                 escape_dq(title)
             );
             let head = expected.matches('\n').count();
-            expected.push_str(&old.html);
+            // Newer than the old writer: a link to the page it is on says so.
+            let here = format!(" href=\"{}.html\"", page.slug);
+            expected.push_str(&old.html.replace(&here, &format!("{here} aria-current=\"page\"")));
             expected.push_str("</body>\n</html>\n");
             prop_assert_eq!(&files[i].contents, &expected);
             let got: std::collections::BTreeMap<Vec<usize>, (usize, usize)> = map.pages[i].html.iter().map(|(k, l)| (k.clone(), (l.first, l.last))).collect();

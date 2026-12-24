@@ -922,6 +922,12 @@ async fn a_request_goes_from_nobody_to_a_fixer_to_done_and_back() {
         assert!(asked.contains(shown), "{shown} in {asked}");
     }
     assert!(!asked.contains("With "), "nobody has it, so no line says who: {asked}");
+    // The page's title is the request's, and its times are read by people and by machines.
+    assert!(asked.contains("<title>Silence on 98.2 | Night Bus Radio help desk</title>"), "{asked}");
+    assert!(asked.contains("Broken since <time datetime=\"2027-01-05\">January 5, 2027</time>"), "{asked}");
+    let (_, on) = asked.split_once("Asked on <time datetime=\"").expect("when it was asked");
+    let stamp = on.split('"').next().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).expect("a moment");
+    assert!((chrono::Utc::now() - stamp.to_utc()).num_seconds().abs() < 60, "now, by the server's clock: {stamp}");
 
     // Where the desk lists it, as the lists that hold it, and what the page says of who has it.
     let desk = async |who: &str| {
@@ -989,9 +995,22 @@ async fn only_fixers_work_on_requests_and_read_their_notes() {
     let all = s.read("/broken.html", &sam).await;
     assert!(all.contains("Silence") && all.contains("squeaky"), "{all}");
 
+    // In the menu, the link of the page that is open says so, at whatever address the page is.
+    for (path, words) in [("/", "Night Bus Radio help desk"), ("/index.html", "Night Bus Radio help desk"), ("/broken.html", "What is broken")] {
+        let page = s.read(path, &sam).await;
+        let marked: Vec<&str> = page.split("aria-current=\"page\">").skip(1).filter_map(|rest| rest.split("</a>").next()).map(str::trim).collect();
+        assert_eq!(marked, [words], "{path}");
+    }
+    assert!(!s.read(&format!("/request/{id}"), &sam).await.contains("aria-current"), "no link leads to where it is");
+
     let words = [("request", id.as_str()), ("words", "Look behind the rack")];
     assert_eq!(s.post("/requests/say", &sam, &words).await.header("location"), Some(format!("/request/{id}").as_str()));
     assert_eq!(s.post("/work/answer", &kit, &words).await.header("location"), Some(format!("/work/{id}").as_str()));
+    // Nobody says when they wrote: a form that tries is taken without it.
+    let old = [words[0], ("words", "Backdated"), ("at", "2001-01-01T00:00:00Z"), ("time.now", "2001-01-01T00:00:00Z")];
+    let backdated = s.post("/requests/say", &sam, &old).await.status;
+    assert!(backdated == 303 || backdated == 400, "{backdated}");
+    assert!(!s.read(&format!("/request/{id}"), &sam).await.contains("2001"));
     let note = [("request", id.as_str()), ("words", "The spare is in the blue box")];
     assert_eq!(s.post("/work/note", &kit, &note).await.status, 303);
     assert_eq!(s.post("/fixers/join", &kit, &[]).await.status, 303);

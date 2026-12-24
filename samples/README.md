@@ -72,7 +72,7 @@ open. Putting it out copies it to where anyone can read it, and takes the draft 
 **The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
 says is `https://second-kettle.example.org`. Change it to yours: View › Publish, then Host details….
 
-**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
+**What it can't do yet:** pictures, links or headings inside a post, or comments
 ([`docs/design.md`](../docs/design.md) §39.9).
 
 ## The venue
@@ -125,8 +125,7 @@ person who asked can say "It works now" or "It is still broken": the flow compar
 
 Taking a role away with `people … revoke` doesn't take the name off that list, so do both when someone leaves.
 
-**What it can't do yet:** say when a reply was written, or tell someone that theirs has moved
-([`docs/design.md`](../docs/design.md) §39.6 and §39.9).
+**What it can't do yet:** tell someone that theirs has moved ([`docs/design.md`](../docs/design.md) §39.9).
 
 ## The tipline
 

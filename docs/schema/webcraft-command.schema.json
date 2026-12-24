@@ -2419,7 +2419,7 @@
           "type": "string"
         },
         "title": {
-          "description": "The document title.",
+          "description": "The document title. On a page that shows data, a name between braces is the value a hole of that name shows outside every repeat: {title}: My shop.",
           "type": "string"
         }
       },

@@ -823,7 +823,7 @@
       },
       {
         "slug": "post",
-        "title": "A post: Second Kettle",
+        "title": "{title}: Second Kettle",
         "body": [
           {
             "tag": {
@@ -3365,7 +3365,7 @@
       },
       {
         "slug": "draft",
-        "title": "A draft: Second Kettle",
+        "title": "{title} (draft): Second Kettle",
         "body": [
           {
             "tag": {
@@ -4732,7 +4732,7 @@
       },
       {
         "slug": "draft-remove",
-        "title": "Remove a draft: Second Kettle",
+        "title": "Remove {title}: Second Kettle",
         "body": [
           {
             "tag": {
@@ -5365,7 +5365,7 @@
       },
       {
         "slug": "post-edit",
-        "title": "Change a post: Second Kettle",
+        "title": "Change {title}: Second Kettle",
         "body": [
           {
             "tag": {
@@ -6242,7 +6242,7 @@
       },
       {
         "slug": "post-remove",
-        "title": "Remove a post: Second Kettle",
+        "title": "Remove {title}: Second Kettle",
         "body": [
           {
             "tag": {

@@ -4582,7 +4582,7 @@
       },
       {
         "slug": "request",
-        "title": "A request | Night Bus Radio help desk",
+        "title": "{title} | Night Bus Radio help desk",
         "body": [
           {
             "tag": {
@@ -5298,6 +5298,56 @@
                         "tag": {
                           "type": "p"
                         },
+                        "name": "Asked",
+                        "text": "Asked on ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "asked"
+                              }
+                            },
+                            "name": "asked hole",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
                         "name": "Words",
                         "text": null,
                         "layout": {
@@ -5516,6 +5566,56 @@
                                       }
                                     },
                                     "name": "writer_name hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "When",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 14.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "at"
+                                      }
+                                    },
+                                    "name": "at hole",
                                     "text": null,
                                     "layout": {
                                       "type": "flow"
@@ -10700,7 +10800,7 @@
       },
       {
         "slug": "work",
-        "title": "Work on a request | Night Bus Radio help desk",
+        "title": "Work on {title} | Night Bus Radio help desk",
         "body": [
           {
             "tag": {
@@ -11392,6 +11492,56 @@
                               }
                             },
                             "name": "asker_name hole",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Asked",
+                        "text": "Asked on ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "asked"
+                              }
+                            },
+                            "name": "asked hole",
                             "text": null,
                             "layout": {
                               "type": "flow"
@@ -12697,6 +12847,56 @@
                                 "tag": {
                                   "type": "p"
                                 },
+                                "name": "When",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 14.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "at"
+                                      }
+                                    },
+                                    "name": "at hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
                                 "name": "Words",
                                 "text": null,
                                 "layout": {
@@ -13119,6 +13319,56 @@
                                       }
                                     },
                                     "name": "writer_name hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "When",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 14.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "at"
+                                      }
+                                    },
+                                    "name": "at hole",
                                     "text": null,
                                     "layout": {
                                       "type": "flow"
@@ -15594,7 +15844,7 @@
       },
       {
         "slug": "remove",
-        "title": "Remove a request | Night Bus Radio help desk",
+        "title": "Remove {title} | Night Bus Radio help desk",
         "body": [
           {
             "tag": {
@@ -16321,7 +16571,7 @@
       },
       {
         "slug": "off",
-        "title": "Take a fixer off the list | Night Bus Radio help desk",
+        "title": "Take {name} off the list | Night Bus Radio help desk",
         "body": [
           {
             "tag": {
@@ -17775,6 +18025,13 @@
               }
             },
             {
+              "name": "asked",
+              "kind": {
+                "type": "dateTime"
+              },
+              "required": true
+            },
+            {
               "name": "fixer",
               "kind": {
                 "type": "person"
@@ -17824,6 +18081,13 @@
                 "type": "text",
                 "max": 200
               }
+            },
+            {
+              "name": "at",
+              "kind": {
+                "type": "dateTime"
+              },
+              "required": true
             }
           ],
           "shownTo": {
@@ -17862,6 +18126,13 @@
                 "type": "text",
                 "max": 200
               }
+            },
+            {
+              "name": "at",
+              "kind": {
+                "type": "dateTime"
+              },
+              "required": true
             }
           ],
           "shownTo": {
@@ -17991,6 +18262,10 @@
                 "collection": "requests"
               },
               "inputs": {
+                "asked": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
                 "asker": {
                   "node": "trigger",
                   "output": "person.id"
@@ -18097,6 +18372,10 @@
                 "collection": "replies"
               },
               "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
                 "request": {
                   "node": "check",
                   "output": "request"
@@ -18190,6 +18469,10 @@
                 "collection": "replies"
               },
               "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
                 "request": {
                   "node": "check",
                   "output": "request"
@@ -18284,6 +18567,10 @@
                 "collection": "notes"
               },
               "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
                 "request": {
                   "node": "check",
                   "output": "request"
@@ -19166,6 +19453,7 @@
       "roles": [
         "fixer"
       ]
-    }
+    },
+    "timeZone": "America/New_York"
   }
 }
