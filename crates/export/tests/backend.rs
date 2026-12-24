@@ -158,7 +158,7 @@ fn the_migration_is_one_table_per_collection_with_its_checks() {
         "\"score\" REAL",
         "\"flag\" INTEGER CHECK (\"flag\" IN (0, 1))",
         "CHECK (date(\"day\") = \"day\")",
-        "CHECK (julianday(\"when\") IS NOT NULL)",
+        "CHECK (\"when\" IS NULL OR julianday(\"when\") IS NOT NULL)",
         "CHECK (json_valid(\"tags\") AND json_type(\"tags\") = 'array')",
         "'it''s fine'",
     ] {

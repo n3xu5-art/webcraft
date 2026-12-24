@@ -430,9 +430,23 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "access": def("access"),
                     "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page."}),
                     "item": nullable(backend_name("An item page: reached at /<slug>/<id>, showing that row of this collection.")),
+                    "feed": nullable(def("pageFeed")),
                 }),
                 &["slug", "title", "body"],
                 "One HTML file.",
+            ),
+        ),
+        (
+            "pageFeed",
+            obj(
+                json!({
+                    "collection": backend_name("The collection whose rows are the entries: one the page repeats, shown to anyone."),
+                    "title": backend_name("The text field that is an entry's title."),
+                    "date": backend_name("The date or date-and-time field that dates an entry; newest first."),
+                    "summary": nullable(backend_name("The text field that is an entry's summary.")),
+                }),
+                &["collection", "title", "date"],
+                "The page's Atom feed, at /<slug>.atom: an entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
             ),
         ),
         (

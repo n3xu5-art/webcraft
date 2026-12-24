@@ -402,6 +402,7 @@ fn handed_over_site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     site.handover = true;
     site.designer = Some("Nova, nova@example.org".into());

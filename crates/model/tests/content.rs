@@ -30,6 +30,7 @@ fn site(body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![],
@@ -334,7 +335,16 @@ fn the_first_break_in_document_order_is_the_one_reported() {
     assert!(refused(body).starts_with("\"first\""));
     let err = content_ok(&Site {
         pages: vec![
-            Page { slug: "a".into(), title: "A".into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "a".into(),
+                title: "A".into(),
+                body: vec![],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+                feed: None,
+            },
             Page {
                 slug: "b".into(),
                 title: "B".into(),
@@ -343,6 +353,7 @@ fn the_first_break_in_document_order_is_the_one_reported() {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         ],
         ..site(vec![])

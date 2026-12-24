@@ -30,6 +30,7 @@ fn site(body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
@@ -145,6 +146,7 @@ fn every_other_road_to_a_video_is_refused() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     refused(&mut plain(), Command::AddPage { index: 1, page });
 }

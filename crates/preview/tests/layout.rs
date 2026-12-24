@@ -86,6 +86,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -101,6 +102,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -269,6 +271,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: Vec::new(),
@@ -314,6 +317,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: Vec::new(),
@@ -324,7 +328,8 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 }
 
 fn one_page(body: Vec<Element>) -> Site {
-    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page =
+        Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None, feed: None };
     Site {
         style_island: None,
         fonts: Vec::new(),

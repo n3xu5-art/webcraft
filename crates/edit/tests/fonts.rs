@@ -32,6 +32,7 @@ fn site() -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None, role: Default::default() }],

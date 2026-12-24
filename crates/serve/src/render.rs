@@ -190,6 +190,14 @@ impl DataPages {
     /// What `path` (a request path with its `%` escapes undone) asks for, when it is a page that shows data: `/` and `/<slug>.html` for
     /// a page, `/<slug>/<id>` for an item page. An item page has no address of its own without an id, and an id of the wrong shape is
     /// no address at all, so both are `None`, which the caller answers as it answers any path the site doesn't have.
+    /// The slug of the page whose Atom feed `path` asks for (#203g): `/<slug>.atom`, for a page that has one.
+    pub fn feed_target(&self, site: &Site, path: &str) -> Option<String> {
+        let slug = path.strip_prefix('/')?.strip_suffix(".atom")?;
+        let plan = self.plans.get(slug)?;
+        site.pages.get(plan.index)?.feed.as_ref()?;
+        Some(slug.to_owned())
+    }
+
     pub fn target(&self, site: &Site, home: Option<&str>, path: &str) -> Option<Target> {
         let rest = path.strip_prefix('/')?;
         let plain = |slug: &str| -> Option<Target> {
@@ -523,6 +531,93 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
     // What is shown comes from the rows as they are now, and maybe for some people only: nobody in between keeps it.
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r.extensions_mut().insert(crate::islands::PageFile(format!("{slug}.html")));
+    r
+}
+
+/// The Atom feed of the page `slug` (#203g, `docs/design.md` §37.5): its collection's rows, newest first, each linked to its item page at
+/// the version's public address. The caller has judged who may see the page. A site with no public address has no feed to give: an
+/// entry's id is a whole address, never guessed.
+pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
+    let site = &st.site;
+    let Some(plan) = st.data.plans.get(slug) else { return crate::app::not_found() };
+    let Some(page) = site.pages.get(plan.index) else { return crate::app::not_found() };
+    let Some(feed) = &page.feed else { return crate::app::not_found() };
+    let (Some(base), Some(item)) = (site.public_address(), site.pages.iter().find(|p| p.item.as_deref() == Some(feed.collection.as_str()))) else {
+        return crate::app::not_found();
+    };
+    let base = base.trim_end_matches('/');
+    let sorry = || error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");
+    if let Err(why) = may_show(site, page).and_then(|()| may_show(site, item)) {
+        st.log(&format!("feed {slug}: refused: {why}"));
+        return sorry();
+    }
+    let Some(c) = site.backend.collection(&feed.collection) else { return sorry() };
+    let Some(date) = c.field(&feed.date) else { return sorry() };
+    let read = async {
+        let service = site.backend.service_of_collection(&feed.collection).unwrap_or(SITE_SERVICE);
+        let db = st.db_of(service).ok_or(Fault::Other("the collection's database isn't here"))?;
+        let query = RowQuery {
+            collection: &feed.collection,
+            filter: None,
+            between: None,
+            order: Some((feed.date.as_str(), true)),
+            after: None,
+            limit: st.data.max_rows,
+        };
+        Ok::<_, Fault>(db.read_rows(&query).await?)
+    };
+    let set = match tokio::time::timeout(READ_TIME, read).await {
+        Ok(Ok(set)) => set,
+        Ok(Err(Fault::Other(what))) => {
+            st.log(&format!("feed {slug}: {what}"));
+            return sorry();
+        }
+        Ok(Err(_)) | Err(_) => {
+            st.log(&format!("feed {slug}: the rows weren't read in time"));
+            let mut r = error(false, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return r;
+        }
+    };
+    let text = |row: &BTreeMap<String, Value>, field: &str| {
+        let kind = c.field(field).map_or(FieldKind::Text { max: 0 }, |f| f.kind.clone());
+        row.get(field).map(|v| shown(&kind, v).text)
+    };
+    let entries: Vec<webcraft_export::atom::Entry> = set
+        .rows
+        .iter()
+        .filter_map(|(id, row)| {
+            Some(webcraft_export::atom::Entry {
+                url: format!("{base}/{}/{id}", item.slug),
+                title: text(row, &feed.title).unwrap_or_default(),
+                // A row with no date can't be put in order or dated: it isn't an entry.
+                updated: st.data.months.instant_of(&date.kind, row.get(&feed.date)?)?,
+                summary: feed.summary.as_deref().and_then(|s| text(row, s)),
+            })
+        })
+        .collect();
+    let newest = entries.iter().map(|e| e.updated.as_str()).max_by_key(|u| chrono::DateTime::parse_from_rfc3339(u).ok());
+    let updated = match newest {
+        Some(u) => u.to_owned(),
+        None => chrono::DateTime::from_timestamp((st.clock)(), 0).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    };
+    let page_url = if st.files.home_slug().as_deref() == Some(slug) { format!("{base}/") } else { format!("{base}/{slug}.html") };
+    let xml = webcraft_export::atom::Feed {
+        url: format!("{base}/{slug}.atom"),
+        page_url,
+        title: if page.title.is_empty() { site.name.clone() } else { page.title.clone() },
+        author: site.name.clone(),
+        updated,
+        entries,
+    }
+    .xml();
+    let len = xml.len();
+    let body = if head { Body::empty() } else { Body::from(xml.into_bytes()) };
+    let mut r = respond(StatusCode::OK, "application/atom+xml; charset=utf-8", body);
+    if head && let Ok(len) = HeaderValue::try_from(len.to_string()) {
+        r.headers_mut().insert(header::CONTENT_LENGTH, len);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
 }
 

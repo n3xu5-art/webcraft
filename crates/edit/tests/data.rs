@@ -105,6 +105,7 @@ fn every_command() -> Vec<Command> {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         },
         Command::EditPage { index: 0, slug: "home".into(), title: "Home".into() },

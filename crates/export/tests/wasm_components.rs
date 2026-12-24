@@ -74,6 +74,7 @@ fn site_of(nodes: Vec<(&str, NodeKind)>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

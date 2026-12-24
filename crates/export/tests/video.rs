@@ -29,6 +29,7 @@ fn page(slug: &str, title: &str, videos: Vec<Element>) -> Page {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }
 }
 

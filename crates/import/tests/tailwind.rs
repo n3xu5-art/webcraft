@@ -227,6 +227,7 @@ fn an_exported_site_with_awkward_names_reads_back() {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![webcraft_model::Breakpoint { id: "hover".into(), min_width: 900.0 }],
         tokens,

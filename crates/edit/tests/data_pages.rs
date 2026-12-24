@@ -19,8 +19,16 @@ fn hole(name: &str) -> Element {
 /// A site with sign-in, the role `editor`, a hidden collection `posts` and a page `index` that holds a main.
 fn site() -> Site {
     let main = el(Tag::Main, "Content");
-    let page =
-        Page { slug: "index".into(), title: "Home".into(), body: vec![main], code: None, access: Access::Anyone, inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![main],
+        code: None,
+        access: Access::Anyone,
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     let thanks = Page {
         slug: "thanks".into(),
         title: "Thanks".into(),
@@ -29,6 +37,7 @@ fn site() -> Site {
         access: Access::Anyone,
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let backend = Backend {
         collections: vec![Collection { name: "posts".into(), fields: vec![Field::new("title", FieldKind::Text { max: 100 })], shown_to: None }],
@@ -223,4 +232,76 @@ fn a_repeat_with_a_filter_is_added_like_any_element() {
     // Taking the input away while the filter uses it is refused.
     let err = doc.apply(Command::SetPageInputs { index: 0, inputs: vec![] }).expect_err("refused");
     assert!(err.to_string().contains("\"wanted\""), "{err}");
+}
+
+/// [`site`] with a feed-ready blog (#203g): `posts` shown to anyone, with a title, a body and a date, repeated on `index`, and an
+/// item page `post` (page 2); the page `inbox` (3) is for the editor only, and also repeats `posts`.
+fn feed_doc() -> Document {
+    let mut s = site();
+    let posts = &mut s.backend.collections[0];
+    posts.shown_to = Some(Access::Anyone);
+    posts.fields.push(Field::new("body", FieldKind::LongText { max: 1000 }));
+    posts.fields.push(Field::new("when", FieldKind::DateTime));
+    posts.fields.push(Field::new("stars", FieldKind::Number { whole: true, min: None, max: None }));
+    let repeat = || {
+        let mut r = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: None, group: None }, "Posts");
+        r.children.push(hole("title"));
+        r
+    };
+    s.pages[0].body[0].children.push(repeat());
+    let mut item = s.pages[0].clone();
+    item.slug = "post".into();
+    item.body = vec![el(Tag::Main, "Content")];
+    item.item = Some("posts".into());
+    let mut inbox = s.pages[0].clone();
+    inbox.slug = "inbox".into();
+    inbox.access = Access::Role { name: "editor".into() };
+    s.pages.extend([item, inbox]);
+    Document::open_json(&webcraft_model::file::to_json(&s).expect("saves")).expect("opens")
+}
+
+fn feed(title: &str, date: &str, summary: Option<&str>) -> Option<webcraft_model::PageFeed> {
+    Some(webcraft_model::PageFeed { collection: "posts".into(), title: title.into(), date: date.into(), summary: summary.map(str::to_owned) })
+}
+
+#[test]
+fn a_feed_is_set_by_a_command_saved_undone_and_taken_away() {
+    let mut doc = feed_doc();
+    done(&mut doc, Command::SetPageFeed { index: 0, feed: feed("title", "when", Some("body")) });
+    doc.apply(Command::SetPageFeed { index: 0, feed: feed("title", "when", None) }).expect("set");
+    let saved = webcraft_model::file::to_json(doc.site()).expect("saves");
+    let back = Document::open_json(&saved).expect("opens");
+    assert_eq!(back.site().pages[0].feed, feed("title", "when", None));
+    done(&mut doc, Command::SetPageFeed { index: 0, feed: None });
+    // A page with no feed says nothing of one in the file.
+    assert!(!webcraft_model::file::to_json(feed_doc().site()).expect("saves").contains("\"feed\""));
+}
+
+#[test]
+fn a_feed_is_refused_where_it_would_show_what_is_not_for_anyone_or_name_what_is_not_there() {
+    let mut doc = feed_doc();
+    for (index, feed, says) in [
+        (1, feed("title", "when", None), "no repeat of it"),
+        (2, feed("title", "when", None), "item page shows one row"),
+        (3, feed("title", "when", None), "must both be shown to anyone"),
+        (0, feed("nothing", "when", None), "isn't a field of"),
+        (0, feed("stars", "when", None), "not text"),
+        (0, feed("title", "body", None), "not a date"),
+        (0, feed("title", "when", Some("stars")), "summary is \"stars\""),
+        (0, Some(webcraft_model::PageFeed { collection: "ghosts".into(), title: "title".into(), date: "when".into(), summary: None }), "\"ghosts\""),
+        (9, feed("title", "when", None), "no page at 9"),
+    ] {
+        let err = doc.apply(Command::SetPageFeed { index, feed }).expect_err("refused").to_string();
+        assert!(err.contains(says), "{says}: {err}");
+    }
+    // The collection hidden again, or its item page made private, takes away what the feed needs, so either is refused while it has one.
+    doc.apply(Command::SetPageFeed { index: 0, feed: feed("title", "when", None) }).expect("set");
+    let err = doc.apply(Command::SetShownTo { collection: "posts".into(), shown_to: None, designer: true }).expect_err("refused").to_string();
+    assert!(err.contains("feed") || err.contains("isn't shown to anyone"), "{err}");
+    let err = doc.apply(Command::SetPageAccess { index: 2, access: Access::SignedIn }).expect_err("refused").to_string();
+    assert!(err.contains("\"post\", which isn't for anyone"), "{err}");
+    // And while the site is handed over, the feed is the designer's, as the rest of the backend is.
+    doc.apply(Command::SetHandover { on: true, designer: true }).expect("handed over");
+    let err = doc.apply(Command::SetPageFeed { index: 0, feed: None }).expect_err("refused").to_string();
+    assert!(err.contains("designer"), "{err}");
 }

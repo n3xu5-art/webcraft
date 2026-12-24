@@ -13,6 +13,7 @@ fn plain() -> Document {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Document::new(Site {
         style_island: None,

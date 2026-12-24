@@ -80,6 +80,7 @@ fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
         pages: vec![Page {
             inputs: Vec::new(),
             item: None,
+            feed: None,
             slug: "index".into(),
             title: "Notes".into(),
             body: vec![Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")])],
@@ -124,6 +125,7 @@ fn an_exported_site_reads_back_with_no_stylesheet_island() {
         pages: vec![Page {
             inputs: Vec::new(),
             item: None,
+            feed: None,
             slug: "index".into(),
             title: "Notes".into(),
             body: vec![main],

@@ -90,6 +90,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -105,6 +106,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -274,6 +276,7 @@ fn figures_and_tables_export_as_written() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let site = Site {
         style_island: None,

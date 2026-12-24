@@ -19,6 +19,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -28,6 +29,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -132,8 +134,16 @@ fn moving_into_a_parent_that_does_not_exist_is_refused() {
 fn a_bad_page_name_is_refused() {
     let mut doc = Document::new(site());
     for slug in ["", "About", "two words", "under_score", "café"] {
-        let page =
-            Page { slug: slug.into(), title: String::new(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+        let page = Page {
+            slug: slug.into(),
+            title: String::new(),
+            body: vec![],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+            feed: None,
+        };
         let err = refused(&mut doc, Command::AddPage { index: 0, page });
         assert_eq!(err, EditError::BadSlug(slug.into()));
         let err = refused(&mut doc, Command::EditPage { index: 1, slug: slug.into(), title: String::new() });
@@ -144,8 +154,16 @@ fn a_bad_page_name_is_refused() {
 #[test]
 fn a_page_name_used_by_another_page_is_refused() {
     let mut doc = Document::new(site());
-    let page =
-        Page { slug: "about".into(), title: String::new(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "about".into(),
+        title: String::new(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::DuplicateSlug("about".into()));
     let err = refused(&mut doc, Command::EditPage { index: 0, slug: "about".into(), title: String::new() });
     assert_eq!(err, EditError::DuplicateSlug("about".into()));
@@ -154,8 +172,16 @@ fn a_page_name_used_by_another_page_is_refused() {
 #[test]
 fn a_page_index_that_does_not_exist_is_refused() {
     let mut doc = Document::new(site());
-    let page =
-        Page { slug: "news".into(), title: String::new(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let page = Page {
+        slug: "news".into(),
+        title: String::new(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 3, page }), EditError::NoPosition { index: 3, len: 2 });
     assert_eq!(refused(&mut doc, Command::EditPage { index: 2, slug: "x".into(), title: String::new() }), EditError::NoPage(2));
     assert_eq!(refused(&mut doc, Command::RemovePage { index: 2 }), EditError::NoPage(2));
@@ -165,8 +191,16 @@ fn a_page_index_that_does_not_exist_is_refused() {
 
 #[test]
 fn the_last_page_cannot_be_removed() {
-    let only =
-        Page { slug: "only".into(), title: String::new(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
+    let only = Page {
+        slug: "only".into(),
+        title: String::new(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+        feed: None,
+    };
     let mut doc = Document::new(Site {
         style_island: None,
         fonts: Vec::new(),
@@ -540,6 +574,7 @@ fn a_paint_naming_a_missing_token_is_refused() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::NoToken("gone".into()));
 }
@@ -564,6 +599,7 @@ mod content {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         };
         Document::new(Site { pages: vec![page], ..site() })
     }
@@ -622,6 +658,7 @@ mod content {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         };
         doc.mark_saved();
         let err = refused(&mut doc, Command::AddPage { index: 1, page: bad });
@@ -641,6 +678,7 @@ mod content {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         };
         let mut doc = Document::new(Site { pages: vec![page], ..site() });
         let rects = vec![Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, Rect { x: 20.0, y: 0.0, w: 10.0, h: 10.0 }];
@@ -747,6 +785,7 @@ fn add_page_with_bad_code_is_refused() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     assert!(matches!(refused(&mut doc, Command::AddPage { index: 2, page }), EditError::Code(_)));
 }

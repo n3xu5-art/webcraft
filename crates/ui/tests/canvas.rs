@@ -70,6 +70,7 @@ fn narrow_paragraph() -> Document {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     Document::new(site)
 }
@@ -1239,6 +1240,7 @@ fn form_controls() -> Document {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     }];
     Document::new(site)
 }

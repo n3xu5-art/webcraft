@@ -419,6 +419,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }
         | Command::SetPageItem { .. }
+        | Command::SetPageFeed { .. }
         | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
@@ -731,6 +732,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }
         | Command::SetPageItem { .. }
+        | Command::SetPageFeed { .. }
         | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }

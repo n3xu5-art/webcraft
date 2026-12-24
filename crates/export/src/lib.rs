@@ -22,6 +22,7 @@ use webcraft_style::{
 };
 
 pub mod assets;
+pub mod atom;
 pub mod backend;
 pub mod carousel;
 pub mod check;
@@ -366,6 +367,7 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
             code: page.code.clone(),
             body_attrs: Vec::new(),
             markdown: None,
+            feed: fill && !review && !edit && page.feed.is_some() && site.public_address().is_some(),
         });
     }
     let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);

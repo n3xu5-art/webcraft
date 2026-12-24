@@ -199,6 +199,17 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   outside every repeat, and the site needs an item page for the collection. Every row of the month is read, however many there are.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
+- **An Atom feed** (#203g). A page that repeats a collection can have a `feed`, set with the `setPageFeed` command. It names the
+  collection, the text field that is each entry's title, the date or date-and-time field that dates it, and optionally a text field
+  for its summary. `serve` answers it at `/<slug>.atom` (RFC 4287), newest first, and the page's head links to it with
+  `<link rel="alternate" type="application/atom+xml">`. Each entry links to the row's item page.
+  - Both the page and the collection must be for anyone, the page must repeat the collection, and the collection's item page must
+    be for anyone too.
+  - Addresses in a feed are whole, so the feed needs the site's public address (the host's, or a mirror's own). Without one there
+    is no feed and no link to it.
+  - A row with no date isn't an entry. A date is dated at the start of its day in the site's `timeZone`, and a date and time keeps
+    the offset it was stored with. The feed's author is the site's name.
+  - The editor has no control for it yet; it comes with the editor's part of data pages (WC-28c).
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
 - **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A link whose address is a hole is
   drawn with an `href` only if the value is a path on the site (starts with `/`, not `//`, no backslash, space or control character, at most

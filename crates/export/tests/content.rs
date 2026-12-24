@@ -31,6 +31,7 @@ fn site(body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![],
@@ -71,6 +72,7 @@ fn each_kind_of_break_is_refused_on_any_page() {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         });
         let err = export(&s).expect_err("refused");
         assert!(matches!(&err, ExportError::Content(c) if c.page == "second"), "{bad:?}: {err:?}");

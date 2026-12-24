@@ -1020,6 +1020,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         },
         lang,
     }
