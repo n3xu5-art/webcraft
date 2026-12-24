@@ -280,10 +280,11 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
 fn field_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str, field: &Field) -> Option<Field> {
     let mut result = None;
     if let Some(kind) = kind_form(form, ui, site, key, who, &field.kind, false) {
-        result = Some(Field { name: field.name.clone(), kind, required: field.required });
+        // A kind that can't be unique drops it.
+        result = Some(Field { unique: field.unique && webcraft_model::may_be_unique(&kind), kind, ..field.clone() });
     }
     if let Some(on) = form.tick(ui, &named(who, tr("Required")), tr("Says that this field must be filled in."), field.required) {
-        result = Some(Field { name: field.name.clone(), kind: field.kind.clone(), required: on });
+        result = Some(Field { required: on, ..field.clone() });
     }
     result
 }
@@ -428,6 +429,12 @@ fn field_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, collection: &Colle
             );
         }
         if let Some(changed) = field_form(form, ui, site, "field", "", field) {
+            form.ask(Command::SetField { collection: c.clone(), field: changed }, format!("{} {}", tr("Changed the field"), field.name));
+        }
+        if webcraft_model::may_be_unique(&field.kind)
+            && let Some(on) = form.tick(ui, tr("Unique"), tr("Says that no two rows may have the same value here."), field.unique)
+        {
+            let changed = Field { unique: on, ..field.clone() };
             form.ask(Command::SetField { collection: c.clone(), field: changed }, format!("{} {}", tr("Changed the field"), field.name));
         }
     });

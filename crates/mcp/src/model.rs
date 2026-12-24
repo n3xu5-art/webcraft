@@ -280,7 +280,12 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                             "name": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
                             "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
                             "required": json!({"type": "boolean"}),
-                            "from": string("The hole whose value is chosen to begin with, filled by webcraft-cli serve: a required choice whose options are all here."),
+                            "from": string("The hole whose value is chosen to begin with, filled by webcraft-cli serve: a choice whose options are all here, or with rows a reference to a row of them. When the value may be left out, the first option has an empty value."),
+                            "rows": obj(
+                                json!({"collection": backend_name(""), "label": backend_name("The field whose value names the row: required, and one short value.")}),
+                                &["collection", "label"],
+                                "The rows it chooses among, filled by webcraft-cli serve: it sends the id of the row chosen, so its field is a reference. Its only option child is then the empty one. The page is at least as strict as the collection's shownTo.",
+                            ),
                         }),
                         &["name"],
                         "A choice among its option children, and nothing else.",
@@ -289,7 +294,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "option",
                     obj(
-                        json!({"value": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "What the form sends. The words a reader sees are the element's text: one line, no space at either end."})}),
+                        json!({"value": json!({"type": "string", "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "What the form sends; empty for no choice made, on the first option only. The words a reader sees are the element's text: one line, no space at either end."})}),
                         &["value"],
                         "One choice; only directly inside a select.",
                     ),
@@ -909,7 +914,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
         (
             "field",
             obj(
-                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out.")}),
+                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out."), "unique": boolean("Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count.")}),
                 &["name", "kind"],
                 "One named, typed value.",
             ),

@@ -219,6 +219,10 @@ pub struct Field {
     /// Whether a value must be given. For a text, also that it isn't empty.
     #[serde(default, skip_serializing_if = "is_false")]
     pub required: bool,
+    /// Whether no two rows may hold the same value (WC-38d, `docs/design.md` §39.7), kept by the table. Rows with no value don't count as
+    /// alike, and an email is the same whatever its capitals. Only a collection's field may have it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unique: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -228,12 +232,18 @@ fn is_false(value: &bool) -> bool {
 impl Field {
     /// A field that isn't required.
     pub fn new(name: impl Into<String>, kind: FieldKind) -> Self {
-        Self { name: name.into(), kind, required: false }
+        Self { name: name.into(), kind, required: false, unique: false }
     }
 
     /// This field, required.
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+
+    /// This field, unique.
+    pub fn unique(mut self) -> Self {
+        self.unique = true;
         self
     }
 }
@@ -1025,11 +1035,12 @@ pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
             }
             Tag::Textarea { name, .. } => (name, Vec::new()),
             Tag::Select { name, .. } => {
+                // The empty option is no choice made, which is a value left out.
                 let options = el
                     .children
                     .iter()
                     .filter_map(|c| match &c.tag {
-                        Tag::SelectOption { value } => Some(value.clone()),
+                        Tag::SelectOption { value } if !value.is_empty() => Some(value.clone()),
                         _ => None,
                     })
                     .collect();
@@ -1068,6 +1079,7 @@ pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
             }
         };
         let kind = match first {
+            Some(Tag::Select { rows: Some(rows), .. }) => FieldKind::Ref { collection: rows.collection.clone() },
             Some(Tag::Input { kind: InputKind::Radio, .. }) | Some(Tag::Select { .. }) => choice(s.options),
             Some(Tag::Input { kind: InputKind::Checkbox, .. }) if s.controls.len() > 1 => FieldKind::List { of: Box::new(choice(s.options)) },
             Some(Tag::Input { kind: InputKind::Checkbox, .. }) => FieldKind::Bool,
@@ -1082,7 +1094,7 @@ pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
             Some(Tag::Textarea { .. }) => FieldKind::LongText { max: 10_000 },
             _ => FieldKind::Text { max: MAX_TEXT },
         };
-        fields.push(Field { name: s.name.to_owned(), kind, required });
+        fields.push(Field { required, ..Field::new(s.name, kind) });
     }
     Ok(fields)
 }
@@ -1203,6 +1215,8 @@ pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
     }
 }
 
+///
+/// `unique` is judged by the caller that has a table ([`backend_ok`]): anywhere else there are no rows to compare, and it says nothing.
 pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
         return Err(format!("there are at most {MAX_FIELDS} fields, not {}", fields.len()));
@@ -1219,6 +1233,11 @@ pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), Strin
         kind_ok(&f.kind, backend, false).map_err(|why| format!("field {:?}: {why}", f.name))?;
     }
     Ok(())
+}
+
+/// Whether a collection's field of this kind may be [`Field::unique`]: one short value that is stored as it is.
+pub fn may_be_unique(kind: &FieldKind) -> bool {
+    !matches!(kind, FieldKind::LongText { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Sealed)
 }
 
 /// Judges the backend of a site (see the module's list); the first break is returned. Run by file open, every edit command
@@ -1239,7 +1258,10 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
         if !names.insert(c.name.as_str()) {
             return fail(place, format!("two collections are called {:?}", c.name));
         }
-        fields_ok(&c.fields, backend).or_else(|why| fail(place, why))?;
+        fields_ok(&c.fields, backend).or_else(|why| fail(place.clone(), why))?;
+        if let Some(f) = c.fields.iter().find(|f| f.unique && !may_be_unique(&f.kind)) {
+            return fail(place, format!("the field {:?} is {}, and that can't be unique", f.name, kind_word(&f.kind)));
+        }
     }
     services_ok(backend)?;
     let mut ids = BTreeSet::new();

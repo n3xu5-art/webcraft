@@ -765,7 +765,7 @@ impl PageBuild<'_> {
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
             Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
-            Tag::Select { .. } => None,
+            Tag::Select { from, rows, .. } => rows.as_ref().map(|_| ir::Data::Options(from.clone())),
             Tag::SelectOption { value } => {
                 let name = webcraft_model::hole_in(parent?)?.to_owned();
                 Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Selected, lead: value.clone(), name })))

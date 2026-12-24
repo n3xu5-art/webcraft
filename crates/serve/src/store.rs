@@ -10,6 +10,7 @@ use std::time::Duration;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow, SqliteSynchronous};
 use sqlx::{Row, Sqlite, SqlitePool, Transaction};
+use webcraft_export::backend::{UNIQUE_SUFFIX, unique_indexes};
 use webcraft_model::{Backend, Collection, FieldKind, SITE_SERVICE, name_ok};
 
 use crate::ServeError;
@@ -56,6 +57,8 @@ struct Table {
     delete: String,
     /// The rows that refer to one of these: each collection of this database with a field that can, and the statement for their ids.
     referrers: Vec<(String, String)>,
+    /// Each unique field, and the statement that finds another row (`?2` is this one's id) with the value `?1`.
+    unique: Vec<(String, String)>,
 }
 
 /// What a bound value is for SQLite.
@@ -126,6 +129,8 @@ pub enum DbFault {
     NotFound,
     /// Other rows refer to the row that was to go.
     Referred,
+    /// The row refers to one that isn't there.
+    Gone,
     /// Anything else.
     Other,
 }
@@ -138,6 +143,7 @@ impl DbFault {
             DbFault::Constraint => "a table refused the row",
             DbFault::NotFound => "no such row",
             DbFault::Referred => "other rows refer to the row",
+            DbFault::Gone => "the row refers to one that isn't there",
             DbFault::Other => "the database failed",
         }
     }
@@ -148,7 +154,8 @@ pub(crate) fn fault(e: &sqlx::Error) -> DbFault {
         sqlx::Error::PoolTimedOut => DbFault::Busy,
         // SQLite's own "locked" and "busy" (and their extended forms): another process, like `webcraft-cli people`, held the file.
         sqlx::Error::Database(db) if db.code().and_then(|c| c.parse::<i32>().ok()).is_some_and(|c| matches!(c & 0xff, 5 | 6)) => DbFault::Busy,
-        sqlx::Error::Database(db) if db.is_check_violation() || db.is_unique_violation() || db.is_foreign_key_violation() => DbFault::Constraint,
+        sqlx::Error::Database(db) if db.is_foreign_key_violation() => DbFault::Gone,
+        sqlx::Error::Database(db) if db.is_check_violation() || db.is_unique_violation() => DbFault::Constraint,
         _ => DbFault::Other,
     }
 }
@@ -189,7 +196,12 @@ impl Table {
             };
             referrers.push((from.name.clone(), format!("SELECT \"id\" FROM {t} WHERE {refers}")));
         }
-        Ok(Self { fields, insert, select, select_ids, list, list_filtered, delete, referrers })
+        let unique = c.fields.iter().filter(|f| f.unique).map(|f| {
+            let case = if f.kind == FieldKind::Email { " COLLATE NOCASE" } else { "" };
+            Ok((f.name.clone(), format!("SELECT 1 FROM {table} WHERE {} = ?1{case} AND \"id\" <> ?2 LIMIT 1", quoted("field name", &f.name)?)))
+        });
+        let unique = unique.collect::<Result<_, ServeError>>()?;
+        Ok(Self { fields, insert, select, select_ids, list, list_filtered, delete, referrers, unique })
     }
 
     /// The values of the stored row `id`, whose fields start at the column `first`; a field with no value has none.
@@ -245,6 +257,51 @@ fn read_field(row: &SqliteRow, at: usize, kind: &FieldKind) -> Option<Value> {
     }
 }
 
+/// Gives the table of `c` the indexes its unique fields need (WC-38d), and takes away those of fields that aren't unique any more. They are no
+/// part of the migration whose checksum must match, so a field may become unique, or stop, in a data folder that is already in use. Two rows
+/// that are alike already are named by their ids, never by the value, and nothing is changed.
+async fn keep_unique(pool: &SqlitePool, c: &Collection) -> Result<(), ServeError> {
+    let failed = |_| ServeError::new(format!("the unique fields of {:?} couldn't be kept by its table", c.name));
+    let wanted = unique_indexes(c);
+    let made: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ?1 AND sql IS NOT NULL")
+            .bind(c.name.clone())
+            .fetch_all(pool)
+            .await
+            .map_err(failed)?;
+    for (name, _) in made.iter().filter(|(name, sql)| name.ends_with(UNIQUE_SUFFIX) && !wanted.iter().any(|w| w.name == *name && w.sql == *sql)) {
+        prepared(&format!("DROP INDEX \"{name}\""), Vec::new()).execute(pool).await.map_err(failed)?;
+    }
+    for index in wanted.iter().filter(|w| !made.iter().any(|(name, sql)| w.name == *name && w.sql == *sql)) {
+        let Err(e) = prepared(&index.sql, Vec::new()).execute(pool).await else { continue };
+        let alike = match &e {
+            sqlx::Error::Database(db) if db.is_unique_violation() => {
+                let (table, field) = (quoted("collection name", &c.name)?, quoted("field name", &index.field)?);
+                let case = if c.field(&index.field).is_some_and(|f| f.kind == FieldKind::Email) { " COLLATE NOCASE" } else { "" };
+                let sql = format!(
+                    "SELECT min(\"id\"), max(\"id\") FROM {table} WHERE {field} IS NOT NULL GROUP BY {field}{case} HAVING count(*) > 1 LIMIT 1"
+                );
+                prepared(&sql, Vec::new()).fetch_optional(pool).await.map_err(failed)?
+            }
+            _ => None,
+        };
+        let id = |row: &SqliteRow, at: usize| row.try_get_unchecked::<String, _>(at).unwrap_or_default();
+        return Err(alike.map_or_else(
+            || failed(e),
+            |row| {
+                ServeError::new(format!(
+                    "the field {:?} of {:?} is unique now, and two rows already have the same: {} and {}. Take unique off it, change or remove one of them, and make it unique again",
+                    index.field,
+                    c.name,
+                    id(&row, 0),
+                    id(&row, 1)
+                ))
+            },
+        ));
+    }
+    Ok(())
+}
+
 impl Db {
     /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it, when the site has collections.
     /// The migration is written to `dir/migrations/0001_init.sql` first and run from there, so sqlx records its checksum: a data
@@ -289,6 +346,9 @@ impl Db {
                     dir.display()
                 ))
             })?;
+        }
+        for c in collections {
+            keep_unique(&pool, c).await?;
         }
         if sign_in {
             crate::people::create_tables(&pool)
@@ -339,13 +399,28 @@ impl Db {
         self.pool.begin().await.map_err(|e| fault(&e))
     }
 
+    /// The first unique field of `collection` whose value here is another row's already; `id` is the row the values are for, or empty for a new
+    /// one. The table's own index says it too: this is asked first, so that the refusal can name the field.
+    pub async fn taken(&self, tx: &mut Tx, collection: &str, id: &str, values: &BTreeMap<String, Option<Value>>) -> Result<Option<String>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        for (name, sql) in &table.unique {
+            let Some(value) = values.get(name).and_then(Option::as_ref) else { continue };
+            let kind = table.fields.iter().find(|(n, _)| n == name).map(|(_, k)| k).ok_or(DbFault::Other)?;
+            let binds = vec![to_bind(kind, Some(value)), Bind::Text(id.to_owned())];
+            if prepared(sql, binds).fetch_optional(&mut **tx).await.map_err(|e| fault(&e))?.is_some() {
+                return Ok(Some(name.clone()));
+            }
+        }
+        Ok(None)
+    }
+
     /// Stores a row of `collection`, one value per field (`None` for a field with none), and returns its new id.
-    pub async fn insert(&self, tx: &mut Tx, collection: &str, values: &BTreeMap<String, Value>) -> Result<String, DbFault> {
+    pub async fn insert(&self, tx: &mut Tx, collection: &str, values: &BTreeMap<String, Option<Value>>) -> Result<String, DbFault> {
         let table = self.tables.get(collection).ok_or(DbFault::Other)?;
         let id = new_id().map_err(|_| DbFault::Other)?;
         let mut binds = vec![Bind::Text(id.clone())];
         for (name, kind) in &table.fields {
-            binds.push(to_bind(kind, values.get(name)));
+            binds.push(to_bind(kind, values.get(name).and_then(Option::as_ref)));
         }
         prepared(&table.insert, binds).execute(&mut **tx).await.map_err(|e| fault(&e))?;
         Ok(id)

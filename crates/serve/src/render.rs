@@ -25,8 +25,8 @@ use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{
-    Element, Field, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, collections_shown, followed, hole_in,
-    page_has_data,
+    Element, Field, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag, collections_shown, followed,
+    hole_in, page_has_data,
 };
 
 use crate::ServeError;
@@ -87,6 +87,8 @@ struct Plan {
     grid: Option<GridPlan>,
     /// What the holes outside every repeat follow.
     follows: Follows,
+    /// The choice lists that offer rows (WC-38d), and which.
+    choices: Vec<(Vec<usize>, SelectRows)>,
 }
 
 /// What a path asks for.
@@ -147,11 +149,15 @@ impl DataPages {
             let mut repeats: Vec<Repeat> = Vec::new();
             let mut grid = None;
             let mut follows = Follows::new();
+            let mut choices = Vec::new();
             for (path, el) in elements(page) {
                 if let Some((by, field)) = hole_in(el).and_then(followed) {
                     // Document order: an element is in the last repeat met or in none.
                     let of = repeats.last_mut().filter(|r| path.starts_with(&r.path)).map_or(&mut follows, |r| &mut r.follows);
                     of.entry(by.to_owned()).or_default().insert(field.to_owned());
+                }
+                if let Tag::Select { rows: Some(rows), .. } = &el.tag {
+                    choices.push((path.clone(), rows.clone()));
                 }
                 if let Tag::MonthGrid { collection, field, title } = &el.tag
                     && grid.is_none()
@@ -176,7 +182,7 @@ impl DataPages {
                     });
                 }
             }
-            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows });
+            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
@@ -419,6 +425,15 @@ async fn gather(
             follow(st, fields_of(site, &repeat.collection), &repeat.follows, read).await?;
         }
         fill.repeats.insert(repeat.path.clone(), rows);
+    }
+    for (path, SelectRows { collection, label }) in &plan.choices {
+        let query = RowQuery { collection, filter: None, between: None, order: None, after: None, limit: st.data.max_rows };
+        let read = db_of(st, collection)?.read_rows(&query).await?.rows;
+        let words = |row| show_row(site, collection, row).remove(label).map(|s| s.text).unwrap_or_default();
+        let mut options: Vec<(String, String)> = read.iter().map(|(id, row)| (id.clone(), words(row))).collect();
+        // As a person looks for a name: capitals don't count.
+        options.sort_by_cached_key(|(id, words)| (words.to_lowercase(), id.clone()));
+        fill.options.insert(path.clone(), options);
     }
     if let Some(g) = &plan.grid {
         let grid = month_grid(st, g, query, db_of(st, &g.collection)?).await?;

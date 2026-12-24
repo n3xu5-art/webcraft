@@ -108,7 +108,7 @@ fn choice_list() -> Element {
     let choices = [("tea", "Tea"), ("cake", "Cake")]
         .map(|(value, words)| text(Tag::SelectOption { value: value.into() }, &format!("{words} choice"), words))
         .to_vec();
-    el(Tag::Select { name: "order".into(), id: None, required: false, from: None }, "Order").with_children(choices)
+    el(Tag::Select { name: "order".into(), id: None, required: false, from: None, rows: None }, "Order").with_children(choices)
 }
 
 /// A script for a form: Tab to the first field and read what it is called.
@@ -603,7 +603,7 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Label { control: None },
         input(InputKind::Text, "a"),
         Tag::Textarea { name: "a".into(), id: None, required: false, placeholder: None, value: None, from: None },
-        Tag::Select { name: "a".into(), id: None, required: false, from: None },
+        Tag::Select { name: "a".into(), id: None, required: false, from: None, rows: None },
         Tag::SelectOption { value: "a".into() },
         Tag::Submit,
         Tag::Carousel,

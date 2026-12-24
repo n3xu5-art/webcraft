@@ -192,18 +192,22 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             }
             note(ui, tr("Enter starts a new line. Tab leaves the field, and what you typed is kept."));
         }
-        Tag::Select { name, id, required, from } => {
+        Tag::Select { name, id, required, from, rows } => {
+            let rebuilt = |name: String, id, required| Tag::Select { name, id, required, from: from.clone(), rows: rows.clone() };
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
-                edits.push(Edit::Tag(Tag::Select { name: typed.trim().to_owned(), id: id.clone(), required: *required, from: from.clone() }));
+                edits.push(Edit::Tag(rebuilt(typed.trim().to_owned(), id.clone(), *required)));
             }
             if let Some(typed) = line(state, ui, "field-id", tr("Id (for a label to point at)"), id.as_deref().unwrap_or_default()) {
-                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: some(typed), required: *required, from: from.clone() }));
+                edits.push(Edit::Tag(rebuilt(name.clone(), some(typed), *required)));
             }
             if let Some(on) = tick(ui, tr("Required"), *required) {
-                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: id.clone(), required: on, from: from.clone() }));
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), on)));
             }
             comes_from(ui, from.as_deref());
-            note(ui, tr("Add choices with Insert, Element, Choice."));
+            match rows {
+                Some(rows) => note(ui, &format!("{} {}, {}", tr("The choices are the rows of"), rows.collection, rows.label)),
+                None => note(ui, tr("Add choices with Insert, Element, Choice.")),
+            }
         }
         Tag::SelectOption { value } => {
             if let Some(typed) = line(state, ui, "option-value", tr("Value sent when chosen"), value) {

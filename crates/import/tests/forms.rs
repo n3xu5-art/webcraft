@@ -176,6 +176,18 @@ fn a_choice_with_words_that_html_would_trim_is_tidied_and_a_choice_with_none_is_
 }
 
 #[test]
+fn a_first_choice_with_no_value_is_no_choice_made_and_a_later_one_sends_its_words() {
+    let (site, report) = read(
+        "<main><form action=\"/x\" method=\"post\"><label>S <select name=\"s\"><option value=\"\">Choose one</option><option value=\"a\">A</option>\
+         <option value=\"\">None of them</option></select></label><button>Go</button></form></main>",
+    );
+    let values: Vec<String> =
+        all(&site).into_iter().filter_map(|e| if let Tag::SelectOption { value } = &e.tag { Some(value.clone()) } else { None }).collect();
+    assert_eq!(values, ["", "a", "None of them"]);
+    assert!(mentions(&report, "None of them", "only the first choice"), "{:?}", report.items);
+}
+
+#[test]
 fn hostile_forms_never_panic_and_always_obey_the_rules() {
     let hostile = [
         "<form><form><form><input name=a><textarea name=b></textarea></form></form></form>",

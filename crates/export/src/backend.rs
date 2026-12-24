@@ -38,6 +38,9 @@ pub const OPENAPI: &str = "openapi.json";
 pub const SCHEMAS: &str = "schemas";
 /// The first migration.
 pub const MIGRATION: &str = "migrations/0001_init.sql";
+/// The second migration: the indexes of the fields that are unique. A file of its own, so that a database made before a field was unique can
+/// take it too. Written only when a field is.
+pub const UNIQUE: &str = "migrations/0002_unique.sql";
 /// The AsyncAPI document, for a site with messages.
 pub const ASYNCAPI: &str = "asyncapi.json";
 /// The folder of the per-service files.
@@ -57,12 +60,23 @@ pub fn files(site: &Site) -> Vec<OutFile> {
         out.push(OutFile { path: format!("{SCHEMAS}/{}.schema.json", c.name), contents: pretty(&collection_schema(c)) });
     }
     out.push(OutFile { path: MIGRATION.to_owned(), contents: migration(site) });
+    let unique = |collections: &mut dyn Iterator<Item = &Collection>| {
+        let lines: String = collections.flat_map(unique_indexes).map(|i| format!("{};\n", i.sql)).collect();
+        (!lines.is_empty())
+            .then(|| format!("-- Written by WebCraft from the site's backend. 0002: the fields no two rows may have alike.\n\n{lines}"))
+    };
+    if let Some(contents) = unique(&mut site.backend.collections.iter()) {
+        out.push(OutFile { path: UNIQUE.to_owned(), contents });
+    }
     if let Some(doc) = asyncapi(site) {
         out.push(OutFile { path: ASYNCAPI.to_owned(), contents: pretty(&doc) });
     }
     for service in &site.backend.services {
         out.push(OutFile { path: format!("{SERVICES}/{}/{OPENAPI}", service.id), contents: pretty(&openapi_of(site, Some(service))) });
         out.push(OutFile { path: format!("{SERVICES}/{}/{MIGRATION}", service.id), contents: migration_of(site, Some(service)) });
+        if let Some(contents) = unique(&mut service.collections.iter().filter_map(|c| site.backend.collection(c))) {
+            out.push(OutFile { path: format!("{SERVICES}/{}/{UNIQUE}", service.id), contents });
+        }
     }
     // The interface a component implements travels with the export, so a component can be built without WebCraft's source (WC-27a).
     if crate::components::has_components(site) {
@@ -380,6 +394,29 @@ pub fn migration_of(site: &Site, service: Option<&Service>) -> String {
     }
     sql
 }
+
+/// The index that keeps one field unique.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UniqueIndex {
+    pub field: String,
+    /// Its name, `<collection>.<field>.unique`: no name of a site's has a dot, so it is nobody else's.
+    pub name: String,
+    /// The statement that makes it, with no `;`.
+    pub sql: String,
+}
+
+/// The indexes that keep the unique fields of `c` (WC-38d). Rows with no value aren't alike to SQL, and an email's capitals don't count.
+pub fn unique_indexes(c: &Collection) -> Vec<UniqueIndex> {
+    let made = |f: &Field| {
+        let name = format!("{}.{}{UNIQUE_SUFFIX}", c.name, f.name);
+        let case = if f.kind == FieldKind::Email { " COLLATE NOCASE" } else { "" };
+        UniqueIndex { sql: format!("CREATE UNIQUE INDEX \"{name}\" ON \"{}\" (\"{}\"{case})", c.name, f.name), field: f.name.clone(), name }
+    };
+    c.fields.iter().filter(|f| f.unique).map(made).collect()
+}
+
+/// How the name of every [`UniqueIndex`] ends.
+pub const UNIQUE_SUFFIX: &str = ".unique";
 
 /// The AsyncAPI 3.0 document for the site's messages, or `None` when no flow takes a message and none sends one.
 ///

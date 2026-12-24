@@ -122,9 +122,9 @@ responsible for the people whose details you put in it: read where the details a
 2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
-5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal.
-6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day.
-
+5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal. Adding someone else with the same email is refused.
+6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal"
+   in Deals adds one for any contact, chosen by name.
 7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 
@@ -132,4 +132,4 @@ responsible for the people whose details you put in it: read where the details a
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
 mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** search, total the deals, choose a contact from a list, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** search, total the deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

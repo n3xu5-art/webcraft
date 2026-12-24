@@ -7940,7 +7940,36 @@
                   "type": "p"
                 },
                 "name": "Text",
-                "text": "Every deal, by the month an answer is expected. To add one, open its contact.",
+                "text": "Every deal, by the month an answer is expected.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "a",
+                  "value": {
+                    "href": {
+                      "type": "page",
+                      "value": "deal-add"
+                    }
+                  }
+                },
+                "name": "Add a deal link",
+                "text": "Add a deal",
                 "layout": {
                   "type": "flow"
                 },
@@ -8341,6 +8370,1052 @@
                     ]
                   }
                 ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "sales"
+        }
+      },
+      {
+        "slug": "deal-add",
+        "title": "Add a deal",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "row",
+                "gap": 16.0,
+                "wrap": true,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "spaceBetween",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "ul"
+                    },
+                    "name": "Links",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 28.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "center"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "leads"
+                                }
+                              }
+                            },
+                            "name": "Requests link",
+                            "text": "Requests",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "contacts"
+                                }
+                              }
+                            },
+                            "name": "Contacts link",
+                            "text": "Contacts",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "deals"
+                                }
+                              }
+                            },
+                            "name": "Deals link",
+                            "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "calendar"
+                                }
+                              }
+                            },
+                            "name": "Calendar link",
+                            "text": "Calendar",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "signOut"
+                },
+                "name": "Sign out button",
+                "text": "Sign out",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 24.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "start",
+                "cross": "stretch"
+              }
+            },
+            "width": {
+              "type": "max",
+              "value": 760.0
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Add a deal",
+                "text": "Add a deal",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "form",
+                  "value": {
+                    "action": "/deals/new",
+                    "flow": "new_deal"
+                  }
+                },
+                "name": "Deal form",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Who it is with label",
+                    "text": "Who it is with",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "select",
+                          "value": {
+                            "name": "contact",
+                            "required": true,
+                            "rows": {
+                              "collection": "contacts",
+                              "label": "name"
+                            }
+                          }
+                        },
+                        "name": "Contact field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": ""
+                              }
+                            },
+                            "name": "No choice",
+                            "text": "Choose a contact",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "What it is for label",
+                    "text": "What it is for",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "text",
+                            "name": "title",
+                            "required": true
+                          }
+                        },
+                        "name": "Title field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Amount label",
+                    "text": "Amount",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "number",
+                            "name": "amount",
+                            "required": true,
+                            "min": "0"
+                          }
+                        },
+                        "name": "Amount field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Stage label",
+                    "text": "Stage",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "select",
+                          "value": {
+                            "name": "stage",
+                            "required": true
+                          }
+                        },
+                        "name": "Stage field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": "New"
+                              }
+                            },
+                            "name": "New",
+                            "text": "New",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": "Talking"
+                              }
+                            },
+                            "name": "Talking",
+                            "text": "Talking",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": "Quoted"
+                              }
+                            },
+                            "name": "Quoted",
+                            "text": "Quoted",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": "Won"
+                              }
+                            },
+                            "name": "Won",
+                            "text": "Won",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "option",
+                              "value": {
+                                "value": "Lost"
+                              }
+                            },
+                            "name": "Lost",
+                            "text": "Lost",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Day you expect an answer label",
+                    "text": "Day you expect an answer",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "date",
+                            "name": "expected",
+                            "required": true
+                          }
+                        },
+                        "name": "Expected field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "submit"
+                    },
+                    "name": "Send button",
+                    "text": "Add deal",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "If they are new",
+                "text": "Not in the list? Add them to Contacts first.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "a",
+                  "value": {
+                    "href": {
+                      "type": "page",
+                      "value": "contacts"
+                    }
+                  }
+                },
+                "name": "Contacts link",
+                "text": "Contacts",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "a",
+                  "value": {
+                    "href": {
+                      "type": "page",
+                      "value": "deals"
+                    }
+                  }
+                },
+                "name": "Back to the deals link",
+                "text": "Back to the deals",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
               }
             ]
           }
@@ -10107,6 +11182,77 @@
                       "type": "label",
                       "value": {}
                     },
+                    "name": "Who it is with label",
+                    "text": "Who it is with",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "select",
+                          "value": {
+                            "name": "contact",
+                            "required": true,
+                            "rows": {
+                              "collection": "contacts",
+                              "label": "name"
+                            },
+                            "from": "contact"
+                          }
+                        },
+                        "name": "Contact field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
                     "name": "What it is for label",
                     "text": "What it is for",
                     "layout": {
@@ -11417,7 +12563,8 @@
               "name": "email",
               "kind": {
                 "type": "email"
-              }
+              },
+              "unique": true
             },
             {
               "name": "phone",
@@ -12201,7 +13348,7 @@
           }
         },
         {
-          "id": "change_deal",
+          "id": "new_deal",
           "trigger": {
             "type": "form"
           },
@@ -12213,10 +13360,10 @@
                 "type": "validate",
                 "fields": [
                   {
-                    "name": "deal",
+                    "name": "contact",
                     "kind": {
                       "type": "ref",
-                      "collection": "deals"
+                      "collection": "contacts"
                     },
                     "required": true
                   },
@@ -12264,6 +13411,157 @@
                   "node": "trigger",
                   "output": "amount"
                 },
+                "contact": {
+                  "node": "trigger",
+                  "output": "contact"
+                },
+                "expected": {
+                  "node": "trigger",
+                  "output": "expected"
+                },
+                "stage": {
+                  "node": "trigger",
+                  "output": "stage"
+                },
+                "title": {
+                  "node": "trigger",
+                  "output": "title"
+                }
+              },
+              "next": {
+                "next": "store"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "deals"
+              },
+              "inputs": {
+                "amount": {
+                  "node": "check",
+                  "output": "amount"
+                },
+                "contact": {
+                  "node": "check",
+                  "output": "contact"
+                },
+                "expected": {
+                  "node": "check",
+                  "output": "expected"
+                },
+                "stage": {
+                  "node": "check",
+                  "output": "stage"
+                },
+                "title": {
+                  "node": "check",
+                  "output": "title"
+                }
+              },
+              "next": {
+                "next": "open"
+              }
+            },
+            {
+              "id": "open",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "deal",
+                  "values": {
+                    "id": {
+                      "node": "store",
+                      "output": "id"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "sales"
+          }
+        },
+        {
+          "id": "change_deal",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "deal",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "deals"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "contact",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "contacts"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "title",
+                    "kind": {
+                      "type": "text",
+                      "max": 120
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "amount",
+                    "kind": {
+                      "type": "number",
+                      "min": 0.0
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "stage",
+                    "kind": {
+                      "type": "choice",
+                      "options": [
+                        "New",
+                        "Talking",
+                        "Quoted",
+                        "Won",
+                        "Lost"
+                      ]
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "expected",
+                    "kind": {
+                      "type": "date"
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "amount": {
+                  "node": "trigger",
+                  "output": "amount"
+                },
+                "contact": {
+                  "node": "trigger",
+                  "output": "contact"
+                },
                 "deal": {
                   "node": "trigger",
                   "output": "deal"
@@ -12295,6 +13593,10 @@
                 "amount": {
                   "node": "check",
                   "output": "amount"
+                },
+                "contact": {
+                  "node": "check",
+                  "output": "contact"
                 },
                 "expected": {
                   "node": "check",

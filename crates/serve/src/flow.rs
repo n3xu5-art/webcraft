@@ -105,7 +105,16 @@ fn db_stop(node: &str, f: DbFault) -> Stop {
         DbFault::Busy => Stop::Busy,
         DbFault::NotFound => Stop::NotFound,
         DbFault::Referred => Stop::Refused(Refusal::new("", "Other things here still refer to this, so it wasn't removed. Remove those first.")),
+        DbFault::Gone => Stop::Refused(Refusal::new("", "Something this refers to isn't here any more. Choose another.")),
         other => fault(node, other.word()),
+    }
+}
+
+/// Stops a flow that would store a value another row has, in a field that is unique (WC-38d).
+fn free(taken: Result<Option<String>, DbFault>, node: &str) -> Result<(), Stop> {
+    match taken.map_err(|f| db_stop(node, f))? {
+        Some(field) => Err(Stop::Refused(Refusal::new(&field, "is the same as one that is already here, and no two may be alike"))),
+        None => Ok(()),
     }
 }
 
@@ -334,7 +343,7 @@ impl<'a> Run<'a> {
                 for f in &table.fields {
                     match self.input(node, &f.name) {
                         Some(v) if fits(&f.kind, &v) => {
-                            values.insert(f.name.clone(), v);
+                            values.insert(f.name.clone(), Some(v));
                         }
                         Some(_) => return Err(fault(id, "a value doesn't fit its field")),
                         None if f.required => return Err(fault(id, "a field of the row has nothing wired to it")),
@@ -342,6 +351,7 @@ impl<'a> Run<'a> {
                     }
                 }
                 let (db, tx) = self.tx(id).await?;
+                free(db.taken(tx, collection, "", &values).await, id)?;
                 let row = db.insert(tx, collection, &values).await.map_err(|f| db_stop(id, f))?;
                 self.put(id, "id", Value::Text(row));
             }
@@ -370,6 +380,7 @@ impl<'a> Run<'a> {
                     };
                 }
                 let (db, tx) = self.tx(id).await?;
+                free(db.taken(tx, collection, &row, &values).await, id)?;
                 db.update(tx, collection, &row, &values).await.map_err(|f| db_stop(id, f))?;
                 self.put(id, "id", Value::Text(row));
             }

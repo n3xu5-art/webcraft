@@ -33,7 +33,8 @@ use serde::{Deserialize, Serialize};
 use crate::auth::access_ok;
 use crate::backend::{BackendError, fields_ok};
 use crate::{
-    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, NodeKind, Page, Response, Site, Tag, assignable, inputs_of, kind_word,
+    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, NodeKind, Page, Response, SelectRows, Site, Tag, assignable, inputs_of,
+    kind_word,
 };
 
 /// The most inputs a page declares.
@@ -152,7 +153,7 @@ pub fn hole_of_src(src: &str) -> Option<&str> {
 /// Whether the element is itself a hole, a repeat, or has a hole in its address or source: what makes a page need `serve`.
 fn is_data_element(el: &Element) -> bool {
     match &el.tag {
-        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Row { .. } } => true,
+        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Row { .. } } | Tag::Select { rows: Some(_), .. } => true,
         _ => hole_in(el).is_some(),
     }
 }
@@ -191,15 +192,16 @@ pub fn site_has_data(site: &Site) -> bool {
         || site.pages.iter().any(|p| !p.inputs.is_empty() || page_has_data(p))
 }
 
-/// Whether a field that a person fills in starts from a hole (WC-38c). An older build would open such a site and drop that, so the file says
-/// it needs version 3 ([`crate::file::file_version`]).
-pub fn site_has_starts(site: &Site) -> bool {
+/// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows, or a collection's field is unique (WC-38d).
+/// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
+pub fn site_needs_version_3(site: &Site) -> bool {
     let visible = |el: &Element| match &el.tag {
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
-        Tag::Textarea { from, .. } | Tag::Select { from, .. } => from.is_some(),
+        Tag::Textarea { from, .. } => from.is_some(),
+        Tag::Select { from, rows, .. } => from.is_some() || rows.is_some(),
         _ => false,
     };
-    site.pages.iter().any(|p| walk(&p.body).any(visible))
+    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique) || site.pages.iter().any(|p| walk(&p.body).any(visible))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.
@@ -301,11 +303,14 @@ fn scoped<'a>(backend: &'a Backend, page: &'a Page) -> impl Iterator<Item = (&'a
     })
 }
 
-/// The collections a page shows values of: an item page's, each repeat's and month grid's, and each a hole reaches by a reference. A
+/// The collections a page shows values of: an item page's, each repeat's, month grid's and choice list's, and each a hole reaches by a reference. A
 /// name may come more than once. The page is at least as strict as every one's `shown_to`; `serve` asks it again when it draws a page.
 pub fn collections_shown<'a>(site: &'a Site, page: &'a Page) -> Vec<&'a str> {
     let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
     for (el, scope, _) in scoped(&site.backend, page) {
+        if let Tag::Select { rows: Some(rows), .. } = &el.tag {
+            shown.push(&rows.collection);
+        }
         match &el.tag {
             Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } => shown.push(collection),
             _ => {
@@ -385,6 +390,9 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         if let Tag::A { href: Href::Row { page: to, row } } = &el.tag {
             row_link_ok(site, page, &scope, to, row).or_else(|why| fail(place.clone(), why))?;
         }
+        if let Tag::Select { rows: Some(rows), .. } = &el.tag {
+            select_rows_ok(site, page, &place, el, rows)?;
+        }
         if let Tag::MonthGrid { collection, field, title } = &el.tag {
             grids = grids.saturating_add(1);
             month_grid_ok(site, page, &place, (collection, field, title), in_repeat, grids)?;
@@ -448,13 +456,23 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
 fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
     use FieldKind as K;
     let kind = &found.kind;
-    let has = |options: &[String]| {
-        let missing = |wanted: &[String]| wanted.iter().find(|w| !options.contains(w)).cloned();
-        match kind {
-            K::Choice { options: wanted } => {
-                missing(wanted).map_or(Ok(()), |w| Err(format!("which may be {w:?}, and that isn't one of the choices")))
+    let has = |options: &[String], rows: Option<&SelectRows>| {
+        match (kind, rows) {
+            (K::Ref { collection }, Some(rows)) if *collection == rows.collection => {}
+            (_, Some(rows)) => return Err(format!("which is {}: this choice list starts from a row of {:?}", kind_word(kind), rows.collection)),
+            (K::Choice { options: wanted }, None) => {
+                if let Some(w) = wanted.iter().find(|w| !options.contains(w)) {
+                    return Err(format!("which may be {w:?}, and that isn't one of the choices"));
+                }
             }
-            _ => Err(format!("which is {}: a list of choices starts from a choice", kind_word(kind))),
+            _ => return Err(format!("which is {}: a list of choices starts from a choice", kind_word(kind))),
+        }
+        // A browser chooses the first option when none is chosen, so a value left out would become that one.
+        if found.required || options.iter().any(String::is_empty) {
+            Ok(())
+        } else {
+            Err("which may be empty: a choice list always has one chosen, so give it a first option with an empty value, or make the field required"
+                .to_owned())
         }
     };
     let (fits, holds) = match &el.tag {
@@ -469,7 +487,7 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
         Tag::Input { kind: InputKind::Radio, .. } => (matches!(kind, K::Choice { .. }), "radio buttons start from a choice"),
         Tag::Input { .. } => (matches!(kind, K::Text { .. } | K::Email | K::Url), "a text field holds one line of text"),
         Tag::Textarea { .. } => (matches!(kind, K::Text { .. } | K::LongText { .. }), "a text area holds text"),
-        Tag::Select { .. } => {
+        Tag::Select { rows, .. } => {
             let options: Vec<String> = el
                 .children
                 .iter()
@@ -478,16 +496,32 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
                     _ => None,
                 })
                 .collect();
-            has(&options)?;
-            if !found.required {
-                // A browser chooses the first option when none is chosen, so an empty value would become that one.
-                return Err("which may be empty: a choice list always has one chosen, so use radio buttons, or make the field required".to_owned());
-            }
+            has(&options, rows.as_ref())?;
             (true, "")
         }
         _ => return Ok(()),
     };
     if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
+}
+
+/// A choice list of rows (WC-38d): the collection is one the page may show, each option gets words from a field that every row fills in, and
+/// the list's own options are at most the empty one, since any other value names no row.
+fn select_rows_ok(site: &Site, page: &Page, place: &str, el: &Element, rows: &SelectRows) -> Result<(), BackendError> {
+    use FieldKind as K;
+    let SelectRows { collection, label } = rows;
+    let Some(c) = site.backend.collection(collection) else {
+        return fail(place, format!("a choice list offers rows of the collection {collection:?}, which the site doesn't have"));
+    };
+    let Some(field) = c.field(label) else {
+        return fail(place, format!("a choice list names the rows of {collection:?} by {label:?}, which isn't a field of it"));
+    };
+    if !field.required || !matches!(field.kind, K::Text { .. } | K::Email | K::Url | K::Choice { .. } | K::Date | K::DateTime) {
+        return fail(place, format!("a choice list names the rows of {collection:?} by {label:?}, which must be required and one short value"));
+    }
+    if el.children.iter().any(|c| !matches!(&c.tag, Tag::SelectOption { value } if value.is_empty())) {
+        return fail(place, format!("a choice list offers rows of {collection:?}, so its only other option is one with an empty value"));
+    }
+    shown_to_page(place, page, c)
 }
 
 /// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it.

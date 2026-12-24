@@ -19,13 +19,17 @@ const PASSWORD: &str = "correct horse battery staple";
 /// The id of no row, shaped as one.
 const NOBODY: &str = "00000000000000000000000000000000";
 /// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed and its contact were there.
-const STAFF: [(&str, &[(&str, &str)]); 8] = [
+const STAFF: [(&str, &[(&str, &str)]); 9] = [
     ("/contacts/add", &[("name", "Ada Park")]),
     ("/contacts/log", &[("contact", NOBODY), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
     ("/deals/add", &[("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
+    ("/deals/new", &[("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
     ("/contacts/change", &[("contact", NOBODY), ("name", "Ada Park")]),
     ("/contacts/remove", &[("contact", NOBODY)]),
-    ("/deals/change", &[("deal", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "Won"), ("expected", "2027-02-10")]),
+    (
+        "/deals/change",
+        &[("deal", NOBODY), ("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "Won"), ("expected", "2027-02-10")],
+    ),
     ("/deals/remove", &[("deal", NOBODY)]),
     ("/requests/remove", &[("request", NOBODY)]),
 ];
@@ -288,6 +292,7 @@ async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
             "/leads.html",
             "/contacts.html",
             "/deals.html",
+            "/deal-add.html",
             "/calendar.html",
             ada.as_str(),
             &format!("/contact-edit/{id}"),
@@ -344,7 +349,9 @@ async fn nothing_is_kept_or_changed_for_a_row_that_is_not_there() {
     let s = crm("crm-missing").await;
     let kit = s.seller("kit").await;
     for (path, sent) in STAFF.iter().filter(|(path, _)| *path != "/contacts/add") {
-        assert_eq!(s.post(path, &kit, sent).await.status, 404, "{path}");
+        // A contact that was chosen from a list and has gone since is said in words: the list can be opened again.
+        let status = if *path == "/deals/new" { 400 } else { 404 };
+        assert_eq!(s.post(path, &kit, sent).await.status, status, "{path}");
     }
     assert_eq!((s.count("activities").await, s.count("deals").await), (0, 0));
     assert_eq!(s.get(&format!("/contact/{NOBODY}"), &kit).await.status, 404);
@@ -412,14 +419,71 @@ async fn a_contact_and_a_deal_are_changed_from_what_they_hold() {
 
     let edit = format!("/deal-edit/{deal}");
     let mut form = s.as_opened(&edit, &kit).await;
-    let held = [("deal", deal.as_str()), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
+    let held = [
+        ("deal", deal.as_str()),
+        ("contact", &id),
+        ("title", "Spring posters"),
+        ("amount", "120.5"),
+        ("stage", "Quoted"),
+        ("expected", "2027-02-10"),
+    ];
     assert_eq!(form.1, held.map(|(k, v)| (k.to_owned(), v.to_owned())));
     set(&mut form, "stage", "Won");
     assert_eq!(s.send(&kit, &form).await.header("location"), Some(format!("/deal/{deal}").as_str()));
     let page = s.get(&format!("/deal/{deal}"), &kit).await.text();
-    // Its contact was not in the form, and stays.
+    // Its contact was chosen when the form opened, and stays.
     assert!(page.contains("Won") && page.contains(&format!("<a href=\"{ada}\">Ada Reyes</a>")), "{page}");
     assert_eq!((s.count("contacts").await, s.count("deals").await), (1, 1));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_deal_is_added_for_a_contact_chosen_by_name_and_given_to_another() {
+    let s = crm("crm-choose").await;
+    let kit = s.seller("kit").await;
+    let (cy, ada) = (s.contact(&kit, "Cy Bell").await, s.contact(&kit, "ada park").await);
+    let id = |at: &str| at.rsplit('/').next().expect("an id").to_owned();
+    let page = s.get("/deal-add.html", &kit).await;
+    s.follow_all("/deal-add.html", &page, &kit).await;
+    let page = page.text();
+    let places: Vec<Option<usize>> =
+        ["Choose a contact".to_owned(), format!("{}\">ada park", id(&ada)), format!("{}\">Cy Bell", id(&cy))].iter().map(|t| page.find(t)).collect();
+    assert!(places.iter().all(Option::is_some) && places.is_sorted(), "nobody first, then by name: {page}");
+
+    let mut form = s.as_opened("/deal-add.html", &kit).await;
+    for (name, value) in [("title", "Zine run"), ("amount", "80"), ("stage", "New"), ("expected", "2027-03-02")] {
+        set(&mut form, name, value);
+    }
+    let sent = s.send(&kit, &form).await;
+    assert_eq!((sent.status, s.count("deals").await), (400, 0), "nobody was chosen: {}", sent.text());
+    set(&mut form, "contact", &id(&ada));
+    let sent = s.send(&kit, &form).await;
+    let deal = sent.header("location").expect("the deal's page").to_owned();
+    assert!(sent.status == 303 && s.get(&deal, &kit).await.text().contains(&format!("<a href=\"{ada}\">ada park</a>")), "{}", sent.text());
+
+    let mut form = s.as_opened(&deal.replace("/deal/", "/deal-edit/"), &kit).await;
+    set(&mut form, "contact", &id(&cy));
+    assert_eq!(s.send(&kit, &form).await.header("location"), Some(deal.as_str()));
+    assert!(s.get(&deal, &kit).await.text().contains(&format!("<a href=\"{cy}\">Cy Bell</a>")));
+    assert!(!s.get(&ada, &kit).await.text().contains("Zine run"), "it moved");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn nobody_is_a_contact_twice() {
+    let s = crm("crm-twice").await;
+    let kit = s.seller("kit").await;
+    let add =
+        async |name: &str, email: &str| s.post("/contacts/add", &kit, &[("name", name), ("company", ""), ("email", email), ("phone", "")]).await;
+    assert_eq!(add("Ada Park", "ada@example.org").await.status, 303);
+    let again = add("Ada P.", "Ada@Example.org").await;
+    assert!(again.status == 400 && again.text().contains("email is the same as one that is already here"), "{}", again.text());
+    // Two people whose email nobody knows yet are two people.
+    let bo = add("Bo Reyes", "").await.header("location").expect("a page").to_owned();
+    assert_eq!(add("Cy Bell", "").await.status, 303);
+    let mut form = s.as_opened(&bo.replace("/contact/", "/contact-edit/"), &kit).await;
+    set(&mut form, "email", "ada@example.org");
+    assert_eq!((s.send(&kit, &form).await.status, s.count("contacts").await), (400, 3));
     s.running.stop().await;
 }
 
