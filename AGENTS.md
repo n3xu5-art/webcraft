@@ -125,6 +125,9 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
   model rather than checking for them later.
 - **Hostile input.** Designs come from files people send. Refuse unsafe link schemes, bad page
   names, non-numbers and over-deep trees with an `ExportError`; never panic.
+- **Code skinny, tests fat.** Write the least code that does the job, and test its behaviour
+  thoroughly, including the ways it can fail. Fat means more behaviour covered, not more lines or
+  repeated tests (shared rule 27).
 - **Names users see** follow `standards/naming.md` in `storytold/craft-contrib`: no other
   company's product names in the interface, only factual format statements ("opens .html files").
 - No new crates without saying why in the commit; check craft-libs first (shared rule 9).
