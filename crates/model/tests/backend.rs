@@ -649,7 +649,8 @@ fn a_form_names_a_flow_that_exists_and_takes_a_form() {
 fn a_file_with_a_broken_backend_is_refused() {
     let mut s = contact();
     s.backend.flows[0].nodes[1].inputs.insert("name".into(), Input::wire("trigger", "email"));
-    let text = serde_json::to_string(&webcraft_model::file::SiteFile { format: "webcraft".into(), version: 1, site: s }).expect("json");
+    let text = serde_json::to_string(&webcraft_model::file::SiteFile { format: "webcraft".into(), version: 1, parts: Default::default(), site: s })
+        .expect("json");
     match from_json(&text) {
         Err(FileError::BadBackend(why)) => assert!(why.contains("takes text of up to 100 characters, and trigger.email is an email"), "{why}"),
         other => panic!("not refused: {other:?}"),

@@ -207,7 +207,7 @@ proptest! {
     /// random site often breaks the content rules).
     #[test]
     fn every_site_matches_the_schema(s in site()) {
-        let file = SiteFile { format: "webcraft".into(), version: 1, site: s };
+        let file = SiteFile { format: "webcraft".into(), version: 1, parts: Default::default(), site: s };
         let value = serde_json::to_value(&file).expect("serialises");
         let checked = validate(&file_schema(), &value);
         prop_assert!(checked.is_ok(), "{checked:?} for {value}");

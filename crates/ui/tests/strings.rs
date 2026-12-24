@@ -10,6 +10,9 @@ use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
 const NOT_SHOWN: &[(&str, &str)] = &[
+    // Parts that pages share (WC-39).
+    ("{label} ({})", "format template of a layer's name and a tr(…) word"),
+    ("part", "the key of a text field"),
     // The web build (WC-18a1).
     ("publish", "a Cargo feature name in a cfg"),
     ("publish_off.rs", "a module's file name"),

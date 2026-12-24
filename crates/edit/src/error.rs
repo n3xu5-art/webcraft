@@ -100,6 +100,8 @@ pub enum EditError {
     /// The command would leave the site's mirrors, or what an element is shown on, breaking a rule (`webcraft_model::mirrors_ok`), or names a
     /// mirror that isn't there; holds the sentence.
     Mirror(String),
+    /// The parts that pages share would break their rule (`webcraft_model::parts_ok`); holds the sentence.
+    Part(String),
     /// The command would leave a video that breaks its rule (its id, title or poster).
     Video(VideoError),
     /// A Markdown element is longer than one may be (`webcraft_model::markdown_ok`); holds the sentence.
@@ -179,9 +181,12 @@ impl fmt::Display for EditError {
             EditError::Code(err) => write!(f, "{err}"),
             EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
             EditError::Review(err) => write!(f, "{err}"),
-            EditError::Protected(why) | EditError::Handover(why) | EditError::Canary(why) | EditError::Mirror(why) | EditError::ThirdParty(why) => {
-                f.write_str(why)
-            }
+            EditError::Protected(why)
+            | EditError::Handover(why)
+            | EditError::Canary(why)
+            | EditError::Mirror(why)
+            | EditError::Part(why)
+            | EditError::ThirdParty(why) => f.write_str(why),
             EditError::Video(err) => write!(f, "{err}"),
             EditError::Markdown(why) => write!(f, "{why}"),
             EditError::Media(why) => write!(f, "{why}"),

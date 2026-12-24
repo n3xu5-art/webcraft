@@ -246,6 +246,9 @@ fn label_of(element: &Element) -> String {
         label.push_str(&excerpt(text));
         label.push(QUOTE);
     }
+    if element.part.is_some() {
+        label = format!("{label} ({})", tr("shared"));
+    }
     label
 }
 

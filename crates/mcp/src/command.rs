@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::model::{agent_model_defs, component_file, component_sha256, version_id};
+use crate::model::{agent_model_defs, component_file, component_sha256, part_name, version_id};
 use crate::parts::{DIALECT, array, boolean, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
 
 /// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
@@ -179,6 +179,12 @@ pub fn command_schema() -> Value {
             json!({"path": p(), "on": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "main and mirrors' ids; empty for every version."})}),
             &["path", "on"],
             "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
+        ),
+        command(
+            "setPart",
+            json!({"path": p(), "part": nullable(part_name())}),
+            &["path", "part"],
+            "Makes an element a part that pages share, with every element of the site that is the same as it: from then on a change of one, by any command, is a change of all in the same undo step. Of a part, the new name of all its copies. null makes this copy an element of its own page again. To put a part on another page, add {\"part\": \"its-name\"}. Refused when another part has the name, when the element is in a part or holds one, and while the site is handed over.",
         ),
         command(
             "setIslandScripts",

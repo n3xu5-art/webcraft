@@ -219,109 +219,14 @@
       "type": "string"
     },
     "element": {
-      "additionalProperties": false,
-      "description": "One element of a page.",
-      "properties": {
-        "at": {
-          "additionalProperties": {
-            "$ref": "#/$defs/overrides"
-          },
-          "description": "Overrides from a breakpoint up, by breakpoint id.",
-          "type": "object"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/wholeElement"
         },
-        "children": {
-          "items": {
-            "$ref": "#/$defs/element"
-          },
-          "type": "array"
-        },
-        "drawn": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/rect"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "entry": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/entryRef"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "height": {
-          "$ref": "#/$defs/length"
-        },
-        "layout": {
-          "$ref": "#/$defs/layout"
-        },
-        "name": {
-          "description": "The layer name.",
-          "type": "string"
-        },
-        "review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/reviewMark"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "role": {
-          "$ref": "#/$defs/role"
-        },
-        "shownOn": {
-          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
-          "items": {
-            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
-            "maxLength": 32,
-            "minLength": 1,
-            "pattern": "^[a-z0-9-]+$",
-            "type": "string"
-          },
-          "maxItems": 9,
-          "type": "array"
-        },
-        "style": {
-          "$ref": "#/$defs/style"
-        },
-        "tag": {
-          "$ref": "#/$defs/tag"
-        },
-        "text": {
-          "anyOf": [
-            {
-              "description": "Text inside the element, before its children.",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "width": {
-          "$ref": "#/$defs/length"
+        {
+          "$ref": "#/$defs/place"
         }
-      },
-      "required": [
-        "tag",
-        "name",
-        "layout",
-        "width",
-        "height",
-        "style",
-        "at",
-        "children"
-      ],
-      "type": "object"
+      ]
     },
     "entryRef": {
       "additionalProperties": false,
@@ -2404,6 +2309,31 @@
       ],
       "description": "A colour, or {\"token\": id} for a colour the site names."
     },
+    "place": {
+      "additionalProperties": false,
+      "description": "A place for a part that the site has: the part stands here, the same as everywhere else. A file has each part once, in parts, and a place wherever it stands; an add command takes one too.",
+      "properties": {
+        "drawn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "part": {
+          "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "part"
+      ],
+      "type": "object"
+    },
     "profile": {
       "description": "The profile the site holds itself to. none is the default and is left out of the file. onion is a hidden service for Tor: no script (no code in the pages, no video, no review layer), nothing loaded from another origin, no sign-in provider on another origin, and a policy that allows nothing else. It proves what WebCraft writes and serves, not your Tor or your server.",
       "enum": [
@@ -4391,6 +4321,123 @@
           "type": "object"
         }
       ]
+    },
+    "wholeElement": {
+      "additionalProperties": false,
+      "description": "One element of a page.",
+      "properties": {
+        "at": {
+          "additionalProperties": {
+            "$ref": "#/$defs/overrides"
+          },
+          "description": "Overrides from a breakpoint up, by breakpoint id.",
+          "type": "object"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "type": "array"
+        },
+        "drawn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/entryRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "$ref": "#/$defs/length"
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "name": {
+          "description": "The layer name.",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+              "pattern": "^[a-z0-9-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reviewMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "shownOn": {
+          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "style": {
+          "$ref": "#/$defs/style"
+        },
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "description": "Text inside the element, before its children.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "$ref": "#/$defs/length"
+        }
+      },
+      "required": [
+        "tag",
+        "name",
+        "layout",
+        "width",
+        "height",
+        "style",
+        "at",
+        "children"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4400,11 +4447,23 @@
     "format": {
       "const": "webcraft"
     },
+    "parts": {
+      "additionalProperties": {
+        "$ref": "#/$defs/wholeElement"
+      },
+      "description": "The parts that pages share, each once: a header, a footer, anything that is the same wherever it stands. A page has a place, {\"part\": \"header\"}, where one stands. A part holds no other, and a part that stands nowhere is refused. Left out when the site has none.",
+      "propertyNames": {
+        "description": "The name of a part that pages share: a-z, 0-9 and -. This element is a copy of it, the same as every other.",
+        "pattern": "^[a-z0-9-]+$",
+        "type": "string"
+      },
+      "type": "object"
+    },
     "site": {
       "$ref": "#/$defs/site"
     },
     "version": {
-      "description": "The file version; this release writes 3 for a site with a field that a person fills in and that starts from the site's data, 2 for another site with services, pages that show data, mirrors or stylesheet code, and 1 for every other, and reads up to 3.",
+      "description": "The file version; this release writes 3 for a site with parts that pages share, or with a field that a person fills in and that starts from the site's data, 2 for another site with services, pages that show data, mirrors or stylesheet code, and 1 for every other, and reads up to 3.",
       "enum": [
         1,
         2,

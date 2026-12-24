@@ -220,6 +220,9 @@ struct Node {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+    /// The part that pages share which this is a copy of: a change in it is a change on every page that has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part: Option<String>,
     children: Vec<Node>,
 }
 
@@ -398,6 +401,7 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::SetProfile { .. } => tr("Changed the site's profile.").to_owned(),
         Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } => tr("Changed the site's mirrors.").to_owned(),
         Command::SetShownOn { path, .. } => format!("{} {}", tr("Changed which mirrors show"), of(path)),
+        Command::SetPart { path, .. } => format!("{} {}", tr("Changed which part is shared:"), of(path)),
         Command::SetCanaryDays { .. } => tr("Changed when the canary is called stale.").to_owned(),
         Command::SetIslandScripts { .. } => tr("Changed whether island scripts may run when served.").to_owned(),
         Command::SetSitemap { on: true } => tr("The site writes a sitemap.").to_owned(),
@@ -1099,6 +1103,7 @@ fn nodes(list: &[Element], at: &mut Vec<usize>, left: &mut usize, depth: usize) 
             tag: tag_name(&element.tag),
             name: element.name.clone(),
             text: element.text.as_deref().map(excerpt).filter(|t| !t.is_empty()),
+            part: element.part.clone(),
             children,
         });
         at.pop();
