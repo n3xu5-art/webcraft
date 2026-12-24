@@ -261,7 +261,30 @@ fn feed_doc() -> Document {
 }
 
 fn feed(title: &str, date: &str, summary: Option<&str>) -> Option<webcraft_model::PageFeed> {
-    Some(webcraft_model::PageFeed { collection: "posts".into(), title: title.into(), date: date.into(), summary: summary.map(str::to_owned) })
+    Some(webcraft_model::PageFeed {
+        collection: "posts".into(),
+        title: title.into(),
+        date: date.into(),
+        summary: summary.map(str::to_owned),
+        audio: None,
+        transcript: None,
+    })
+}
+
+/// A podcast feed (#203h): [`feed`] with an audio field and a transcript field.
+fn podcast(audio: Option<&str>, transcript: Option<&str>) -> Option<webcraft_model::PageFeed> {
+    feed("title", "when", None).map(|f| webcraft_model::PageFeed { audio: audio.map(str::to_owned), transcript: transcript.map(str::to_owned), ..f })
+}
+
+#[test]
+fn a_podcast_names_text_fields_for_its_audio_and_transcript_and_is_saved() {
+    let mut doc = feed_doc();
+    done(&mut doc, Command::SetPageFeed { index: 0, feed: podcast(Some("title"), Some("body")) });
+    doc.apply(Command::SetPageFeed { index: 0, feed: podcast(Some("title"), None) }).expect("set");
+    let back = Document::open_json(&webcraft_model::file::to_json(doc.site()).expect("saves")).expect("opens");
+    let feed = back.site().pages[0].feed.clone().expect("a feed");
+    assert!(feed.is_podcast() && feed.ending() == "rss" && feed.transcript.is_none());
+    assert_eq!(webcraft_model::PageFeed { audio: None, ..feed }.ending(), "atom");
 }
 
 #[test]
@@ -288,8 +311,22 @@ fn a_feed_is_refused_where_it_would_show_what_is_not_for_anyone_or_name_what_is_
         (0, feed("stars", "when", None), "not text"),
         (0, feed("title", "body", None), "not a date"),
         (0, feed("title", "when", Some("stars")), "summary is \"stars\""),
-        (0, Some(webcraft_model::PageFeed { collection: "ghosts".into(), title: "title".into(), date: "when".into(), summary: None }), "\"ghosts\""),
+        (
+            0,
+            Some(webcraft_model::PageFeed {
+                collection: "ghosts".into(),
+                title: "title".into(),
+                date: "when".into(),
+                summary: None,
+                audio: None,
+                transcript: None,
+            }),
+            "\"ghosts\"",
+        ),
         (9, feed("title", "when", None), "no page at 9"),
+        (0, podcast(Some("stars"), None), "audio is \"stars\""),
+        (0, podcast(None, Some("title")), "a transcript is an episode's"),
+        (0, podcast(Some("title"), Some("when")), "transcript is \"when\""),
     ] {
         let err = doc.apply(Command::SetPageFeed { index, feed }).expect_err("refused").to_string();
         assert!(err.contains(says), "{says}: {err}");

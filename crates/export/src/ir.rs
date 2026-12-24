@@ -131,9 +131,9 @@ pub struct PageIr {
     /// When the page's own content is one plain Markdown element, alone or inside a chain of elements that each hold only the
     /// next: a target with Markdown pages of its own writes the page as Markdown (#185c, `docs/design.md` §34.4).
     pub markdown: Option<MarkdownPage>,
-    /// The page has an Atom feed that `serve` answers at `/<slug>.atom` (#203g), so its head links to it. Only in the tree `serve`
-    /// fills: no static build has the feed to link to.
-    pub feed: bool,
+    /// The page's feed, which `serve` answers (#203g, #203h): its media type and the ending of its address (`atom` or `rss`), so its head
+    /// links to it. Only in the tree `serve` fills: no static build has the feed to link to.
+    pub feed: Option<(&'static str, &'static str)>,
 }
 
 /// A page whose own content is Markdown ([`PageIr::markdown`]).

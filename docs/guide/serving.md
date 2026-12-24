@@ -209,6 +209,11 @@ script runs, so it works without JavaScript and under the onion profile. A stati
     is no feed and no link to it.
   - A row with no date isn't an entry. A date is dated at the start of its day in the site's `timeZone`, and a date and time keeps
     the offset it was stored with. The feed's author is the site's name.
+  - **A podcast** (#203h): a feed that also names an `audio` text field, and optionally a `transcript` one, is RSS 2.0 at
+    `/<slug>.rss` instead, which podcast apps read. Each row names its file in the site's `media/` folder, such as
+    `media/one.mp3` or `media/one.vtt`. An episode needs an audio file that is really there. A row whose file is missing, isn't
+    audio, or is outside `media/` is left out, and the log says how many were. `serve` sends a `media/` file while a row of a
+    podcast names it, with ranges for seeking, and no other file of the folder.
   - The editor has no control for it yet; it comes with the editor's part of data pages (WC-28c).
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
 - **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A link whose address is a hole is

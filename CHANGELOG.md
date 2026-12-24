@@ -25,6 +25,10 @@ a minor version can change the site file or the command line, and when it does, 
 date and an optional summary for each entry, newest first, each linked to its row's item page. `webcraft-cli serve` answers it, and
 the page's head links to it. The page and the collection must be for anyone, and the site needs a public address.
 
+**Podcasts.** A feed that names an audio field is a podcast, written as RSS 2.0 at `/<slug>.rss`. Each episode has one enclosure,
+an audio file of the site's `media/` folder, with its real length. A transcript, when the row names one, goes in the Podcasting 2.0
+`podcast:transcript` tag. `webcraft-cli serve` sends an episode's files while a row names them, and nothing else in `media/`.
+
 **Fixed:** an optional date-and-time field could never be left empty, because its database check refused an empty value. New
 databases allow it.
 

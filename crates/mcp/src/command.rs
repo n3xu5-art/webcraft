@@ -477,7 +477,7 @@ pub fn command_schema() -> Value {
             "setPageFeed",
             json!({"index": index("The page."), "feed": nullable(def("pageFeed"))}),
             &["index", "feed"],
-            "Gives a page an Atom feed at /<slug>.atom, or takes it away with null. Refused unless the page and the collection are for anyone, the page repeats the collection, and the collection has an item page.",
+            "Gives a page a feed (Atom, or a podcast's RSS 2.0 when it names an audio field), or takes it away with null. Refused unless the page and the collection are for anyone, the page repeats the collection, and the collection has an item page.",
         ),
         command(
             "setPageInputs",

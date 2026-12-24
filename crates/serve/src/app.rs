@@ -510,7 +510,7 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
     if !st.serves_pages() {
         return not_found();
     }
-    // A page's feed (#203g) is behind its page's gate.
+    // A page's feed (#203g, #203h) is behind its page's gate.
     if st.data.any()
         && let Some(slug) = unescape(path).and_then(|p| st.data.feed_target(&st.site, &p))
     {
@@ -534,6 +534,15 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
             }
         }
         return crate::render::page(st, &target.slug, target.id.as_deref(), query, &BTreeMap::new(), *method == Method::HEAD).await;
+    }
+    // A file of `media/` that only a podcast's episode names (#203h): sent while a row names it, and nothing else of the folder.
+    if st.data.any()
+        && let Some(p) = unescape(path)
+        && p.starts_with("/media/")
+        && !st.files.has(&p)
+        && let Some(r) = crate::render::episode_file(st, &p, method, headers).await
+    {
+        return r;
     }
     let Some(auth) = &st.auth else { return static_file(st, method, path, headers).await };
     let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });
