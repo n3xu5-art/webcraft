@@ -94,7 +94,7 @@ pub struct DataPages {
     plans: HashMap<String, Plan>,
     /// The site's time zone and month names, for repeats grouped by month.
     months: SiteMonths,
-    /// The operator's own limit on the rows one repeat or month grid reads for a request (`--max-rows`); `None`, the default, is no
+    /// The operator's own limit on the rows one repeat or month grid reads for a request (`pages.rows` in `limits.toml`); `None`, the default, is no
     /// limit but the machine's.
     max_rows: Option<u32>,
 }
@@ -125,7 +125,7 @@ pub fn id_ok(id: &str) -> bool {
 }
 
 impl DataPages {
-    /// The operator's limit on the rows a repeat or a month grid reads for one request (`--max-rows`): a repeat reads the smaller of it
+    /// The operator's limit on the rows a repeat or a month grid reads for one request (`pages.rows` in `limits.toml`): a repeat reads the smaller of it
     /// and its own limit, the rest a "More" link away; a month grid stops there and logs that it did.
     pub fn set_max_rows(&mut self, most: Option<u32>) {
         self.max_rows = most.map(|m| m.max(1));
@@ -212,9 +212,15 @@ impl DataPages {
 /// What the site's files can answer for the checks of an address.
 pub struct SiteJudge<'a> {
     pub files: &'a Files,
+    /// `pages.bytes` in `limits.toml`: `usize::MAX` for no limit.
+    pub most_bytes: usize,
 }
 
 impl Judge for SiteJudge<'_> {
+    fn most_bytes(&self) -> usize {
+        self.most_bytes
+    }
+
     fn url_ok(&self, value: &str) -> bool {
         // `Url::parse` strips a tab or a newline and trims a space, which a browser does too; none of that is let through.
         !value.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -410,7 +416,7 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
         }
         if rows.len() >= most {
             st.log(&format!(
-                "a month grid of {:?}: the month has more rows than the operator's --max-rows; the rest aren't on the grid",
+                "a month grid of {:?}: the month has more rows than the operator's pages.rows (limits.toml); the rest aren't on the grid",
                 g.collection
             ));
             break;
@@ -493,7 +499,7 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
             return sorry();
         }
     };
-    let judge = SiteJudge { files: &st.files };
+    let judge = SiteJudge { files: &st.files, most_bytes: crate::Limits::count(st.limits.page_bytes) };
     let filled = match fill::render_filled(ir, plan.index, &gathered, &judge) {
         Some(Ok(f)) => f,
         Some(Err(_)) | None => {
@@ -505,7 +511,7 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
         st.log(&format!("page {slug}: {} address(es) were left out for failing the address rule", filled.refused_addresses));
     }
     if filled.cut {
-        st.log(&format!("page {slug}: it was cut short at {} bytes", fill::MAX_OUTPUT));
+        st.log(&format!("page {slug}: it was cut short at {} bytes", judge.most_bytes));
     }
     counters.inspect(|c| c.rendered());
     let len = filled.html.len();

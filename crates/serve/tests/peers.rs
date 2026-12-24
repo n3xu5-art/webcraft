@@ -133,7 +133,7 @@ async fn node(spec: Spec<'_>, clock: &Arc<AtomicI64>) -> Result<Node, String> {
     let data = folder(spec.name);
     let mut options = Options::new(spec.listen.unwrap_or_else(|| "127.0.0.1:0".parse().expect("an address")), data.clone());
     options.status = Some("127.0.0.1:0".parse().expect("an address"));
-    options.rate = webcraft_serve::RateLimit { burst: spec.burst, per_second: 0.001 };
+    options.limits.set_posts(u64::from(spec.burst), 1);
     options.clock = Arc::new(move || ticking.load(Ordering::SeqCst));
     options.log = Arc::new(move |line| {
         if let Ok(mut lines) = sink.lock() {

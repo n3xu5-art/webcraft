@@ -17,7 +17,7 @@ use rand08::rngs::StdRng;
 use serde_json::{Value, json};
 use webcraft_model::file::from_json;
 use webcraft_model::{Profile, Site};
-use webcraft_serve::{Options, RateLimit, Running, STATUS_PATH, start};
+use webcraft_serve::{Options, Running, STATUS_PATH, start};
 
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 const DAY: i64 = 86_400;
@@ -95,7 +95,6 @@ async fn launch_with(name: &str, site: Site, prepare: impl FnOnce(&Path), change
     let sink = log.clone();
     let clock = Arc::new(AtomicI64::new(now()));
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    options.rate = RateLimit::default();
     options.status = Some("127.0.0.1:0".parse().expect("an address"));
     options.log = Arc::new(move |line| {
         if let Ok(mut lines) = sink.lock() {

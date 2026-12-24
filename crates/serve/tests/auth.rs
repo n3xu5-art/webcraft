@@ -35,7 +35,7 @@ use sha2::{Digest, Sha256};
 use sqlx::Row;
 use webcraft_model::file::from_json;
 use webcraft_model::{Access, Provider, ProviderKind, Site};
-use webcraft_serve::{Env, Options, RateLimit, Running, start};
+use webcraft_serve::{Env, Options, Running, start};
 
 const MEMBERS: &str = include_str!("../../../docs/examples/wc24a/members.webcraft");
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
@@ -362,7 +362,7 @@ fn folder(name: &str) -> PathBuf {
 fn options(name: &str, idp: &Idp, log: &Arc<Mutex<Vec<String>>>) -> Options {
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), folder(name));
-    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.limits.set_posts(0, 0);
     options.status = Some("127.0.0.1:0".parse().expect("an address"));
     options.env = env_of(vars());
     options.provider_rewrite = idp.rewrite();

@@ -2,7 +2,7 @@
 //!
 //! **Order of work for a flow request**, so a hostile one costs as little as possible: the route is found by method and path (a
 //! path the site doesn't know is a 404 before anything is read); a post is counted against its address's budget (429); a body
-//! over [`MAX_BODY`] is refused from its declared length before any of it is read (413), and what is read is bounded again; the
+//! over the operator's `requests.body_bytes` (`limits.toml`) is refused from its declared length before any of it is read (413), and what is read is bounded again; the
 //! body is read into the trigger's fields and every field is judged by its kind (400, naming the field, never repeating what was
 //! sent); only then does the first node run. The answer is built from what the flow said, and every answer carries the page
 //! policy, `nosniff` and no referrer.
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{ConnectInfo, Request, State};
@@ -34,15 +34,6 @@ use crate::store::Db;
 use crate::value::{MAX_PAIRS, Refusal, from_json, from_pairs};
 use crate::{Log, ServeError};
 
-/// The most bytes of a request's body that are read.
-pub const MAX_BODY: usize = 64 * 1024;
-/// How long a client has to send its body.
-const BODY_TIME: Duration = Duration::from_secs(10);
-/// How long a flow has to finish.
-const FLOW_TIME: Duration = Duration::from_secs(15);
-/// The most messages the outbox holds; past it a `Notify` fails rather than fill the disk.
-pub const MAX_OUTBOX: usize = 10_000;
-
 /// n3xu5's page policy, as `webcraft-rate`'s `PAGE_CSP` has it (copied from n3xu5-rs `crates/site/src/headers.rs` on 2026-11-30;
 /// when that changes it is copied again). A site served here is held to what a site on n3xu5 is held to: no inline script, no other
 /// origin, forms post to the site itself. Each video the site embeds adds its own `frame-src` (`webcraft_export::video`).
@@ -58,13 +49,26 @@ struct Route {
 pub struct Outbox {
     dir: PathBuf,
     count: AtomicUsize,
+    /// The most messages it holds (`outbox.messages`); past it a `Notify` fails rather than fill the disk.
+    most: usize,
 }
 
 impl Outbox {
     pub fn open(dir: PathBuf) -> Result<Self, ServeError> {
         std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
         let count = std::fs::read_dir(&dir).map(|d| d.count()).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
-        Ok(Self { dir, count: AtomicUsize::new(count) })
+        Ok(Self { dir, count: AtomicUsize::new(count), most: crate::Limits::count(crate::Limits::default().outbox_messages) })
+    }
+
+    /// Holds at most `most` messages (`outbox.messages` in `limits.toml`; `None` is no limit).
+    pub fn holding(mut self, most: crate::limits::Most) -> Self {
+        self.most = crate::Limits::count(most);
+        self
+    }
+
+    /// The most messages it holds, `None` for no limit, for status.
+    pub fn most(&self) -> Option<usize> {
+        (self.most != usize::MAX).then_some(self.most)
     }
 
     /// Writes one message as a file of its own, whole or not at all, never over another. The text is the subject and the
@@ -84,7 +88,7 @@ impl Outbox {
     }
 
     fn write_text(&self, text: &str) -> Result<String, &'static str> {
-        if self.count.load(Ordering::Relaxed) >= MAX_OUTBOX {
+        if self.count.load(Ordering::Relaxed) >= self.most {
             return Err("the outbox is full");
         }
         let now = Utc::now();
@@ -109,6 +113,8 @@ impl Outbox {
 /// Everything a request needs, built once.
 pub struct AppState {
     pub site: Site,
+    /// The operator's limits (`limits.toml`, design §38).
+    pub limits: Arc<crate::Limits>,
     pub files: Files,
     /// The database of the front service (`crate::store::front_service`): the whole site's when it lists no services. It also holds
     /// the people and sessions of sign-in. The other services' databases are in `others`; [`AppState::db_of`] finds either.
@@ -251,6 +257,7 @@ impl AppState {
             limiter,
             outbox,
             status,
+            limits: Arc::new(crate::Limits::default()),
             log,
             csp,
             page_csp: islands.by_file,
@@ -307,6 +314,11 @@ impl AppState {
     /// Writes an alert into the outbox for the operator's mail program (WC-22e2).
     pub(crate) fn outbox_alert(&self, text: &str) -> Result<String, &'static str> {
         self.outbox.write_alert(&self.site.name, text)
+    }
+
+    /// The most messages the outbox holds (`outbox.messages`), `None` for no limit.
+    pub fn outbox_most(&self) -> Option<usize> {
+        self.outbox.most()
     }
 
     pub fn outbox_waiting(&self) -> usize {
@@ -552,7 +564,12 @@ async fn static_file(st: &AppState, method: &Method, path: &str, headers: &Heade
 }
 
 /// The request's fields, read from its body or its query. A `Refusal` is the request's fault; a `Response` is a refusal already made.
-async fn read_request(flow: &Flow, fields: &[Field], req: Request) -> Result<std::collections::BTreeMap<String, crate::value::Value>, Box<Response>> {
+async fn read_request(
+    limits: &crate::Limits,
+    flow: &Flow,
+    fields: &[Field],
+    req: Request,
+) -> Result<std::collections::BTreeMap<String, crate::value::Value>, Box<Response>> {
     let json = matches!(flow.trigger, Trigger::Request { .. });
     let (parts, body) = req.into_parts();
     let query_only = matches!(parts.method, Method::GET | Method::DELETE);
@@ -579,17 +596,18 @@ async fn read_request(flow: &Flow, fields: &[Field], req: Request) -> Result<std
             "The request must be sent as a form (application/x-www-form-urlencoded).",
         )));
     }
-    let too_big =
-        || error(json, StatusCode::PAYLOAD_TOO_LARGE, "That is too big", None, &format!("The request is larger than {} KiB.", MAX_BODY / 1024));
+    // The operator's limits (`requests.body_bytes`, `requests.seconds` in `limits.toml`).
+    let most = crate::Limits::count(limits.body_bytes);
+    let too_big = || error(json, StatusCode::PAYLOAD_TOO_LARGE, "That is too big", None, &format!("The request is larger than {} KiB.", most / 1024));
     let declared = declared_length(&parts.headers);
-    if declared.is_some_and(|n| n > MAX_BODY) {
+    if declared.is_some_and(|n| n > most) {
         return Err(Box::new(too_big()));
     }
-    let bytes: Bytes = match tokio::time::timeout(BODY_TIME, to_bytes(body, MAX_BODY)).await {
-        Ok(Ok(b)) => b,
-        Ok(Err(_)) if declared.is_none_or(|n| n > MAX_BODY) => return Err(Box::new(too_big())),
-        Ok(Err(_)) => return Err(Box::new(error(json, StatusCode::BAD_REQUEST, "That can't be read", None, "The request body couldn't be read."))),
-        Err(_) => return Err(Box::new(error(json, StatusCode::REQUEST_TIMEOUT, "Too slow", None, "The request took too long to arrive."))),
+    let bytes: Bytes = match crate::limits::within(crate::Limits::time(limits.request_seconds), to_bytes(body, most)).await {
+        Some(Ok(b)) => b,
+        Some(Err(_)) if declared.is_none_or(|n| n > most) => return Err(Box::new(too_big())),
+        Some(Err(_)) => return Err(Box::new(error(json, StatusCode::BAD_REQUEST, "That can't be read", None, "The request body couldn't be read."))),
+        None => return Err(Box::new(error(json, StatusCode::REQUEST_TIMEOUT, "Too slow", None, "The request took too long to arrive."))),
     };
     if is_form {
         let pairs = pairs_of(&bytes).map_err(|r| Box::new(refused(json, &r)))?;
@@ -638,7 +656,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             }
         }
     }
-    let mut request = match read_request(flow, fields, req).await {
+    let mut request = match read_request(&st.limits, flow, fields, req).await {
         Ok(r) => r,
         Err(response) => {
             counters.inspect(|c| c.refused());
@@ -652,14 +670,14 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
     counters.inspect(|c| c.ran());
     let service = st.site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE);
-    let mut run = Run::new(&st.site, flow, st.db_of(service), request).sealing(&st.sealing);
+    let mut run = Run::new(&st.site, flow, st.db_of(service), request).sealing(&st.sealing).within(&st.limits);
     if let Some(wake) = st.wakes.get(service) {
         run = run.here(Here { service, clock: &st.clock, wake });
     }
     let run = run.run();
-    let result = match tokio::time::timeout(FLOW_TIME, run).await {
-        Ok(r) => r,
-        Err(_) => {
+    let result = match crate::limits::within(crate::Limits::time(st.limits.flow_seconds), run).await {
+        Some(r) => r,
+        None => {
             counters.inspect(|c| c.failed());
             st.log(&format!("flow {}: it took too long and was stopped", flow.id));
             return error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "This took too long. Nothing was saved; please try again.");

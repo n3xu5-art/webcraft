@@ -52,8 +52,6 @@ pub const HASHING: usize = 4;
 pub const FREE_TRIES: u32 = 5;
 /// The longest wait between tries for one name.
 pub const MAX_WAIT: Duration = Duration::from_secs(15 * 60);
-/// The most names whose failures are remembered; past it the oldest are forgotten.
-const MAX_REMEMBERED: usize = 10_000;
 /// A name: 3 to 32 of `a-z`, `0-9`, `_` and `-`.
 const NAME_MIN: usize = 3;
 const NAME_MAX: usize = 32;
@@ -62,8 +60,6 @@ pub const PASSWORD_MIN: usize = 12;
 pub const PASSWORD_MAX: usize = 128;
 /// How long an invite code works, in seconds.
 pub const INVITE_SECONDS: i64 = 7 * 24 * 60 * 60;
-/// The largest form body taken.
-const MAX_FORM: usize = 8 * 1024;
 /// Crockford's base32 alphabet, for codes people copy by hand.
 const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -76,6 +72,8 @@ pub struct Local {
     /// A hash of nothing anyone knows, verified against when a name doesn't exist, so that answer takes as long as any other.
     dummy: String,
     fails: Mutex<HashMap<String, Fails>>,
+    /// The operator's limits (`sign_in.*`, `requests.fields`).
+    limits: crate::Limits,
     pub sign_ins: AtomicU64,
     pub sign_ups: AtomicU64,
     pub failures: AtomicU64,
@@ -193,7 +191,7 @@ pub fn hash_code(normal: &str) -> String {
 
 impl Local {
     /// The site's local provider, when it has one, with its dummy hash made.
-    pub fn new(site_auth: &[Provider]) -> Result<Option<Self>, LocalFault> {
+    pub fn new(site_auth: &[Provider], limits: &crate::Limits) -> Result<Option<Self>, LocalFault> {
         let Some(p) = site_auth.iter().find(|p| p.is_local()) else { return Ok(None) };
         let ProviderKind::Local { sign_up } = p.kind else { return Ok(None) };
         let mut nothing = [0u8; 32];
@@ -206,6 +204,7 @@ impl Local {
             hashing: Semaphore::new(HASHING),
             dummy,
             fails: Mutex::new(HashMap::new()),
+            limits: limits.clone(),
             sign_ins: AtomicU64::new(0),
             sign_ups: AtomicU64::new(0),
             failures: AtomicU64::new(0),
@@ -235,7 +234,7 @@ impl Local {
     fn failed(&self, name: &str, now: Instant) {
         self.failures.fetch_add(1, Ordering::Relaxed);
         let Ok(mut fails) = self.fails.lock() else { return };
-        if fails.len() >= MAX_REMEMBERED && !fails.contains_key(name) {
+        if fails.len() >= crate::Limits::count(self.limits.sign_in_failures_remembered) && !fails.contains_key(name) {
             // Forget whoever has been quiet longest, so the map can't grow without end.
             if let Some(oldest) = fails.iter().min_by_key(|(_, f)| f.last).map(|(k, _)| k.clone()) {
                 fails.remove(&oldest);
@@ -544,9 +543,11 @@ fn code_page(st: &AppState, title: &str, code: &str, next: &str) -> String {
 pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate::rate::Peer, req: Request, rest: &str) -> Response {
     let method = req.method().clone();
     let headers = req.headers().clone();
-    let query: Vec<(String, String)> =
-        form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).take(8).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-    let next_q = safe_next(query.iter().find(|(k, _)| k == "next").map(|(_, v)| v.as_str()));
+    let query: Vec<(String, String)> = form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes())
+        .take(crate::Limits::count(local.limits.request_fields))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    let next_q = safe_next(query.iter().find(|(k, _)| k == "next").map(|(_, v)| v.as_str()), &st.limits);
     if method == Method::GET || method == Method::HEAD {
         return match rest {
             "sign-in" => show(st, auth, &headers, StatusCode::OK, &sign_in_form(local, None, &next_q), &next_q),
@@ -574,10 +575,13 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
     if !auth.same_origin(&headers) {
         return crate::auth::cross_site(false);
     }
-    let Ok(bytes) = to_bytes(req.into_body(), MAX_FORM).await else {
+    let Ok(bytes) = to_bytes(req.into_body(), crate::Limits::count(local.limits.sign_in_form_bytes)).await else {
         return crate::app::error(false, StatusCode::PAYLOAD_TOO_LARGE, "That is too big", None, "That form is larger than it can be.");
     };
-    let fields: HashMap<String, String> = form_urlencoded::parse(&bytes).take(16).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let fields: HashMap<String, String> = form_urlencoded::parse(&bytes)
+        .take(crate::Limits::count(local.limits.request_fields))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     let get = |k: &str| fields.get(k).map(String::as_str).unwrap_or("");
     // The form's token must be this browser's sign-in cookie: a form posted from another site, or planted, has neither.
     let token_ok = auth
@@ -592,7 +596,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
             "That form wasn't from this browser, or it is too old. Go back, load the page again, and send it again.",
         );
     }
-    let next = safe_next(Some(get("next")));
+    let next = safe_next(Some(get("next")), &st.limits);
     let Some(db) = st.db.as_ref() else { return busy() };
     match rest {
         "sign-in" => sign_in(st, auth, local, db, &headers, get("name"), get("password"), &next).await,
@@ -900,8 +904,12 @@ mod tests {
 
     #[test]
     fn failures_wait_after_five_doubling_and_a_success_clears_them() {
-        let local =
-            Local::new(&[Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open }, label: "Here".into() }]).ok().flatten();
+        let local = Local::new(
+            &[Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open }, label: "Here".into() }],
+            &crate::Limits::default(),
+        )
+        .ok()
+        .flatten();
         let Some(local) = local else { return };
         let t = Instant::now();
         for _ in 0..4 {

@@ -12,7 +12,11 @@ use common::{Reply, request};
 use serde_json::{Value, json};
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
-use webcraft_serve::{Options, RateLimit, Running, STATUS_PATH, start};
+use webcraft_serve::{Options, Running, STATUS_PATH, start};
+/// No limit on posts.
+const NO_POST_LIMIT: (u64, u64) = (0, 0);
+/// The default post limit: 60 at once, 3600 an hour back.
+const DEFAULT_POSTS: (u64, u64) = (60, 3600);
 
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 const SCHEMA: &str = include_str!("../../../docs/status.schema.json");
@@ -47,10 +51,10 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
-fn options(data: PathBuf, rate: RateLimit, log: &Arc<Mutex<Vec<String>>>) -> Options {
+fn options(data: PathBuf, posts: (u64, u64), log: &Arc<Mutex<Vec<String>>>) -> Options {
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data);
-    options.rate = rate;
+    options.limits.set_posts(posts.0, posts.1);
     options.status = Some("127.0.0.1:0".parse().expect("an address"));
     options.log = Arc::new(move |line| {
         if let Ok(mut lines) = sink.lock() {
@@ -60,9 +64,9 @@ fn options(data: PathBuf, rate: RateLimit, log: &Arc<Mutex<Vec<String>>>) -> Opt
     options
 }
 
-async fn launch(site: Site, name: &str, rate: RateLimit) -> Fixture {
+async fn launch(site: Site, name: &str, posts: (u64, u64)) -> Fixture {
     let log = Arc::new(Mutex::new(Vec::new()));
-    let running = start(site, options(folder(name), rate, &log)).await.expect("starts");
+    let running = start(site, options(folder(name), posts, &log)).await.expect("starts");
     let (addr, status) = (running.addr(), running.status_addr().expect("a status address"));
     Fixture { running, addr, status, log }
 }
@@ -72,7 +76,7 @@ fn contact() -> Site {
 }
 
 async fn contact_server(name: &str) -> Fixture {
-    launch(contact(), name, RateLimit { burst: 1000, per_second: 1000.0 }).await
+    launch(contact(), name, NO_POST_LIMIT).await
 }
 
 /// What was logged after the two start-up lines (which name the operator's own addresses).
@@ -164,7 +168,7 @@ const GOOD: &str = "name=Ada+Lovelace&email=ada%40example.org&message=Hello%0D%0
 #[tokio::test]
 async fn status_is_off_unless_asked_for() {
     let log = Arc::new(Mutex::new(Vec::new()));
-    let mut o = options(folder("off"), RateLimit::default(), &log);
+    let mut o = options(folder("off"), DEFAULT_POSTS, &log);
     o.status = None;
     let running = start(contact(), o).await.expect("starts");
     assert_eq!(running.status_addr(), None);
@@ -175,14 +179,14 @@ async fn status_is_off_unless_asked_for() {
 #[tokio::test]
 async fn an_address_beyond_this_machine_is_refused_without_status_public() {
     let log = Arc::new(Mutex::new(Vec::new()));
-    let mut o = options(folder("public"), RateLimit::default(), &log);
+    let mut o = options(folder("public"), DEFAULT_POSTS, &log);
     o.status = Some("0.0.0.0:0".parse().expect("an address"));
     let Err(why) = start(contact(), o).await else { panic!("it should be refused") };
     let why = why.to_string();
     assert!(why.contains("0.0.0.0:0") && why.contains("--status-public"), "{why}");
 
     // With the flag it starts, and says in the log that anyone who can reach it can read it.
-    let mut o = options(folder("public2"), RateLimit::default(), &log);
+    let mut o = options(folder("public2"), DEFAULT_POSTS, &log);
     o.status = Some("0.0.0.0:0".parse().expect("an address"));
     o.status_public = true;
     let running = start(contact(), o).await.expect("starts");
@@ -237,7 +241,7 @@ async fn counts_move_after_a_good_post_a_refused_post_a_failure_and_a_flood() {
     s.running.stop().await;
 
     // A flow that fails: failures and last_failure move, and nothing was stored.
-    let f = launch(failing(), "failing", RateLimit { burst: 1000, per_second: 1000.0 }).await;
+    let f = launch(failing(), "failing", NO_POST_LIMIT).await;
     assert_eq!(post_form(f.addr, "/contact", GOOD).await.status, 500);
     let body = status(&f).await.json();
     assert_eq!(body["flows"]["contact"]["runs"], 1);
@@ -248,7 +252,7 @@ async fn counts_move_after_a_good_post_a_refused_post_a_failure_and_a_flood() {
     f.running.stop().await;
 
     // A flood: a bucket of two, then the rest are limited.
-    let l = launch(contact(), "flood", RateLimit { burst: 2, per_second: 0.001 }).await;
+    let l = launch(contact(), "flood", (2, 1)).await;
     for _ in 0..5 {
         let _ = post_form(l.addr, "/contact", GOOD).await;
     }
@@ -329,7 +333,7 @@ async fn a_burst_of_status_requests_counts_the_rows_at_most_once_a_second() {
 async fn a_site_with_services_answers_with_an_entry_for_each_and_matches_its_schema() {
     // WC-26b: the shop example has three services; the contact example, which lists none, has the one called `site`.
     let shop: Site = from_json(include_str!("../../../docs/examples/wc26a/shop.webcraft")).expect("the example opens");
-    let s = launch(shop, "services", RateLimit::default()).await;
+    let s = launch(shop, "services", DEFAULT_POSTS).await;
     let body = status(&s).await.json();
     let errors = matches_schema(&body);
     assert!(errors.is_empty(), "{errors:?} in {body}");

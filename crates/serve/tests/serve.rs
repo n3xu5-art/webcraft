@@ -12,7 +12,11 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
-use webcraft_serve::{Options, RateLimit, Running, start};
+use webcraft_serve::{Options, Running, start};
+/// No limit on posts.
+const NO_POST_LIMIT: (u64, u64) = (0, 0);
+/// The default post limit: 60 at once, 3600 an hour back.
+const DEFAULT_POSTS: (u64, u64) = (60, 3600);
 
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 
@@ -51,11 +55,11 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
-async fn launch(site: Site, data: PathBuf, rate: RateLimit) -> Result<Fixture, webcraft_serve::ServeError> {
+async fn launch(site: Site, data: PathBuf, posts: (u64, u64)) -> Result<Fixture, webcraft_serve::ServeError> {
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    options.rate = rate;
+    options.limits.set_posts(posts.0, posts.1);
     options.log = Arc::new(move |line| {
         if let Ok(mut lines) = sink.lock() {
             lines.push(line.to_owned());
@@ -76,7 +80,7 @@ fn contact() -> Site {
 }
 
 async fn contact_server(name: &str) -> Fixture {
-    launch(contact(), folder(name), RateLimit { burst: 1000, per_second: 1000.0 }).await.expect("starts")
+    launch(contact(), folder(name), NO_POST_LIMIT).await.expect("starts")
 }
 
 async fn rows(data: &std::path::Path, sql: &'static str) -> Vec<sqlx::sqlite::SqliteRow> {
@@ -219,7 +223,7 @@ async fn pages_and_files_are_served_with_their_type_and_the_page_policy() {
 
 #[tokio::test]
 async fn the_rate_limit_refuses_posts_after_its_budget_and_not_reads() {
-    let s = launch(contact(), folder("rate"), RateLimit { burst: 3, per_second: 0.001 }).await.expect("starts");
+    let s = launch(contact(), folder("rate"), (3, 1)).await.expect("starts");
     let good = "name=Ada&email=a%40b.org&message=Hi";
     for _ in 0..3 {
         assert_eq!(post_form(s.addr, "/contact", good).await.status, 200);
@@ -230,6 +234,39 @@ async fn the_rate_limit_refuses_posts_after_its_budget_and_not_reads() {
     assert_eq!(rows(&s.data, "SELECT id FROM messages").await.len(), 3, "the refused post stored nothing");
     assert_eq!(get(s.addr, "/").await.status, 200, "reading pages isn't limited");
     s.running.stop().await;
+}
+
+/// The operator's `limits.toml` in the data folder (design §38): what it sets is kept to, 0 is no limit, and a wrong file stops the start.
+#[tokio::test]
+async fn the_operators_limits_file_is_kept_to() {
+    let good = "name=Ada&email=a%40b.org&message=Hi";
+    // A smaller post burst and a smaller body than today's.
+    let dir = folder("limits");
+    std::fs::create_dir_all(&dir).expect("folder");
+    std::fs::write(dir.join(webcraft_serve::LIMITS_FILE), "posts.burst = 2\nposts.per_hour = 1\nrequests.body_bytes = 200\n").expect("writes");
+    let s = launch(contact(), dir, DEFAULT_POSTS).await.expect("starts");
+    let big = format!("name=Ada&email=a%40b.org&message={}", "x".repeat(300));
+    assert_eq!(post_form(s.addr, "/contact", &big).await.status, 413, "past requests.body_bytes");
+    assert_eq!(post_form(s.addr, "/contact", good).await.status, 200);
+    assert_eq!(post_form(s.addr, "/contact", good).await.status, 429, "past posts.burst (the 413 took a token)");
+    let log = s.log.lock().expect("log").join("\n");
+    assert!(log.contains("keeping to the limits in limits.toml"), "{log}");
+    s.running.stop().await;
+    // 0 turns the post limit off, over options that set a tight one.
+    let dir = folder("limits-off");
+    std::fs::create_dir_all(&dir).expect("folder");
+    std::fs::write(dir.join(webcraft_serve::LIMITS_FILE), "posts.burst = 0\n").expect("writes");
+    let s = launch(contact(), dir, (1, 1)).await.expect("starts");
+    for _ in 0..5 {
+        assert_eq!(post_form(s.addr, "/contact", good).await.status, 200);
+    }
+    s.running.stop().await;
+    // A key that isn't one stops the start, naming the line.
+    let dir = folder("limits-bad");
+    std::fs::create_dir_all(&dir).expect("folder");
+    std::fs::write(dir.join(webcraft_serve::LIMITS_FILE), "# mine\nposts.burst = 5\nposts.bursts = 5\n").expect("writes");
+    let refused = launch(contact(), dir, DEFAULT_POSTS).await.err().expect("refused");
+    assert!(refused.to_string().contains("line 3"), "{refused}");
 }
 
 #[tokio::test]
@@ -265,17 +302,17 @@ async fn hostile_bodies_are_refused_and_the_server_goes_on() {
 #[tokio::test]
 async fn a_data_folder_keeps_its_rows_and_refuses_another_site() {
     let dir = folder("again");
-    let s = launch(contact(), dir.clone(), RateLimit::default()).await.expect("starts");
+    let s = launch(contact(), dir.clone(), DEFAULT_POSTS).await.expect("starts");
     assert_eq!(post_form(s.addr, "/contact", "name=Ada&email=a%40b.org&message=Hi").await.status, 200);
     s.running.stop().await;
     // The same site on the same folder: the migration is not run twice and the row is there.
-    let s = launch(contact(), dir.clone(), RateLimit::default()).await.expect("starts again");
+    let s = launch(contact(), dir.clone(), DEFAULT_POSTS).await.expect("starts again");
     assert_eq!(rows(&s.data, "SELECT id FROM messages").await.len(), 1);
     s.running.stop().await;
     // A site whose collections changed: refused, with a sentence, and nothing changed.
     let mut other = contact();
     other.backend.collections[0].fields.push(webcraft_model::Field::new("extra", webcraft_model::FieldKind::Bool));
-    let refused = launch(other, dir.clone(), RateLimit::default()).await.err().expect("refused");
+    let refused = launch(other, dir.clone(), DEFAULT_POSTS).await.err().expect("refused");
     assert!(refused.to_string().contains("different version"), "{refused}");
     let entries: Vec<String> =
         std::fs::read_dir(&dir).expect("lists").filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect();
@@ -286,7 +323,7 @@ async fn a_data_folder_keeps_its_rows_and_refuses_another_site() {
 async fn a_site_that_does_not_export_is_refused() {
     let mut site = contact();
     site.pages.clear();
-    let refused = launch(site, folder("refused"), RateLimit::default()).await.err().expect("refused");
+    let refused = launch(site, folder("refused"), DEFAULT_POSTS).await.err().expect("refused");
     assert!(!refused.to_string().is_empty());
 }
 
@@ -373,7 +410,7 @@ fn rich() -> Site {
 }
 
 async fn rich_server(name: &str) -> Fixture {
-    launch(rich(), folder(name), RateLimit { burst: 1000, per_second: 1000.0 }).await.expect("starts")
+    launch(rich(), folder(name), NO_POST_LIMIT).await.expect("starts")
 }
 
 #[tokio::test]
@@ -464,7 +501,7 @@ async fn a_fault_is_a_plain_500_and_one_log_line_without_values() {
     let mut file: Value = serde_json::from_str(CONTACT).expect("json");
     file["site"]["backend"]["flows"][0]["nodes"][1]["inputs"].as_object_mut().expect("inputs").remove("email");
     let site = from_json(&file.to_string()).expect("opens");
-    let s = launch(site, folder("fault"), RateLimit::default()).await.expect("starts");
+    let s = launch(site, folder("fault"), DEFAULT_POSTS).await.expect("starts");
     let r = post_form(s.addr, "/contact", "name=Zed&email=zed%40secret.example&message=private+words").await;
     assert_eq!(r.status, 500);
     assert!(!r.text().contains("zed") && !r.text().contains("private"), "{}", r.text());

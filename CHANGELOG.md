@@ -11,7 +11,10 @@ a minor version can change the site file or the command line, and when it does, 
 - A page may hold any number of lists, and a carousel any number of slides.
 - The canary may be called stale after any number of days.
 - A month grid shows every event.
-- `webcraft-cli serve --max-rows N` lets whoever runs the site limit the rows one list or calendar reads for a request.
+- Every limit `webcraft-cli serve` keeps against abuse is a setting, in `limits.toml` in the data folder: posts, requests,
+  sign-in, pages, flows, messages and answers from outside, with today's values as the defaults and 0 for no limit.
+  `--print-limits` writes the file out with each key explained. `pages.rows` limits the rows one list or calendar reads for a
+  request. Alerts take `per_hour` in `alerts.toml`.
 - Dialogs, reports, the handover guide and the agent tools list everything and quote text whole, instead of stopping at a count.
 
 The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:

@@ -13,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
 use webcraft_model::{ONION_CSP, Profile, Site};
-use webcraft_serve::{Options, RateLimit, Running, ServeError, start, torrc};
+use webcraft_serve::{Options, Running, ServeError, start, torrc};
 
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 const TORRC_GOLDEN: &str = include_str!("data/onion-torrc.txt");
@@ -172,7 +172,7 @@ async fn a_slow_header_is_closed_at_the_limit() {
 
 #[tokio::test]
 async fn each_circuit_has_its_own_bucket() {
-    let s = launch_with("buckets", |o| o.rate = RateLimit { burst: 2, per_second: 0.001 }).await;
+    let s = launch_with("buckets", |o| o.limits.set_posts(2, 1)).await;
     for _ in 0..2 {
         assert_eq!(via(s.addr, 100, "POST", "/contact", GOOD_FORM).await.status, 200);
     }
@@ -194,7 +194,7 @@ async fn each_circuit_has_its_own_bucket() {
 
 #[tokio::test]
 async fn no_circuit_id_or_address_is_logged() {
-    let s = launch_with("log", |o| o.rate = RateLimit { burst: 1, per_second: 0.001 }).await;
+    let s = launch_with("log", |o| o.limits.set_posts(1, 1)).await;
     let id = 0xC0FF_EE42u32;
     assert_eq!(via(s.addr, id, "POST", "/contact", GOOD_FORM).await.status, 200);
     assert_eq!(via(s.addr, id, "POST", "/contact", GOOD_FORM).await.status, 429);

@@ -12,7 +12,7 @@
 //! attribute but `href` and `src`: the model's content rules already see to that, and the writer refuses the page if a tree ever asked
 //! otherwise ([`crate::ExportError::Fill`]).
 //!
-//! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes (the rows left out are one "More" link away). It may have any number of
+//! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes, or what the judge says ([`Judge::most_bytes`]) (the rows left out are one "More" link away). It may have any number of
 //! repeats, and a repeat any number of rows, unless the designer or the operator sets a limit.
 
 use std::collections::BTreeMap;
@@ -230,6 +230,11 @@ pub trait Judge {
     fn url_ok(&self, value: &str) -> bool;
     /// Whether this path on the site is a file the site serves (the source of an image).
     fn file_ok(&self, path: &str) -> bool;
+    /// The most bytes of rows a page is written with before it is cut short: [`MAX_OUTPUT`] unless the server's operator says
+    /// otherwise (`pages.bytes` in serve's `limits.toml`; `usize::MAX` for no limit).
+    fn most_bytes(&self) -> usize {
+        MAX_OUTPUT
+    }
 }
 
 /// A filled page.

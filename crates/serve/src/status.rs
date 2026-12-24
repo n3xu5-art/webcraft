@@ -16,7 +16,6 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Map, Value, json};
 use webcraft_model::Site;
 
-use crate::MAX_OUTBOX;
 use crate::app::AppState;
 use crate::messages::{self, Stats};
 use crate::schedules::{self, Entry};
@@ -290,7 +289,7 @@ impl Status {
                 "db_bytes": Self::db_bytes(st),
                 "rows": rows,
                 // The files Notify writes for the operator's mail program; a service's `outbox` is its messages.
-                "mail": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
+                "mail": { "waiting": st.outbox_waiting(), "limit": st.outbox_most() },
             },
             "schedules": schedules,
             "services": services,

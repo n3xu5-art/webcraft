@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use common::{Reply, request};
 use webcraft_model::file::from_json;
 use webcraft_model::{Access, Element, FieldKind, Href, Input, NodeKind, Provider, ProviderKind, RepeatFilter, Response, SignUp, Site, Tag};
-use webcraft_serve::{Options, RateLimit, Running, start};
+use webcraft_serve::{Options, Running, start};
 
 const BLOG: &str = include_str!("../../../docs/examples/wc28a/blog.webcraft");
 const SHOP: &str = include_str!("../../../docs/examples/wc26a/shop.webcraft");
@@ -100,7 +100,7 @@ async fn launch_with(name: &str, site: Site, change: impl FnOnce(&mut Options)) 
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.limits.set_posts(0, 0);
     options.log = Arc::new(move |line: &str| {
         if let Ok(mut l) = sink.lock() {
             l.push(line.to_owned());
@@ -564,8 +564,8 @@ async fn a_repeat_draws_its_limit_or_every_row_and_the_operator_may_set_a_limit_
     pool.close().await;
     s.running.stop().await;
 
-    // The operator's limit (`--max-rows`): the rest are a More link away.
-    let s = launch_with("max-rows", site, |o| o.max_rows = Some(4)).await;
+    // The operator's limit (`pages.rows` in `limits.toml`): the rest are a More link away.
+    let s = launch_with("max-rows", site, |o| o.limits.page_rows = Some(4)).await;
     let pool = s.db(None).await;
     for n in 1..=10 {
         add_post(&pool, n, &format!("Post {n}"), "", "/").await;
@@ -698,7 +698,7 @@ async fn launch_grid(name: &str, zone: Option<&str>, now: i64) -> Server {
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.limits.set_posts(0, 0);
     options.clock = Arc::new(move || now);
     options.log = Arc::new(move |line: &str| {
         if let Ok(mut l) = sink.lock() {
@@ -722,7 +722,7 @@ async fn the_operators_max_rows_bounds_a_month_grid_and_says_so() {
     let grid = Element::new(Tag::MonthGrid { collection: "posts".into(), field: "when".into(), title: "title".into() }, "Calendar");
     index.body[0].children.insert(1, grid);
     s = launch_with("grid-max", site, |o| {
-        o.max_rows = Some(3);
+        o.limits.page_rows = Some(3);
         o.clock = Arc::new(|| DEC_10);
     })
     .await;
@@ -733,7 +733,7 @@ async fn the_operators_max_rows_bounds_a_month_grid_and_says_so() {
     let text = get(&s, "/").await.text();
     let grid = text.split("<table>").nth(1).unwrap_or_default();
     assert_eq!(grid.split("</table>").next().unwrap_or_default().matches("<a href=\"/post/").count(), 3, "{text}");
-    assert!(s.log.lock().expect("log").iter().any(|l| l.contains("--max-rows")), "the log says the operator's limit was reached");
+    assert!(s.log.lock().expect("log").iter().any(|l| l.contains("pages.rows")), "the log says the operator's limit was reached");
 }
 
 #[tokio::test]

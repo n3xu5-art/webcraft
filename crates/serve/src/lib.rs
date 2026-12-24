@@ -43,6 +43,7 @@ mod channels;
 mod files;
 mod flow;
 mod islands;
+mod limits;
 mod local;
 mod messages;
 mod months;
@@ -70,9 +71,10 @@ use axum::serve::{IncomingStream, Listener};
 use tower::limit::ConcurrencyLimitLayer;
 use webcraft_model::Site;
 
-pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
+pub use app::PAGE_CSP;
 pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
 pub use channels::{ALERTS_FILE, alerts_test};
+pub use limits::{LIMITS_FILE, Limits, parse_limits, read_limits};
 #[doc(hidden)]
 pub use messages::Seams as MessageSeams;
 pub use peers::{
@@ -80,7 +82,6 @@ pub use peers::{
     TIMESTAMP_HEADER, parse_peer,
 };
 pub use proxy::{HEADER_WAIT, MAX_LINE};
-pub use rate::RateLimit;
 pub use sealing::check_keys as check_seal_keys;
 pub use status::STATUS_PATH;
 pub use store::GRID_BATCH;
@@ -90,8 +91,6 @@ use files::Files;
 use rate::Peer;
 use store::Db;
 
-/// The most requests handled at one time; the rest wait.
-const MAX_IN_FLIGHT: usize = 256;
 /// How long a stop waits for requests in progress.
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
@@ -175,7 +174,9 @@ pub struct Options {
     pub data: PathBuf,
     /// The folder the site's own files (pictures, fonts) are read from: where the site file is.
     pub assets: Option<PathBuf>,
-    pub rate: RateLimit,
+    /// The limits the server keeps to before `limits.toml` in `data` is read (each key the file sets replaces one of these): the
+    /// defaults in the command line, and whatever a test or an embedding program wants otherwise.
+    pub limits: Limits,
     pub log: Log,
     /// A second address to answer the operator's status on (`GET /.well-known/webcraft-status`, and nothing else). Off when `None`.
     pub status: Option<SocketAddr>,
@@ -219,9 +220,6 @@ pub struct Options {
     /// anyone who can read that network can read them, so the operator says it keeps it private. Only with `service`, and refused under
     /// the onion profile.
     pub private_network: bool,
-    /// The operator's limit on the rows one repeat or month grid reads for a request (`--max-rows`). `None`, the default, sets none:
-    /// only the machine bounds it (Nova, 2026-12-23: limits against abuse are the operator's, not the software's).
-    pub max_rows: Option<u32>,
     /// For tests: how often alerts are checked (WC-22e2). [`ALERTS_EVERY`] in the command line.
     #[doc(hidden)]
     pub alerts_every: Duration,
@@ -237,7 +235,7 @@ impl Options {
             listen,
             data: data.into(),
             assets: None,
-            rate: RateLimit::default(),
+            limits: Limits::default(),
             log: stderr_log(),
             status: None,
             status_public: false,
@@ -253,7 +251,6 @@ impl Options {
             peers: Vec::new(),
             private_network: false,
             alerts_every: ALERTS_EVERY,
-            max_rows: None,
         }
     }
 }
@@ -475,11 +472,16 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     if options.onion && !addr.ip().is_loopback() {
         return Err(ServeError::new(format!("--onion listens on this machine only: {addr} is not a loopback address")));
     }
+    // The operator's limits (design §38): `limits.toml` in the data folder, onto what the options say.
+    let limits = limits::read_limits(&options.data, options.limits.clone())?;
+    if limits != options.limits {
+        log(&format!("keeping to the limits in {}", limits::LIMITS_FILE));
+    }
     // Sign-in: the public address, every provider's variables, then each provider's discovery document and keys. Anything wrong stops
     // the start, with a sentence.
     let auth = if signing_in {
         let (origin, secure) = auth::public_origin(options.public_url.as_deref(), addr)?;
-        Some(auth::setup(&site, origin, secure, options.env.clone(), options.provider_rewrite.clone()).await?)
+        Some(auth::setup(&site, origin, secure, options.env.clone(), options.provider_rewrite.clone(), &limits).await?)
     } else {
         None
     };
@@ -497,14 +499,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         site,
         files,
         db,
-        rate::Limiter::new(options.rate),
-        outbox,
+        rate::Limiter::new(&limits),
+        outbox.holding(limits.outbox_messages),
         log.clone(),
         canary.clone(),
         sealing.clone(),
         options.service.clone(),
     )?;
-    app.data.set_max_rows(options.max_rows);
+    app.data.set_max_rows(limits.page_rows.map(|n| u32::try_from(n).unwrap_or(u32::MAX)));
+    app.limits = Arc::new(limits.clone());
     app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;
@@ -540,7 +543,10 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
         dispatchers.push(tokio::spawn(channels::runner(Arc::downgrade(&state), config, options.alerts_every, log.clone())));
     }
-    let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
+    let router = Router::new()
+        .fallback(handle)
+        .layer(ConcurrencyLimitLayer::new(Limits::count(state.limits.requests_at_once).min(tokio::sync::Semaphore::MAX_PERMITS)))
+        .with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();
     let sweeper = options.onion.then(|| {
@@ -580,7 +586,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         })
     };
     let task = if options.onion {
-        let listener = proxy::OnionListener::new(listener, options.onion_header_wait, log.clone());
+        let listener = proxy::OnionListener::new(listener, options.onion_header_wait, limits.onion_waiting, log.clone());
         tokio::spawn(serve(listener, router, stopped, served_log))
     } else {
         tokio::spawn(serve(listener, router, stopped, served_log))

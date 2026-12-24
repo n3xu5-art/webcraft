@@ -206,7 +206,38 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in
   the `--assets` folder); anything else draws no `src`.
 - **Limits.** A page is cut short at 1 MiB and says so; the rows left are behind the More link. A request has 2 seconds to read its rows
-  (a 503 after). A page may have any number of repeats. Whoever runs the site may limit the rows one repeat or month grid reads for a request with `--max-rows N`; past it a repeat's other rows are a "More" link away, and a month grid logs that it stopped.
+  (a 503 after). A page may have any number of repeats. Whoever runs the site may limit the rows one repeat or month grid reads for a
+  request with `pages.rows` in `limits.toml` (below); past it a repeat's other rows are a "More" link away, and a month grid logs that
+  it stopped.
 - **Services.** With `--service`, a page that shows another service's data is refused at start until WC-28d; in one process every
   service's data is read.
 - **Status** has a `pages` entry for each such page (`renders`, `refused`).
+
+## Limits
+
+Every limit the server keeps against abuse is yours to set, in `limits.toml` in the `--data` folder. Without the file, the server
+keeps today's values. To see them all, each with what it is for:
+
+```sh
+webcraft-cli serve site.webcraft --data ./data --print-limits > ./data/limits.toml
+```
+
+Then change what you like. Each line is `key = whole number`, and 0 means no limit, so only the machine bounds that work. A key you
+leave out keeps its value. An unknown key, a key given twice or a value that isn't a whole number stops the start, with the line's
+number. The server reads the file when it starts, and its log says so when the file changes anything.
+
+- `posts.burst` and `posts.per_hour`: posts in a row from one address, and how many an hour it gets back (60 and 3600). Either at 0
+  turns the post limit off. `posts.peers_remembered` is how many addresses it keeps count of.
+- `requests.*`: requests handled at once (256), the largest body (64 KiB), the fields read from a sign-in request (16), and the
+  seconds a client has to send its body (10).
+- `sign_in.*`: the largest local sign-in form, the longest `next` or `code`, and how many names' failed sign-ins are remembered.
+- `pages.bytes` and `pages.rows`: where a filled page is cut short (1 MiB), and the rows one list or month grid reads (no limit).
+- `flows.*`: the steps one run takes, the times one For each goes round, how deep loops nest, the seals one run makes, and the
+  seconds it has.
+- `outbox.messages`, `messages.waiting`, `messages.wait_seconds`: how much mail and how many messages may wait, and how long.
+- `onion.waiting`: connections waiting to send their PROXY line, under the onion profile.
+- `outside.answer_bytes`: the largest answer read from a sign-in provider or another service.
+
+Alerts have their own: `per_hour` in `alerts.toml` (10; 0 for no limit).
+
+Raising or removing a limit lets one visitor cause more work, so think of who can reach the server before you do.
