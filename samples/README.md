@@ -123,9 +123,8 @@ responsible for the people whose details you put in it: read where the details a
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
 5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal. Adding someone else with the same email is refused.
-6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal" there adds one
-   for anyone, chosen by name.
-
+6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal"
+   in Deals adds one for any contact, chosen by name.
 7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 
