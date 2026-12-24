@@ -8,7 +8,8 @@
 # webcraft-cli is built and shipped next to webcraft.
 #
 # Adapted from storytold/figcraft e01da4b (packaging/linux/package.sh). The shared release workflow
-# runs it with no arguments. Debian, RPM, Flatpak and riscv64 packages are not part of the alpha.
+# runs it with no arguments. Debian, RPM and riscv64 packages are not part of the alpha;
+# flatpak-bundle.sh makes the Flatpak from the tarball.
 #
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "tar appimage"]
 #

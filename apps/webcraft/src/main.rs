@@ -268,7 +268,8 @@ fn main() -> eframe::Result {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(tr("WebCraft"))
-        .with_app_id("webcraft")
+        // The desktop finds the window's icon by the name of its launcher, which in a Flatpak is the Flatpak's id.
+        .with_app_id(std::env::var("FLATPAK_ID").unwrap_or_else(|_| "webcraft".to_owned()))
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([720.0, 480.0]);
     // WebCraft has no title bar of its own yet, so the system frame stays on every desktop, even where one asks the
