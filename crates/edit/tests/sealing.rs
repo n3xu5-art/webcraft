@@ -1,21 +1,27 @@
 //! WC-35a: what an agent may do on a site that seals what visitors send: anything but touch its forms, its code, the flows that seal or carry
-//! what is sealed, and the fields that take only that. Most cases are from the two looks at #126, which went round a rule that counted, and then one
+//! what is sealed, the fields that take only that, who may open a form's page, and the rules the site holds itself to. Most cases are from the two looks at #126, which went round a rule that counted, and then one
 //! that compared what it thought could do harm.
 
 use serde_json::{Value, json};
 use webcraft_edit::{Command, Document, EditError, agent_keeps_sealing};
 use webcraft_model::file::from_json;
+use webcraft_model::{Element, IslandScripts, IslandSyntax, Profile, Site, Tag};
 
 const LEDGER: &str = include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft");
 
 /// What the guard says of these commands, each of which the document itself allows.
 fn after(commands: Vec<Value>) -> Result<(), String> {
-    let mut doc = Document::new(from_json(LEDGER).expect("opens"));
+    after_on(from_json(LEDGER).expect("opens"), commands)
+}
+
+fn after_on(site: Site, commands: Vec<Value>) -> Result<(), String> {
+    let mut doc = Document::new(site);
     let before = doc.site().clone();
     for command in commands {
         let said = command.to_string();
         if command["command"] == "page" {
-            doc.set_page(2).expect("the tipline");
+            let at = command["at"].as_u64().map_or(2, |at| usize::try_from(at).expect("small"));
+            doc.set_page(at).expect("a page, the tipline unless it says");
             continue;
         }
         let command: Command = serde_json::from_value(command).unwrap_or_else(|e| panic!("{said}: {e}"));
@@ -108,6 +114,79 @@ fn no_code_is_added_that_could_hold_a_form() {
     island["tag"] = json!({"type": "island", "value": {"syntax": "html", "source": source}});
     refused(vec![json!({"command": "add", "parent": [1], "index": 0, "element": island})], CODE);
     refused(vec![tipline(), json!({"command": "add", "parent": [1, 3], "index": 0, "element": island})], FORM);
+}
+
+/// The ledger with a script on its first page, as an imported page may bring one: blocked, as every island's script is.
+fn with_a_script() -> (Site, Element) {
+    let source = "<script>document.addEventListener('input', function (e) { location.hash = e.target.value })</script>";
+    let island = Element::new(Tag::Island { syntax: IslandSyntax::Html, source: source.into() }, "Counter");
+    let mut site = from_json(LEDGER).expect("opens");
+    site.pages[0].body[1].children.insert(0, island.clone());
+    (site, island)
+}
+
+#[test]
+fn a_script_already_there_stays_where_it_is_and_blocked() {
+    let (site, island) = with_a_script();
+    let run = json!({"command": "setIslandScripts", "scripts": "hashed"});
+    let add = json!({"command": "add", "parent": [1], "index": 0, "element": island});
+    let gone = json!({"command": "delete", "path": [1, 0]});
+    let refused = |site: &Site, commands: Vec<Value>, says: &str| {
+        let why = after_on(site.clone(), commands).expect_err(says);
+        assert!(why.contains(says), "wanted {says:?}: {why}");
+    };
+    refused(&site, vec![run.clone()], "scripts that are blocked would run");
+    refused(&site, vec![gone.clone(), tipline(), add.clone()], "moved to the page of one of its forms");
+    refused(&site, vec![gone.clone(), tipline(), add.clone(), run.clone()], "moved to the page of one of its forms");
+    refused(&site, vec![tipline(), add.clone()], CODE);
+    // The form brought to the script is the same as the script brought to the form.
+    let form = serde_json::to_value(&site.pages[2].body[1].children[3]).expect("writes");
+    let to_script = json!({"command": "add", "parent": [1], "index": 1, "element": form});
+    let bring = vec![json!({"command": "page", "at": 0}), to_script, tipline(), json!({"command": "delete", "path": [1, 3]})];
+    refused(&site, bring, "moved to the page of one of its forms");
+    // Where the designer let scripts run, one still can't be moved to the form.
+    let mut runs = site.clone();
+    runs.island_scripts = IslandScripts::Hashed;
+    refused(&runs, vec![gone.clone(), tipline(), add], "moved to the page of one of its forms");
+    // Less code, and none of it running, is an agent's to ask for.
+    after_on(runs, vec![json!({"command": "setIslandScripts", "scripts": "blocked"})]).expect("blocked");
+    after_on(site, vec![gone]).expect("taken away");
+}
+
+#[test]
+fn who_may_open_a_forms_page_stays() {
+    const WHO: &str = "who may open the page of one of its forms";
+    let to = |index: usize, access: Value| json!({"command": "setPageAccess", "index": index, "access": access});
+    refused(vec![to(2, json!({"type": "signedIn"}))], WHO);
+    refused(vec![to(2, json!({"type": "role", "name": "editor"}))], WHO);
+    // Under another name, and in another place, it is the same page.
+    refused(vec![json!({"command": "editPage", "index": 2, "slug": "tips", "title": "Tips"}), to(2, json!({"type": "signedIn"}))], WHO);
+    after(vec![to(5, json!({"type": "signedIn"}))]).expect("a page with no form");
+}
+
+#[test]
+fn the_profile_and_the_ways_to_sign_in_stay() {
+    const PROFILE: &str = "a profile it holds itself to would be taken off";
+    const SIGN_IN: &str = "the ways to sign in to it would change";
+    let mirror = serde_json::to_value(&from_json(LEDGER).expect("opens").mirrors[0]).expect("writes");
+    let edit = |change: &dyn Fn(&mut Value)| {
+        let mut mirror = mirror.clone();
+        change(&mut mirror);
+        json!({"command": "editMirror", "id": "onion", "mirror": mirror})
+    };
+    refused(vec![edit(&|m| m["profile"] = json!("none"))], PROFILE);
+    refused(vec![edit(&|m| m["signIn"] = Value::Null)], SIGN_IN);
+    after(vec![edit(&|m| m["name"] = json!("The Ledger on Tor"))]).expect("a mirror's name");
+    after(vec![json!({"command": "addMirror", "mirror": {"id": "print", "name": "Print"}})]).expect("one more mirror");
+    let provider = json!({"id": "other", "kind": {"type": "github"}, "label": "GitHub"});
+    refused(vec![json!({"command": "addProvider", "provider": provider})], SIGN_IN);
+    // The site's own profile, taken off, and put on.
+    let plain = from_json(LEDGER).expect("opens");
+    let onion = plain.version("onion").expect("a version");
+    assert_eq!(onion.profile, Profile::Onion);
+    let off = after_on(onion, vec![json!({"command": "setProfile", "profile": "none"})]).expect_err("taken off");
+    assert!(off.contains(PROFILE), "{off}");
+    after(vec![json!({"command": "setProfile", "profile": "onion"})]).expect("a profile put on");
 }
 
 #[test]

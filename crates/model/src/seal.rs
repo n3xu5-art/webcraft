@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::backend::{BackendError, TRIGGER};
-use crate::{Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Site, Tag, Trigger, ValueSource};
+use crate::{Access, Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Profile, Site, Tag, Trigger, ValueSource};
 
 /// The first line of a sealed value, and the last.
 pub const SEALED_HEAD: &str = "-----BEGIN PGP MESSAGE-----";
@@ -196,7 +196,10 @@ pub fn sealing_ok(site: &Site) -> Result<(), BackendError> {
 /// What a change from `before` to `after` alters of what a visitor of a site that seals relies on, as a sentence, or `None` for nothing. For a change
 /// an agent asks for. On a site that seals anything, these are the designer's, and stay exactly as they are:
 /// - **every form:** its controls, its words, where it sends and which versions show it. One more form, or one fewer, is a change;
-/// - **code:** an HTML island or a page's code can hold a form or send one elsewhere, so none is added or changed. One may be taken away;
+/// - **who may open a form's page:** one that asks for signing in tells the server who writes;
+/// - **code:** an HTML island or a page's code can hold a form or send one elsewhere, so none is added or changed, none is moved to a form's page,
+///   and scripts that are blocked stay blocked. Code may be taken away;
+/// - **the profile and the ways to sign in,** the site's and each mirror's. A profile may be put on, and a mirror added;
 /// - **every flow that seals,** or takes a message that holds something sealed: its trigger, who may ask, its first node, its nodes and wires;
 /// - **every collection those flows store into or read:** one more required field, for one, would make every tip fail, while the visitor is
 ///   thanked;
@@ -225,11 +228,32 @@ pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
     if let Some((what, field)) = was.fields.difference(&is.fields).next() {
         return Some(format!("{field:?} of {what:?}, which takes only sealed values, would take others or be gone"));
     }
-    if !same(&was.forms, &is.forms) {
-        return Some("this site seals what visitors send, and one of its forms would change, be added or be gone".to_owned());
+    let sealed = |what: &str| Some(format!("this site seals what visitors send, and {what}"));
+    if was.forms.len() != is.forms.len() || !within(&is.forms, &was.forms, |i, w| i.form == w.form) {
+        return sealed("one of its forms would change, be added or be gone");
     }
-    if !within(&is.code, &was.code) {
-        return Some("this site seals what visitors send, and code that could send it elsewhere would be added or changed".to_owned());
+    if !within(&is.forms, &was.forms, |i, w| i.form == w.form && i.access == w.access) {
+        return sealed("who may open the page of one of its forms would change");
+    }
+    if !within(&is.code, &was.code, PartialEq::eq) {
+        return sealed("code that could send it elsewhere would be added or changed");
+    }
+    if !within(&is.forms, &was.forms, |i, w| i.form == w.form && i.access == w.access && within(&i.code, &w.code, PartialEq::eq)) {
+        return sealed("code that could send it elsewhere would be moved to the page of one of its forms");
+    }
+    if before.island_scripts.is_blocked() && !after.island_scripts.is_blocked() {
+        return sealed("scripts that are blocked would run");
+    }
+    let looser = |was: Profile, is: Profile| was != is && !was.is_none();
+    if looser(before.profile, after.profile)
+        || before.mirrors.iter().any(|m| after.mirrors.iter().all(|a| a.id != m.id || looser(m.profile, a.profile)))
+    {
+        return sealed("a profile it holds itself to would be taken off, or a mirror would be gone");
+    }
+    if before.backend.auth != after.backend.auth
+        || before.mirrors.iter().any(|m| after.mirrors.iter().any(|a| a.id == m.id && a.sign_in != m.sign_in))
+    {
+        return sealed("the ways to sign in to it would change");
     }
     None
 }
@@ -239,9 +263,15 @@ struct Relied<'a> {
     flows: Vec<&'a Flow>,
     /// The fields of kind [`FieldKind::Sealed`], by their collection's name or their message's.
     fields: BTreeSet<(&'a str, &'a str)>,
-    /// Each form, less how it looks.
-    forms: Vec<Element>,
+    forms: Vec<Placed<'a>>,
     /// The source of each island and of each page's code.
+    code: Vec<&'a str>,
+}
+
+/// A form, less how it looks, and what its page adds to it: who may open the page, and the code on it.
+struct Placed<'a> {
+    form: Element,
+    access: &'a Access,
     code: Vec<&'a str>,
 }
 
@@ -265,16 +295,19 @@ impl<'a> Relied<'a> {
             out.fields.extend(carried);
         }
         for page in &site.pages {
-            out.code.extend(page.code.as_ref().map(|c| c.source.as_str()));
+            let mut code: Vec<&str> = page.code.iter().map(|c| c.source.as_str()).collect();
+            let mut forms = Vec::new();
             let mut todo: Vec<&Element> = page.body.iter().collect();
             while let Some(el) = todo.pop() {
                 match &el.tag {
-                    Tag::Form { .. } => out.forms.push(essence(el)),
-                    Tag::Island { source, .. } => out.code.push(source),
+                    Tag::Form { .. } => forms.push(essence(el)),
+                    Tag::Island { source, .. } => code.push(source),
                     _ => {}
                 }
                 todo.extend(el.children.iter());
             }
+            out.forms.extend(forms.into_iter().map(|form| Placed { form, access: &page.access, code: code.clone() }));
+            out.code.extend(code);
         }
         out
     }
@@ -290,12 +323,8 @@ fn essence(el: &Element) -> Element {
     out
 }
 
-/// Whether every one of `some` is among `all`, each matched once.
-fn within<T: PartialEq>(some: &[T], all: &[T]) -> bool {
+/// Whether every one of `some` fits one of `all`, each matched once.
+fn within<T>(some: &[T], all: &[T], fits: impl Fn(&T, &T) -> bool) -> bool {
     let mut left: Vec<&T> = all.iter().collect();
-    some.iter().all(|s| left.iter().position(|l| *l == s).map(|at| left.swap_remove(at)).is_some())
-}
-
-fn same<T: PartialEq>(a: &[T], b: &[T]) -> bool {
-    a.len() == b.len() && within(a, b)
+    some.iter().all(|s| left.iter().position(|l| fits(s, l)).map(|at| left.swap_remove(at)).is_some())
 }
