@@ -221,6 +221,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("view.next_area", "command id"),
     ("view.previous_area", "command id"),
     ("help.about", "command id"),
+    ("WebCraft {}. {what}", "format template of the app's name, its version and a tr(…) sentence, for About"),
+    ("CARGO_PKG_VERSION", "the variable cargo keeps the version in"),
     ("app.quit", "command id"),
     ("element.delete", "command id"),
     ("element.duplicate", "command id"),
