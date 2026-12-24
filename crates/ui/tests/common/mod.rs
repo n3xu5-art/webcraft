@@ -58,6 +58,8 @@ pub struct Log {
     pub taken: std::collections::HashSet<String>,
     /// The picture the next `read_image` gives: its extension and bytes; with none, a read fails.
     pub picture: Option<(String, Vec<u8>)>,
+    /// The bytes of the OPML outline the person chooses (#203f).
+    pub outline: Option<Vec<u8>>,
     /// The guides written: the site file each was written beside, and its text. `guide_taken` is a SITE-GUIDE.md that is
     /// someone else's, so the write is refused.
     pub guides: Vec<(PathBuf, String)>,
@@ -272,6 +274,15 @@ impl Files for Fake {
     }
     fn choose_image(&mut self) -> Option<Ask> {
         Some(self.ask("choose_image", ""))
+    }
+    fn choose_outline(&mut self) -> Option<Ask> {
+        Some(self.ask("choose_outline", ""))
+    }
+    fn read_outline(&mut self, _path: &Path) -> Result<Vec<u8>, String> {
+        self.0.borrow().outline.clone().ok_or_else(|| "no such outline".to_owned())
+    }
+    fn save_outline(&mut self, suggested: &str) -> Option<Ask> {
+        Some(self.ask("save_outline", suggested))
     }
     fn read_image(&mut self, _path: &Path) -> Result<(String, Vec<u8>), String> {
         self.0.borrow().picture.clone().ok_or_else(|| "no such picture".to_owned())
@@ -523,7 +534,7 @@ pub fn insert_group_of(item: &str) -> &'static str {
         "Image" | "Figure" | "Caption" | "Audio" | "Video file" | "Carousel" => "Media",
         "Table" | "Table caption" | "Table head" | "Table body" | "Table row" | "Header cell" | "Cell" => "Tables",
         "Form" | "Label" | "Field" | "Text area" | "Choice list" | "Choice" | "Send button" | "Sign out button" => "Forms",
-        "Widget…" | "Drawn box…" | "Code island…" => "Parts",
+        "Widget…" | "Drawn box…" | "Code island…" | "Outline from OPML…" => "Parts",
         _ => "Text",
     }
 }

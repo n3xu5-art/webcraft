@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A podcast app's export, as such apps write them: each feed an outline of type rss, its title twice. -->
+<opml version="2.0">
+  <head>
+    <title>Podcast subscriptions</title>
+    <dateCreated>Tue, 22 Dec 2026 18:04:11 GMT</dateCreated>
+  </head>
+  <body>
+    <outline text="feeds">
+      <outline type="rss" text="The Quiet Hour" title="The Quiet Hour" xmlUrl="https://audio.example.org/quiet/feed.xml" htmlUrl="https://audio.example.org/quiet/" />
+      <outline type="rss" text="Night Shift Radio &amp; Friends" title="Night Shift Radio &amp; Friends" xmlUrl="https://nightshift.example.net/rss" />
+      <outline type="rss" text="Garden Notes" xmlUrl="https://garden.example.com/podcast.rss" htmlUrl="https://garden.example.com/" category="/Leisure/Home &amp; Garden" />
+    </outline>
+    <outline text="Reading">
+      <outline type="link" text="A blog with no feed" url="https://words.example.org/" />
+      <outline text="Just a note" />
+    </outline>
+  </body>
+</opml>

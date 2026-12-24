@@ -81,6 +81,10 @@ pub(crate) enum Pending {
     HostFolder,
     /// The picture the person chose for the Replace picture dialog (WC-16e).
     Picture,
+    /// The OPML outline the person chose to add to the page (#203f).
+    Outline,
+    /// Where to save the selected list as OPML (#203f), and the outline's text, made when it was asked.
+    SaveOutline(String),
     /// A file the person chose for the audio or video at `path` of page `page` (#196c2).
     Media {
         page: usize,
@@ -451,6 +455,7 @@ impl App {
             has_selection: self.doc.selection().is_some(),
             can_draw: self.drawing_of().is_some(),
             free_selected: self.free_selected(),
+            list_selected: self.selected_list().is_some(),
             show_code: self.show_code,
             show_problems: self.show_problems,
             show_notes: self.show_notes,
@@ -534,6 +539,8 @@ impl App {
             commands::SITE_TAKE_BACK => self.open_take_back(),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
+            commands::INSERT_OUTLINE => self.ask_outline(),
+            commands::FILE_EXPORT_OUTLINE => self.ask_save_outline(),
             commands::INSERT_WIDGET => self.open_widget_dialog(),
             commands::INSERT_SEARCH => self.open_insert_search(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
@@ -1072,6 +1079,8 @@ impl App {
             #[cfg(feature = "publish")]
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Picture, answer) => self.picture_answered(answer),
+            (Pending::Outline, Answer::Path(file)) => self.outline_chosen(&file),
+            (Pending::SaveOutline(text), Answer::Path(file)) => self.save_outline_to(&file, &text),
             (Pending::Media { page, path, pick }, answer) => self.media_answered(page, path, pick, answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
             (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),

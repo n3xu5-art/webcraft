@@ -288,6 +288,49 @@ pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) ->
 
 /// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
 /// problem `check` finds (on stderr).
+/// `outline read` and `outline write` (#203f): an OPML outline as commands that add a nested list, and a list of a page as OPML.
+pub fn outline(action: crate::OutlineAction) -> Outcome {
+    use std::io::Read as _;
+    match action {
+        crate::OutlineAction::Read { file } => {
+            // One byte past the limit, so the reader can say the file is too big.
+            let most = webcraft_model::limits::most_bytes(webcraft_model::limits::current().import.outline_bytes);
+            let mut bytes = Vec::new();
+            let opened = std::fs::File::open(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            opened.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+            let outline = webcraft_import::opml::read_opml(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+            let add = webcraft_edit::Command::Add { parent: Vec::new(), index: 0, element: outline.list };
+            say(&serde_json::to_string_pretty(&[add]).map_err(|e| e.to_string())?)?;
+            for (what, why) in &outline.not_kept {
+                eprintln!("not kept: {what}: {why}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        crate::OutlineAction::Write { site, page, path, title, out } => {
+            let doc = open(&site)?;
+            let Some(at) = doc.site().pages.iter().find(|p| p.slug == page) else {
+                return Err(format!("{}: there is no page {page:?}", site.display()));
+            };
+            let mut level: &[webcraft_model::Element] = &at.body;
+            let mut found = None;
+            for &index in &path {
+                found = level.get(index);
+                level = found.map_or(&[][..], |el| &el.children);
+            }
+            let Some(list) = found else { return Err(format!("{}: nothing is at {path:?} on the page {page:?}", site.display())) };
+            let title = title.unwrap_or_else(|| at.title.clone());
+            let Some(text) = webcraft_import::opml::write_opml(list, &title) else {
+                return Err(format!("{}: the element at {path:?} is not a list, so it can't be an outline", site.display()));
+            };
+            match out {
+                Some(out) => write_whole(&out, &text)?,
+                None => say(text.trim_end())?,
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
 /// The most bytes of a key file `seal check` reads: as `serve` reads one.
 const MAX_KEY_FILE: u64 = 1024 * 1024;
 

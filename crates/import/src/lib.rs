@@ -19,6 +19,7 @@ mod html_island;
 mod jsx;
 mod limits;
 mod media;
+pub mod opml;
 mod page;
 pub mod project;
 mod report;

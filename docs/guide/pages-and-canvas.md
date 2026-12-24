@@ -41,7 +41,7 @@ The Insert menu is in five groups, plus Parts:
 | Media | Image, Figure, Caption, Audio, Video file, Carousel |
 | Tables | Table, rows, cells and the rest |
 | Forms | Form, Label, Field, Text area, Choice list, Send button, Sign out button |
-| Parts | Widget… (a ready-made part from the catalogue, each with an accessibility rating), Drawn box…, Code island… (code in a syntax you choose) |
+| Parts | Widget… (a ready-made part from the catalogue, each with an accessibility rating), Drawn box…, Code island… (code in a syntax you choose), Outline from OPML… (a podcast app's subscriptions, or any outline, as a nested list of links) |
 
 A new element goes after the picked one when it fits there. Otherwise it goes last inside the picked element. With nothing picked, it
 goes at the end of the page. The status line says which. Items that don't fit where you are are greyed out.
@@ -52,6 +52,10 @@ the list. It lists only what fits.
 An image asks for its alt text first: write what it shows, or choose Decorative.
 
 ## Write in Markdown
+
+Insert › Parts › Outline from OPML… opens an OPML file and adds it as a nested list. Each outline's words are an item, a link to its
+page when it names one, and a second link, "Feed", to its feed. Nothing it names is fetched, and the status line says what it couldn't
+keep. File › Export List as OPML… writes the selected list back as an outline, for a podcast app or a feed reader.
 
 Insert › Text › Markdown text adds a block you write in Markdown, which is quicker than placing headings, paragraphs and lists one
 at a time. Pick it and type in the Markdown field under Properties: `## A heading`, `*italic*`, `**bold**`, `~~struck~~`, `` `code` ``,

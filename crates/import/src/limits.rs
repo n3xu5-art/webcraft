@@ -4,6 +4,11 @@
 use webcraft_htmlread::css::CssLimits;
 use webcraft_model::limits::{current, most, most_bytes};
 
+/// The largest OPML outline file read (4 MiB by default).
+pub(crate) fn outline_bytes() -> usize {
+    most(current().import.outline_bytes)
+}
+
 /// The most pages read from a folder of HTML ([`crate::MAX_FOLDER_PAGES`] by default).
 pub(crate) fn folder_pages() -> usize {
     most(current().import.folder_pages)

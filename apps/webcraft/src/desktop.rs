@@ -286,6 +286,29 @@ impl Files for Desktop {
         }
     }
 
+    fn choose_outline(&mut self) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = FileDialog::open().title(tr("Choose an outline")).filter(tr("OPML outlines"), &["opml", "xml"]);
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
+    /// Reads the outline the person chose: one byte past `[limits.import] outline_bytes` at most, so the reader can say it is too big.
+    fn read_outline(&mut self, path: &Path) -> Result<Vec<u8>, String> {
+        let most = webcraft_model::limits::most_bytes(webcraft_model::limits::current().import.outline_bytes);
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        Ok(bytes)
+    }
+
+    fn save_outline(&mut self, suggested: &str) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = FileDialog::save().title(tr("Export the list as an outline")).file_name(suggested).filter(tr("OPML outlines"), &["opml"]);
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
     fn choose_media(&mut self, pick: MediaPick) -> Option<Ask> {
         let ask = self.next();
         let dialog = match pick {

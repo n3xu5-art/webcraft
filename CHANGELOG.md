@@ -25,6 +25,10 @@ a minor version can change the site file or the command line, and when it does, 
 for every format, and `webcraft-cli serve` answers it. A mirror has its own address, and writes its own sitemap at it. Site settings
 › Sitemap turns it off. The site file keeps a mirror's `address`, and `"sitemap": false` when it is off.
 
+**OPML outlines.** Insert › Parts › Outline from OPML… adds a podcast app's subscriptions, or any outline, as a nested list of links,
+and File › Export List as OPML… writes a list back as one. `webcraft-cli outline read` and `outline write` do the same from a shell.
+Nothing an outline names is fetched. `[limits.import] outline_bytes` sets the largest file read (4 MiB).
+
 The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:
 
 - **The editor:**
