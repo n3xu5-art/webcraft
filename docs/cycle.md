@@ -17,7 +17,7 @@ merge. A day's focus is the stage you prefer when you pick work, never a lock.
 | Thursday to Saturday | **Nigredo** | Build: the first brief in `docs/gaps.md`, the friction, the alpha list (`docs/alpha.md`). |
 | Sunday | **Albedo** | A written critique of the week's merged work in `docs/cycle/critiques/`; duplicates moved to craft-libs or cut; rulings resolved or deferred. |
 | Monday | **Rubedo** | Someone who didn't build it uses the newest build; their friction is written down, word for word where possible (a dogfood run like `docs/dogfood/` is a critique, not friction, unless someone outside the build did it). |
-| Tuesday | **Release day** | Nova decides what's worthy of a release. A release is a draft from the `release` branch; publishing it is hers (shared rule 4). |
+| Tuesday | **Release day** | Nova decides what's worthy of a release. A release is a draft from the `Release` workflow, run by hand on `main`; publishing it is hers (shared rule 4). |
 
 ## The records
 

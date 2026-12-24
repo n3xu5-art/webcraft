@@ -5902,6 +5902,16 @@ in `storytold/craft-common-actions`, filed 2026-12-11 ([#539](https://github.com
    notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS). Asked
    for: an opt-in for unsigned builds of pre-release versions (#540).
 
+**Our own release setup instead (Nova's decision, 2026-12-24: "do that for now").** #539 was closed on 2026-12-15 without a change and #540
+has no answer, so `.github/workflows/release.yml` no longer calls the shared workflow. This departs from shared rule 17 (workflows call
+craft-common-actions) for this one file, on purpose and for now; the gate, the house rules and the git sources check still come from the suite.
+- **What it does:** builds each download, opens each one on a machine that didn't build it (`packaging/*/check.*`) and keeps a picture of the
+  window, and makes a draft (`packaging/draft.sh`) only when run by hand on `main` with `draft` ticked. There is no `release` branch.
+- **It never publishes,** and only the draft job may write to the repository.
+- **Flatpak and signing** are separate work. Each is a job, or a job's `env`, added to this file; its first lines say how.
+- **Going back** is a change to this file alone, once the shared workflow can skip the Flatpak job and build an unsigned pre-release: the packaging
+  scripts still fit it.
+
 ### WC-31: empty states that teach · Sonnet · done (2026-12-11)
 
 `docs/alpha.md` §3. A new site shows three empty places, and each now says what to do first, in one line, with the key that does it.
