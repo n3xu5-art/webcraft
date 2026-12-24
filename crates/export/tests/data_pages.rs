@@ -108,3 +108,16 @@ fn the_container_export_and_the_openapi_do_not_change_for_data_pages() {
     // The thanks page is an ordinary 200 text/html answer, as any page answer was.
     assert!(api.contains("The page thanks."), "{api}");
 }
+
+/// A list inside a month grid's day has no room for the indent that lists have elsewhere: at 320 pixels it left a name one letter a line. Both
+/// rules set it, so the grid's must be as strong as the other and come after it.
+#[test]
+fn a_month_grids_names_have_the_whole_day_to_stand_in() {
+    let site = webcraft_model::file::from_json(include_str!("../../../samples/venue/venue.webcraft")).expect("opens");
+    let files = export(&site).expect("exports");
+    let css = &files.iter().find(|f| f.path == "style.css").expect("a stylesheet").contents;
+    let indent = css.find("\nul, ol {\n  padding-left:").expect("the indent of every list");
+    // Only what is outside `:where` counts: here the `ul`, as in the rule for every list.
+    let grid = css.find("\n:where([data-month-grid] td) ul {\n").expect("the grid's own rule");
+    assert!(indent < grid && css[grid..].split('}').next().is_some_and(|rule| rule.contains("padding-inline-start: 0;")), "{css}");
+}
