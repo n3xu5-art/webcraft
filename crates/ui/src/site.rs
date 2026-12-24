@@ -708,7 +708,7 @@ impl App {
         under(ui, error, &Field::Sitemap);
         match address {
             Some(address) if on => {
-                ui.label(format!("{} {address}", tr("It lists every page anyone may see, at")));
+                ui.label(format!("{} {}", tr("It lists every page anyone may see, at"), address));
             }
             Some(_) => {
                 ui.label(tr("No sitemap is written."));
