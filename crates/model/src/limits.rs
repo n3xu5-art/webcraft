@@ -26,6 +26,97 @@ pub struct AppLimits {
     pub agents: AgentLimits,
     /// `[limits.import]`: sites and projects opened from folders, and the code and styles in them.
     pub import: ImportLimits,
+    /// `[limits.publish]`: what hosts answer when a site is published, read back or listed.
+    pub publish: PublishLimits,
+    /// `[limits.check]`: checking a live site, which is someone else's server.
+    pub check: CheckLimits,
+    /// `[limits.notes]`: the notes readers send back from a review.
+    pub notes: NotesLimits,
+}
+
+/// `[limits.publish]`. A host's own limits (the largest file Cloudflare or n3xu5 takes) are the host's, not ours, and stay fixed.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct PublishLimits {
+    /// `file_bytes`: the largest file read back from a host (40,000,000).
+    pub file_bytes: u64,
+    /// `answer_bytes`: the largest answer a host's API gives (40 MiB; a tree of 100,000 entries is about 20 MB).
+    pub answer_bytes: u64,
+    /// `listing_bytes`: the largest page of a listing, from S3 or over SFTP (16 MiB).
+    pub listing_bytes: u64,
+    /// `listing_pages`: the most pages of a listing read, from S3 or Forgejo (200).
+    pub listing_pages: u64,
+    /// `listing_depth`: how many folders deep a listing goes, over SFTP or WebDAV (32).
+    pub listing_depth: u64,
+    /// `netlify_pages`: the most pages of a Netlify site's deploys read (5, a hundred each).
+    pub netlify_pages: u64,
+    /// `version_pages`: the most pages of a site's versions read from n3xu5 (50).
+    pub version_pages: u64,
+    /// `note_pages`: the most pages of a site's notes read from n3xu5 (100).
+    pub note_pages: u64,
+    /// `index_entries`: the most versions in the index kept in a folder of versions (10,000).
+    pub index_entries: u64,
+    /// `index_bytes`: the largest index of versions read (4,000,000).
+    pub index_bytes: u64,
+    /// `inlined_bytes`: the most pictures written into one page of notes (24 MiB).
+    pub inlined_bytes: u64,
+    /// `sign_in_answer_bytes`: the largest answer a sign-in provider gives while publishing (256 KiB).
+    pub sign_in_answer_bytes: u64,
+}
+
+impl Default for PublishLimits {
+    fn default() -> Self {
+        Self {
+            file_bytes: 40_000_000,
+            answer_bytes: 40 * MIB,
+            listing_bytes: 16 * MIB,
+            listing_pages: 200,
+            listing_depth: 32,
+            netlify_pages: 5,
+            version_pages: 50,
+            note_pages: 100,
+            index_entries: 10_000,
+            index_bytes: 4_000_000,
+            inlined_bytes: 24 * MIB,
+            sign_in_answer_bytes: 256 * 1024,
+        }
+    }
+}
+
+/// `[limits.check]`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct CheckLimits {
+    /// `pages`: the most pages of a live site checked (500).
+    pub pages: u64,
+    /// `refs_per_page`: the most links and pictures followed from one page (5000).
+    pub refs_per_page: u64,
+    /// `robots_bytes`: the largest `robots.txt` read (512 KiB).
+    pub robots_bytes: u64,
+    /// `outbox`: the messages a served site's outbox may hold, to judge how full it is (10,000, as `serve`'s default).
+    pub outbox: u64,
+}
+
+impl Default for CheckLimits {
+    fn default() -> Self {
+        Self { pages: 500, refs_per_page: 5000, robots_bytes: 512 * 1024, outbox: 10_000 }
+    }
+}
+
+/// `[limits.notes]`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct NotesLimits {
+    /// `file_bytes`: the largest file of notes opened (40,000,000).
+    pub file_bytes: u64,
+    /// `open_bytes`: the most pictures the notes open at once may hold (200,000,000).
+    pub open_bytes: u64,
+}
+
+impl Default for NotesLimits {
+    fn default() -> Self {
+        Self { file_bytes: 40_000_000, open_bytes: 200_000_000 }
+    }
 }
 
 /// `[limits.import]`. How deep brackets, open elements and components nest stays fixed: each level costs stack, and past the

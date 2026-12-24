@@ -16,11 +16,9 @@ use craft_suite_account::Secret;
 use webcraft_model::HostRef;
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
+use crate::store::{Listed, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
 use crate::web::{Call, Web, decode_path, encode_path, status_sentence};
 
-/// The deepest a listing goes.
-const MAX_DEPTH: usize = 32;
 /// The most bytes of one `PROPFIND` answer read.
 const MAX_ANSWER: u64 = craft_dav::MAX_BYTES as u64;
 
@@ -199,7 +197,7 @@ impl Store for WebDav {
         let prefix = prefix.trim_end_matches('/');
         let mut out: Vec<Listed> = Vec::new();
         let mut round = vec![prefix.to_owned()];
-        for depth in 0..=MAX_DEPTH {
+        for depth in 0..=crate::limits::listing_depth() {
             let mut next = Vec::new();
             for dir in &round {
                 let Some(children) = self.propfind(dir, "1")? else {
@@ -237,7 +235,7 @@ impl Store for WebDav {
 
     fn get(&mut self, path: &str) -> Result<Option<Vec<u8>>, PublishError> {
         path_ok(path)?;
-        let reply = self.call("GET", path, &[], None, MAX_GET_BYTES, "reading a file")?;
+        let reply = self.call("GET", path, &[], None, crate::limits::file_bytes(), "reading a file")?;
         match reply.status {
             200 => Ok(Some(reply.body)),
             404 | 410 => Ok(None),

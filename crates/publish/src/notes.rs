@@ -6,9 +6,6 @@ use serde_json::Value;
 
 use crate::{Host, NoteFile, PublishError};
 
-/// The most bytes of files put inside one snapshot (the reader refuses a snapshot over 40 MB).
-const MAX_INLINED: usize = 24 * 1024 * 1024;
-
 /// The snapshots the host holds after `since`, and sentences for what couldn't be fetched.
 pub fn fetch(host: &mut dyn Host, since: Option<&str>) -> Result<(Vec<NoteFile>, Vec<String>), PublishError> {
     if !host.capabilities().notes {
@@ -30,7 +27,7 @@ pub fn fetch(host: &mut dyn Host, since: Option<&str>) -> Result<(Vec<NoteFile>,
 fn inline_files(host: &mut dyn Host, json: &str, said: &mut Vec<String>) -> Option<String> {
     let mut value: Value = serde_json::from_str(json).ok()?;
     let uploads = value.get_mut("uploads")?.as_array_mut()?;
-    let mut budget = MAX_INLINED;
+    let mut budget = crate::limits::inlined_bytes();
     for upload in uploads.iter_mut() {
         let Some(object) = upload.as_object_mut() else { continue };
         let Some(key) = object.get("key").and_then(Value::as_str).map(str::to_owned) else { continue };

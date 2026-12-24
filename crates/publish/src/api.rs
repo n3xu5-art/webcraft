@@ -11,9 +11,6 @@ use crate::PublishError;
 use crate::secrets::redact;
 use crate::web::{Call, Reply, Web};
 
-/// The most bytes of an ordinary answer (a tree of 100,000 entries is about 20 MB).
-pub(crate) const MAX_JSON: u64 = 40 * 1024 * 1024;
-
 /// Which service answers, for the sentences.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Service {
@@ -93,7 +90,7 @@ impl Api {
 
     /// Sends a request and reads the answer as JSON: `Ok` for a 2xx, a sentence for anything else.
     pub fn json(&self, method: &str, url: &str, body: Body<'_>, doing: &str) -> Result<Value, PublishError> {
-        let reply = self.send(method, url, body, MAX_JSON, doing)?;
+        let reply = self.send(method, url, body, crate::limits::answer_bytes(), doing)?;
         self.ok(&reply, doing)
     }
 

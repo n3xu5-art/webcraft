@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use webcraft_model::HostRef;
 
-use crate::api::{Api, Body, MAX_JSON, Service, message_of, text_at};
+use crate::api::{Api, Body, Service, message_of, text_at};
 use crate::secrets::{self, redact};
 use crate::store::{MAX_FILE_BYTES, MAX_SITE_FILES};
 use crate::web::Reply;
@@ -33,10 +33,6 @@ use crate::{Addresses, Approve, Asset, Can, Decision, Draft, DraftBuild, Host, N
 
 /// What a person is told when the token is gone or ended.
 pub const SIGN_IN_AGAIN: &str = "Your n3xu5 sign-in has ended. Sign in again from WebCraft's window.";
-/// The most pages of versions read, 100 each.
-const MAX_VERSION_PAGES: usize = 50;
-/// The most pages of notes read, 50 each.
-const MAX_NOTE_PAGES: usize = 100;
 /// The largest reader's file fetched.
 const MAX_UPLOAD: u64 = 26_000_000;
 /// A token with less than this left is treated as ended, so it doesn't end halfway through a draft.
@@ -118,7 +114,7 @@ impl N3xu5 {
     }
 
     fn json(&mut self, method: &str, rest: &str, body: Body<'_>, doing: &str) -> Result<Value, PublishError> {
-        let reply = self.call(method, rest, body, MAX_JSON, doing)?;
+        let reply = self.call(method, rest, body, crate::limits::answer_bytes(), doing)?;
         serde_json::from_slice(&reply.body).map_err(|_| PublishError::new(format!("n3xu5's answer wasn't one WebCraft can read while {doing}.")))
     }
 
@@ -345,7 +341,7 @@ impl Host for N3xu5 {
             sent.push(sha);
             let file = live.iter().chain(review.iter()).find(|f| sha256_hex(&f.bytes) == sha);
             let Some(file) = file else { continue };
-            self.call("PUT", &format!("/blobs/{sha}"), Body::Raw(&file.bytes), MAX_JSON, "uploading a file")?;
+            self.call("PUT", &format!("/blobs/{sha}"), Body::Raw(&file.bytes), crate::limits::answer_bytes(), "uploading a file")?;
         }
         let done = self.json("POST", &format!("/drafts/{version}/finish"), Body::None, "finishing the draft")?;
         let url = text_at(&done, &["url"]);
@@ -361,7 +357,7 @@ impl Host for N3xu5 {
     fn versions(&mut self) -> Result<Vec<Version>, PublishError> {
         let mut out = Vec::new();
         let mut before: Option<u64> = None;
-        for _ in 0..MAX_VERSION_PAGES {
+        for _ in 0..crate::limits::version_pages() {
             let rest = before.map_or_else(|| "/versions".to_owned(), |b| format!("/versions?before={b}"));
             let page = self.json("GET", &rest, Body::None, "listing the versions")?;
             let Some(list) = page.get("versions").and_then(Value::as_array) else {
@@ -395,7 +391,7 @@ impl Host for N3xu5 {
         let after = since.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.timestamp());
         let mut out = Vec::new();
         let mut at = 0u64;
-        for _ in 0..MAX_NOTE_PAGES {
+        for _ in 0..crate::limits::note_pages() {
             let page = self.json("GET", &format!("/notes?since={at}"), Body::None, "getting the notes")?;
             let Some(list) = page.get("notes").and_then(Value::as_array) else {
                 return Err(PublishError::new("n3xu5's list of notes wasn't one WebCraft can read."));

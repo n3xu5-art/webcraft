@@ -70,10 +70,34 @@ css_work = 16777216        # steps the style cascade may take for one page
 css_classes = 32           # classes of one element the cascade looks at
 tailwind_classes = 64      # Tailwind classes of one element read
 font_faces = 512           # @font-face rules read from one sheet
+
+[limits.publish]
+file_bytes = 40000000      # the largest file read back from a host
+answer_bytes = 41943040    # the largest answer a host's API gives (40 MiB)
+listing_bytes = 16777216   # the largest page of a listing, from S3 or over SFTP (16 MiB)
+listing_pages = 200        # pages of a listing read, from S3 or Forgejo
+listing_depth = 32         # folders deep a listing goes, over SFTP or WebDAV
+netlify_pages = 5          # pages of a Netlify site's deploys read
+version_pages = 50         # pages of a site's versions read from n3xu5
+note_pages = 100           # pages of a site's notes read from n3xu5
+index_entries = 10000      # versions in a folder's index
+index_bytes = 4000000      # the largest index of versions read
+inlined_bytes = 25165824   # pictures written into one page of notes (24 MiB)
+sign_in_answer_bytes = 262144  # the largest answer a sign-in provider gives (256 KiB)
+
+[limits.check]
+pages = 500                # pages of a live site checked
+refs_per_page = 5000       # links and pictures followed from one page
+robots_bytes = 524288      # the largest robots.txt read (512 KiB)
+outbox = 10000             # the outbox size a served site's status is judged against
+
+[limits.notes]
+file_bytes = 40000000      # the largest file of notes opened
+open_bytes = 200000000     # pictures the notes open at once may hold
 ```
 
 How deep code and markup may nest stays fixed: past the computer's stack WebCraft would stop rather than slow down.
 
-More of WebCraft's limits will move here. `webcraft-cli serve` keeps its own, per server, in `limits.toml` (see the serving
+The offline sidecar keeps its own limits fixed for now, because it reads no settings. `webcraft-cli serve` keeps its own, per server, in `limits.toml` (see the serving
 guide).
 

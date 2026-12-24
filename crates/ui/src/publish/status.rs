@@ -13,7 +13,7 @@
 use egui::accesskit::Role;
 use egui::{Button, Context, EventFilter, Key, Modifiers, ScrollArea, Ui};
 use webcraft_model::HostRef;
-use webcraft_publish::{CertificateState, OUTBOX_LIMIT, PageReport, Reply, Report, Request, RobotsState, ServedStatus, StatusV1, Version};
+use webcraft_publish::{CertificateState, PageReport, Reply, Report, Request, RobotsState, ServedStatus, StatusV1, Version};
 
 use super::Job;
 use crate::listbox::{Event, ListBox};
@@ -79,7 +79,8 @@ fn served_summary(status: &ServedStatus) -> String {
             } else {
                 format!("{} {} {}", tr("The server answered."), count(failures, "flow failure", "flow failures"), tr("since it started."))
             };
-            let full = s.outboxes.iter().filter(|(_, waiting)| *waiting >= OUTBOX_LIMIT).count() + usize::from(s.mail.0 >= s.mail.1);
+            let full =
+                s.outboxes.iter().filter(|(_, waiting)| *waiting >= webcraft_publish::outbox_limit()).count() + usize::from(s.mail.0 >= s.mail.1);
             if full > 0 {
                 out.push(' ');
                 out.push_str(if full == 1 { tr("One place that holds messages is full.") } else { tr("Some places that hold messages are full.") });
@@ -107,7 +108,7 @@ fn served_rows(s: &StatusV1) -> Vec<String> {
     }
     rows.push(format!("{} {} {} {}", tr("Mail for you:"), s.mail.0, tr("waiting, of at most"), s.mail.1));
     for (id, waiting) in &s.outboxes {
-        rows.push(format!("{} {id}: {waiting} {} {OUTBOX_LIMIT}", tr("Outbox of"), tr("waiting, of at most")));
+        rows.push(format!("{} {id}: {waiting} {} {}", tr("Outbox of"), tr("waiting, of at most"), webcraft_publish::outbox_limit()));
     }
     rows.push(format!("{} {}", tr("Posts refused by the rate limit:"), s.rate_limited));
     rows

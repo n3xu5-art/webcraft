@@ -1,7 +1,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 //! `webcraft-cli check <url>`: a live site's health (`docs/design.md` §16.3, WC-22a).
 //!
-//! [`check`] finds a site's pages (its sitemap, else its own links, at most [`MAX_PAGES`]), fetches each one and reports its status, time to
+//! [`check`] finds a site's pages (its sitemap, else its own links, at most [`max_pages`]), fetches each one and reports its status, time to
 //! first byte and in full, size, whether it has a `main` landmark and a `title`, and which of its links and images are broken. Links and
 //! images on the same origin are checked; those on other origins only when [`Options::external`] is set.
 //!
@@ -29,23 +29,35 @@ pub use fetch::user_agent;
 use fetch::{Fetcher, MAX_REDIRECTS, Method, Reply};
 pub use report::{Broken, Certificate, CertificateState, FORMAT, PageReport, Report, RobotsState, Source, Summary};
 pub use robots::Robots;
-pub use status::{FlowCounts, MAX_ENTRIES, OUTBOX_LIMIT, STATUS_PATH, ServedStatus, StatusV1, fetch_status, read_status, status_url};
+pub use status::{FlowCounts, MAX_ENTRIES, OUTBOX_LIMIT, STATUS_PATH, ServedStatus, StatusV1, fetch_status, outbox_limit, read_status, status_url};
 use url::Url;
 use webcraft_htmlread::{Limits, Node, parse};
 
 /// The most pages one check reads.
 pub const MAX_PAGES: usize = 500;
+
+/// The most pages a check reads now: `check.pages` in `[limits]` ([`MAX_PAGES`] by default, `usize::MAX` for no limit).
+pub fn max_pages() -> usize {
+    webcraft_model::limits::most(webcraft_model::limits::current().check.pages)
+}
+
+/// The largest `robots.txt` read: `check.robots_bytes`.
+fn robots_bytes() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().check.robots_bytes)
+}
+
+/// The most links and pictures followed from one page: `check.refs_per_page`.
+fn refs_per_page() -> usize {
+    webcraft_model::limits::most(webcraft_model::limits::current().check.refs_per_page)
+}
 /// The most requests one check makes to see whether a link or image is whole (each address once).
 pub const MAX_LINK_CHECKS: usize = 2000;
 /// The most of a page read: the rest is not looked at.
 const PAGE_CAP: u64 = 5 * 1024 * 1024;
 /// The most of a sitemap or `robots.txt` read.
 const SITEMAP_CAP: u64 = 10 * 1024 * 1024;
-const ROBOTS_CAP: u64 = 512 * 1024;
 /// The most sitemap files read (an index and what it names).
 const MAX_SITEMAPS: usize = 20;
-/// The most links and images looked at on one page.
-const MAX_REFS_PER_PAGE: usize = 5000;
 /// The longest address looked at.
 const MAX_URL: usize = 2048;
 
@@ -148,7 +160,7 @@ impl Run {
         let mut queue: VecDeque<Url> = list.into();
         let mut seen: HashSet<String> = queue.iter().map(|u| u.as_str().to_owned()).collect();
         while let Some(url) = queue.pop_front() {
-            if pages.len() >= MAX_PAGES {
+            if pages.len() >= max_pages() {
                 self.summary.page_limit_reached = true;
                 break;
             }
@@ -200,7 +212,7 @@ impl Run {
         let mut files = 0;
         let mut todo: VecDeque<Url> = candidates.into();
         while let Some(sitemap) = todo.pop_front() {
-            if files >= MAX_SITEMAPS || pages.len() > MAX_PAGES {
+            if files >= MAX_SITEMAPS || pages.len() > max_pages() {
                 break;
             }
             files += 1;
@@ -221,7 +233,7 @@ impl Run {
                 url.set_fragment(None);
                 if index {
                     todo.push_back(url);
-                } else if seen.insert(url.as_str().to_owned()) && pages.len() < MAX_PAGES + 1 {
+                } else if seen.insert(url.as_str().to_owned()) && pages.len() < max_pages().saturating_add(1) {
                     pages.push(url);
                 }
             }
@@ -237,7 +249,7 @@ impl Run {
             return found.clone();
         }
         let (robots, state) = match url.join("/robots.txt") {
-            Ok(address) => match self.follow(Method::Get, &address, ROBOTS_CAP, false, true).end {
+            Ok(address) => match self.follow(Method::Get, &address, robots_bytes(), false, true).end {
                 End::Reply(reply) if (200..300).contains(&reply.status) => {
                     (Robots::parse(&String::from_utf8_lossy(&reply.body), "WebCraft"), RobotsState::Followed)
                 }
@@ -345,14 +357,14 @@ impl Run {
                 }
                 "a" | "area" => {
                     if let Some(href) = el.attr("href")
-                        && anchors.len() < MAX_REFS_PER_PAGE
+                        && anchors.len() < refs_per_page()
                     {
                         anchors.push(href.to_owned());
                     }
                 }
                 "img" => {
                     if let Some(src) = el.attr("src")
-                        && images.len() < MAX_REFS_PER_PAGE
+                        && images.len() < refs_per_page()
                     {
                         images.push(src.to_owned());
                     }

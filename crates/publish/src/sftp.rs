@@ -33,15 +33,11 @@ use std::time::{Duration, Instant};
 
 use webcraft_model::HostRef;
 
-use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
+use crate::store::{Listed, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
 use crate::{PublishError, random_hex};
 
-/// The most standard output kept from one run of `sftp`.
-const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 /// The most standard error kept.
 const MAX_ERROR: u64 = 64 * 1024;
-/// The deepest a listing goes.
-const MAX_DEPTH: usize = 32;
 
 /// A folder on a server, as a [`Store`].
 #[derive(Debug)]
@@ -270,7 +266,7 @@ impl Sftp {
         });
         let out = child.stdout.take();
         let err = child.stderr.take();
-        let read_out = std::thread::spawn(move || read_capped(out, MAX_OUTPUT));
+        let read_out = std::thread::spawn(move || read_capped(out, crate::limits::listing_bytes()));
         let read_err = std::thread::spawn(move || read_capped(err, MAX_ERROR));
         let limit = self.limit + Duration::from_secs(u64::try_from(files).unwrap_or(0).min(2_000));
         let started = Instant::now();
@@ -452,7 +448,7 @@ impl Store for Sftp {
         let mut out: Vec<Listed> = Vec::new();
         let mut round: Vec<String> = vec![prefix.to_owned()];
         let mut first = true;
-        for _depth in 0..=MAX_DEPTH {
+        for _depth in 0..=crate::limits::listing_depth() {
             if round.is_empty() {
                 break;
             }
@@ -595,7 +591,9 @@ impl Store for Sftp {
             match fs::symlink_metadata(&local) {
                 Err(_) => out.push(None),
                 Ok(meta) if !meta.is_file() => out.push(None),
-                Ok(meta) if meta.len() > MAX_GET_BYTES => return Err(PublishError::new(format!("{path} is too large to be WebCraft's."))),
+                Ok(meta) if meta.len() > crate::limits::file_bytes() => {
+                    return Err(PublishError::new(format!("{path} is too large to be WebCraft's.")));
+                }
                 Ok(_) => out.push(Some(
                     fs::read(&local)
                         .map_err(|e| PublishError::clean(&format!("{path} couldn't be read from the staging folder: "), &e.to_string(), &[]))?,

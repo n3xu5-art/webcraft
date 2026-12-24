@@ -32,8 +32,6 @@ use crate::web::{Call, Web};
 pub const CLIENT_ID: &str = "webcraft";
 /// How long the listener waits for the browser to come back.
 pub const WAIT: Duration = Duration::from_secs(300);
-/// The most bytes of the discovery document and of the token answer.
-const MAX_ANSWER: u64 = 256 * 1024;
 /// The most bytes of a browser's request that are read.
 const MAX_REQUEST: usize = 16 * 1024;
 /// The longest a token may be said to last: a day. n3xu5's are an hour.
@@ -94,7 +92,7 @@ fn discover(web: &Web, issuer: &str) -> Result<(String, String), PublishError> {
         url: &at,
         headers: &[("Accept", "application/json".to_owned())],
         body: None,
-        cap: MAX_ANSWER,
+        cap: crate::limits::sign_in_answer_bytes(),
         doing: "reading n3xu5's sign-in settings",
         hidden: &[],
     })?;
@@ -241,7 +239,7 @@ fn exchange(web: &Web, endpoint: &str, code: &Secret, verifier: &Secret, redirec
         url: endpoint,
         headers: &[("Content-Type", "application/x-www-form-urlencoded".to_owned()), ("Accept", "application/json".to_owned())],
         body: Some(form.as_bytes()),
-        cap: MAX_ANSWER,
+        cap: crate::limits::sign_in_answer_bytes(),
         doing: "signing in to n3xu5",
         hidden: &hidden,
     })?;
