@@ -203,7 +203,8 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   there says which row it is about. A flow may answer with an item page, given the row's `id`: the visitor is sent (303) to its address.
 - **Changing and removing a row** (WC-38c). On an item page, a form's fields may start `from` the row's values: a field takes only a value it
   can hold whole, so a form sent as it was opened changes nothing. The flow's `Update` node changes the fields that are wired to it; one that
-  was left empty is emptied, or the form is refused if the row must have it. If two people change one row, the last to save wins, field by
+  was left empty is emptied, or the form is refused if the row must have it. An empty text (`""`) written in the site empties a field too, so a
+  button can say that nobody has a request. If two people change one row, the last to save wins, field by
   field that their form has. A `Delete` node removes the row. When other rows refer to it, nothing is removed and the visitor is told so,
   unless the node is set to remove those rows too, and what refers to them. A row that isn't there is answered with not found, and nothing
   is made. Each is for whoever the flow is for: `serve` judges that before it reads the form, and refuses a form another site sent.

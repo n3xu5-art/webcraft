@@ -42,6 +42,10 @@ const SITE: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Fo
         "id": {"node": "check", "output": "folder"}, "note": {"node": "check", "output": "note"}, "done": {"node": "trigger", "output": "done"},
         "size": {"node": "trigger", "output": "size"}, "ink": {"node": "trigger", "output": "ink"}}},
       {"id": "show", "kind": {"type": "respond", "response": {"type": "page", "page": "folder", "values": {"id": {"node": "change", "output": "id"}}}}}]},
+    {"id": "clear", "trigger": {"type": "request", "method": "post", "path": "/clear",
+      "fields": [{"name": "row", "required": true, "kind": {"type": "ref", "collection": "folders"}}]}, "start": "change", "nodes": [
+      {"id": "change", "kind": {"type": "update", "collection": "folders"}, "inputs": {
+        "id": {"node": "trigger", "output": "row"}, "note": "", "done": "", "size": "", "parent": ""}}]},
     REMOVE]}}}"##;
 
 /// A flow that removes: its address, its collection, whether what refers to the row goes too.
@@ -98,8 +102,12 @@ impl Server {
     }
 
     async fn save(&self, pairs: &[(&str, &str)]) -> Reply {
+        self.send("/save", pairs).await
+    }
+
+    async fn send(&self, to: &str, pairs: &[(&str, &str)]) -> Reply {
         let body = form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
-        request(self.addr, "POST", "/save", &[("Content-Type", "application/x-www-form-urlencoded")], body.as_bytes()).await
+        request(self.addr, "POST", to, &[("Content-Type", "application/x-www-form-urlencoded")], body.as_bytes()).await
     }
 }
 
@@ -144,6 +152,19 @@ async fn a_form_starts_from_its_row_and_an_update_changes_what_is_wired_and_noth
     // A row that isn't there is not made.
     assert_eq!(s.save(&[("folder", &A.replace('a', "c")), ("note", "Hello"), ("ink", "Red")]).await.status, 404);
     assert_eq!(s.ids("folders").await, format!("{A} b"));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_update_empties_what_the_site_says_to_empty() {
+    let s = launch("clear").await;
+    s.folder("b", None).await;
+    s.folder(A, Some("b")).await;
+    s.sql(&format!("UPDATE folders SET note = 'Hello', done = 1, size = 'Big' WHERE id = '{A}'")).await;
+    let cleared = s.send("/clear", &[("row", A)]).await;
+    assert!(cleared.status < 300, "{} {}", cleared.status, cleared.text());
+    let empty = "note IS NULL AND done IS NULL AND size IS NULL AND parent IS NULL";
+    assert_eq!(s.sql(&format!("SELECT 1 FROM folders WHERE id = '{A}' AND title = '{A}' AND ink = 'Red' AND {empty}")).await.len(), 1);
     s.running.stop().await;
 }
 

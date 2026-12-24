@@ -7,9 +7,9 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
 use webcraft_model::{
-    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Method, Node, NodeKind, Page, Port, Provider,
-    ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok, form_fields, inputs_of,
-    page_has_data, site_has_data,
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Literal, Method, Node, NodeKind, Page, Port,
+    Provider, ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok, form_fields,
+    inputs_of, page_has_data, site_has_data,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -603,6 +603,21 @@ fn an_update_takes_the_row_and_any_of_its_fields_and_a_delete_only_the_row() {
         assert!(refused(&of(&delete, "item", "item")).contains("a delete node has no input \"item\""));
     }
     backend_ok(&of(&update, "item", "item")).expect("a field to change");
+    // Nothing, written in the site, empties a field of any kind that may be empty, and no other.
+    let emptied = |kind: &FieldKind, required: bool, value: Literal| {
+        let mut site =
+            run(Node::new("node", update.clone()).with_input("id", Input::wire("trigger", "order")).with_input("item", Input::Literal(value)));
+        let field = &mut site.backend.collections.iter_mut().find(|c| c.name == "orders").expect("orders").fields[0];
+        (field.kind, field.required) = (kind.clone(), required);
+        backend_ok(&site)
+    };
+    for kind in [FieldKind::Person, FieldKind::Date, FieldKind::Ref { collection: "orders".into() }, FieldKind::Bool, text(5)] {
+        emptied(&kind, false, Literal::Text(String::new())).unwrap_or_else(|why| panic!("{kind:?}: {why}"));
+        if !matches!(kind, FieldKind::Text { .. }) {
+            assert!(emptied(&kind, true, Literal::Text(String::new())).is_err(), "{kind:?} must have a value");
+            assert!(emptied(&kind, false, Literal::Text(" ".into())).is_err(), "{kind:?} takes no made-up value");
+        }
+    }
     // A link on another site could ask for a get, with the cookie of whoever follows it.
     for kind in [update.clone(), NodeKind::Delete { collection: "orders".into(), with_referrers: false }] {
         let mut site = of(&kind, "id", "order");
