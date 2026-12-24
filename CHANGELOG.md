@@ -21,6 +21,10 @@ the editor: a second row with the same value is refused, and the answer names th
 of its rows are alike, and then the server says which. The CRM sample adds a deal for a contact chosen by name, and keeps one contact for
 each email. Files with either are version 3.
 
+**Counting, adding up and saying "none".** A page can show how many rows there are, or what a number of theirs comes to. A list can keep the
+rows with a value you write in it, such as every deal that is Quoted, and has words of its own for when it is empty. A line such as
+"Phone:" can be left out when there is no number. The CRM sample has a board with these: a column for each stage and what it is worth.
+
 **Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
 
 **The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on

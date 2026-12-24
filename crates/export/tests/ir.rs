@@ -320,7 +320,7 @@ fn old_tag(el: &Element) -> (String, String) {
         | Tag::Submit
         | Tag::SignOut => "div",
         Tag::Island { .. } => "code",
-        Tag::Hole { .. } => "span",
+        Tag::Hole { .. } | Tag::Total { .. } => "span",
         Tag::Repeat { .. } => "div",
     };
     (name.to_owned(), String::new())

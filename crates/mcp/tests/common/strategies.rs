@@ -139,10 +139,12 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         (text(), prop_oneof![text().prop_map(Alt::Text), Just(Alt::Decorative)]).prop_map(|(src, alt)| Tag::Img { src, alt }),
         prop::sample::select(vec![Scope::Col, Scope::Row]).prop_map(|scope| Tag::Th { scope }),
         (syntax(), text()).prop_map(|(syntax, source)| Tag::Island { syntax, source }),
-        text().prop_map(|name| Tag::Hole { name }),
+        (text(), any::<bool>()).prop_map(|(name, needed)| Tag::Hole { name, needed }),
         (
             name(),
-            prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, value })),
+            prop::option::of(
+                (name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, by: webcraft_model::FilterBy::Value(value) })
+            ),
             prop::option::of((name(), any::<bool>()).prop_map(|(field, desc)| webcraft_model::RepeatOrder { field, desc })),
             prop::option::of(1..=u32::MAX),
             prop::option::of((name(), 2u8..=6).prop_map(|(field, level)| webcraft_model::RepeatGroup {
@@ -150,8 +152,9 @@ pub fn tag() -> impl Strategy<Value = Tag> {
                 by: webcraft_model::GroupBy::Month,
                 level
             })),
+            prop::option::of(text()),
         )
-            .prop_map(|(collection, filter, order, limit, group)| Tag::Repeat { collection, filter, order, limit, group }),
+            .prop_map(|(collection, filter, order, limit, group, empty)| Tag::Repeat { collection, filter, order, limit, group, empty }),
         (name(), name(), name()).prop_map(|(collection, field, title)| Tag::MonthGrid { collection, field, title }),
     ]
 }

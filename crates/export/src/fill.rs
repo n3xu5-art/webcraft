@@ -22,7 +22,7 @@ use craft_html::escape;
 
 use crate::ExportError;
 use crate::html;
-use crate::ir::{ElementIr, SiteIr};
+use crate::ir::{Data, ElementIr, Node, SiteIr};
 
 /// The most bytes of a filled page written before it is cut short (1 MiB).
 pub const MAX_OUTPUT: usize = 1024 * 1024;
@@ -97,6 +97,8 @@ pub struct Rows {
     pub heads: Vec<(usize, String)>,
     /// The level of the group headings, 2 to 6 (anything else is written as the nearer of the two).
     pub level: u8,
+    /// The words of a repeat with no rows (WC-38e), if it has any.
+    pub empty: Option<String>,
 }
 
 /// What a page is filled with.
@@ -110,6 +112,8 @@ pub struct PageFill {
     pub grids: BTreeMap<Vec<usize>, Grid>,
     /// The rows each choice list offers (WC-38d), by its path: each row's id and its words, in order.
     pub options: BTreeMap<Vec<usize>, Vec<(String, String)>>,
+    /// The number each total comes to (WC-38e), as text, by its path.
+    pub totals: BTreeMap<Vec<usize>, String>,
 }
 
 /// The words of the link to the month before.
@@ -353,6 +357,23 @@ impl<'a> Filling<'a> {
         Ok(link + &text_html(shown))
     }
 
+    /// What stands in place of `el` as markup, when it is a hole or a total.
+    pub fn in_place(&self, el: &ElementIr) -> Option<Result<String, ExportError>> {
+        match &el.data {
+            Some(Data::Hole { name, .. }) => Some(self.hole(name)),
+            Some(Data::Total) => Some(Ok(self.fill.totals.get(&el.path).map(|t| escape(t)).unwrap_or_default())),
+            _ => None,
+        }
+    }
+
+    /// Whether `el` is left out because a hole it holds needs a value and has none.
+    pub fn lacks(&self, el: &ElementIr) -> bool {
+        el.children.iter().any(|child| match child {
+            Node::Element(ElementIr { data: Some(Data::Hole { name, needed: true }), .. }) => self.value(name).is_none_or(|v| v.text.is_empty()),
+            _ => false,
+        })
+    }
+
     /// What a text area starts with, as its content: every line break a character reference, so the page stays one line for each element, and
     /// one more first, which HTML leaves out.
     pub fn starting_text(&self, name: &str) -> String {
@@ -407,11 +428,6 @@ pub(crate) fn more_href(param: &str, id: &str) -> String {
         }
     }
     out
-}
-
-/// Whether the element is a hole to fill; used by the writer's one-line form.
-pub(crate) fn is_hole(el: &ElementIr) -> bool {
-    matches!(el.data, Some(crate::ir::Data::Hole(_)))
 }
 
 #[cfg(test)]

@@ -156,7 +156,7 @@ pub struct Run<'a> {
     limits: crate::Limits,
 }
 
-fn literal(l: &Literal) -> Value {
+pub(crate) fn literal(l: &Literal) -> Value {
     match l {
         Literal::Bool(b) => Value::Bool(*b),
         Literal::Number(n) => Value::Number(*n),

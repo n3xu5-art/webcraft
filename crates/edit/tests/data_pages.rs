@@ -13,7 +13,7 @@ fn el(tag: Tag, name: &str) -> Element {
 }
 
 fn hole(name: &str) -> Element {
-    el(Tag::Hole { name: name.into() }, "")
+    el(Tag::Hole { name: name.into(), needed: false }, "")
 }
 
 /// A site with sign-in, the role `editor`, a hidden collection `posts` and a page `index` that holds a main.
@@ -104,13 +104,15 @@ fn the_designer_opens_a_collection_to_a_page_and_each_step_is_one_undo() {
         Command::Add {
             parent: vec![0],
             index: 0,
-            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(10), group: None }, "Rows").with_children(
-                vec![el(Tag::P, "").with_children(vec![hole("title")]), el(Tag::A { href: Href::Hole("title".into()) }, "Link").with_text("Open")],
-            ),
+            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(10), group: None, empty: None }, "Rows")
+                .with_children(vec![
+                    el(Tag::P, "").with_children(vec![hole("title")]),
+                    el(Tag::A { href: Href::Hole("title".into()) }, "Link").with_text("Open"),
+                ]),
         },
     );
     // A hole is made with the ordinary tag commands.
-    done(&mut doc, Command::SetTag { path: vec![0, 0, 0, 0], tag: Tag::Hole { name: "id".into() } });
+    done(&mut doc, Command::SetTag { path: vec![0, 0, 0, 0], tag: Tag::Hole { name: "id".into(), needed: false } });
     assert_eq!(backend_ok(doc.site()), Ok(()));
     // Hiding the collection again is refused while a page still shows it, and nothing is made.
     let (site, undoable) = (doc.site().clone(), doc.can_undo());
@@ -221,10 +223,11 @@ fn a_repeat_with_a_filter_is_added_like_any_element() {
     let repeat = el(
         Tag::Repeat {
             collection: "posts".into(),
-            filter: Some(RepeatFilter { field: "title".into(), value: "wanted".into() }),
+            filter: Some(RepeatFilter { field: "title".into(), by: webcraft_model::FilterBy::Value("wanted".into()) }),
             order: None,
             limit: Some(5),
             group: None,
+            empty: None,
         },
         "Rows",
     );
@@ -244,7 +247,7 @@ fn feed_doc() -> Document {
     posts.fields.push(Field::new("when", FieldKind::DateTime));
     posts.fields.push(Field::new("stars", FieldKind::Number { whole: true, min: None, max: None }));
     let repeat = || {
-        let mut r = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: None, group: None }, "Posts");
+        let mut r = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: None, group: None, empty: None }, "Posts");
         r.children.push(hole("title"));
         r
     };

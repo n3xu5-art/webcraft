@@ -90,8 +90,11 @@ fn a_page_with_several_h1s_is_reported_once() {
 fn a_repeat_grouped_by_month_is_a_heading_of_its_level_before_its_rows() {
     let grouped = |level| {
         let group = webcraft_model::RepeatGroup { field: "start".into(), by: webcraft_model::GroupBy::Month, level };
-        Element::new(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: Some(10), group: Some(group) }, "Events")
-            .with_children(vec![heading(4, "Event")])
+        Element::new(
+            Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: Some(10), group: Some(group), empty: None },
+            "Events",
+        )
+        .with_children(vec![heading(4, "Event")])
     };
     let skipped = |body| checked(body).into_iter().filter(|p| matches!(p, Problem::SkippedHeading { .. })).collect::<Vec<_>>();
     // h2, then the month headings (h3), then each event (h4): nothing is skipped.
@@ -130,7 +133,7 @@ fn a_link_with_only_blank_text_is_an_empty_link() {
 
 #[test]
 fn a_link_named_by_the_sites_data_is_not_an_empty_link() {
-    let body = vec![link_to("index", vec![Element::new(Tag::Hole { name: "title".into() }, "")])];
+    let body = vec![link_to("index", vec![Element::new(Tag::Hole { name: "title".into(), needed: false }, "")])];
     assert!(!checked(body).iter().any(|p| matches!(p, Problem::EmptyLink { .. })));
 }
 
