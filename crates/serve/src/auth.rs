@@ -29,7 +29,7 @@ use chrono::Utc;
 use openidconnect::url::{Host, Url};
 use webcraft_model::{Access, Site};
 
-use crate::app::{AppState, error, respond};
+use crate::app::{AppState, error, own_page, respond};
 use crate::oidc::{Http, Oidc, Provider};
 use crate::people::{self, Person};
 use crate::store::DbFault;
@@ -375,11 +375,8 @@ fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
         let id = craft_html::escape(&p.id);
         links.push_str(&format!("<li><a href=\"{PREFIX}start/{id}?next={encoded}\">{label}</a></li>\n"));
     }
-    let stylesheet = if st.files.has("/style.css") { "<link rel=\"stylesheet\" href=\"/style.css\">\n" } else { "" };
-    let lang = craft_html::escape(&st.site.lang);
-    let body = format!(
-        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Sign in</title>\n{stylesheet}</head>\n<body>\n<main>\n<h1>Sign in</h1>\n<ul>\n{links}</ul>\n<p><a href=\"/\">Back to the site</a></p>\n</main>\n</body>\n</html>\n"
-    );
+    let main = format!("<ul>\n{links}</ul>\n<p><a href=\"/\">Back to the site</a></p>\n");
+    let body = own_page(&st.site.lang, st.files.has("/style.css"), "Sign in", &main);
     let mut r = respond(StatusCode::OK, "text/html; charset=utf-8", body);
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
