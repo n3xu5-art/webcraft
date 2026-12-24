@@ -184,7 +184,7 @@ pub fn transcript_ok(transcript: &Href) -> Result<(), String> {
         Href::Page(slug) if !slug.trim().is_empty() => Ok(()),
         Href::Page(_) => Err("the transcript names no page".to_owned()),
         Href::Url(path) => in_folder("the transcript", path),
-        Href::Hole(_) => Err("a transcript is a page or a file of the site, not a hole a server fills in".to_owned()),
+        Href::Hole(_) | Href::Row { .. } => Err("a transcript is a page or a file of the site, not a hole a server fills in".to_owned()),
     }
 }
 

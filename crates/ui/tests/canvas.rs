@@ -1213,15 +1213,26 @@ fn a_handle_is_a_slider_node_with_a_value_a_range_and_a_step() {
 fn form_controls() -> Document {
     use webcraft_model::InputKind;
     let input = |kind, name: &str| {
-        let tag = Tag::Input { kind, name: name.to_lowercase(), id: None, required: false, placeholder: None, value: None, min: None, max: None };
+        let tag = Tag::Input {
+            kind,
+            name: name.to_lowercase(),
+            id: None,
+            required: false,
+            placeholder: None,
+            value: None,
+            min: None,
+            max: None,
+            from: None,
+        };
         Element::new(tag, name)
     };
     let mut email = input(InputKind::Email, "Email field");
     if let Tag::Input { placeholder, .. } = &mut email.tag {
         *placeholder = Some("you@example.org".into());
     }
-    let area = Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None }, "Message area");
-    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false }, "Colour choice")
+    let area =
+        Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None, from: None }, "Message area");
+    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false, from: None }, "Colour choice")
         .with_children(vec![Element::new(Tag::SelectOption { value: "red".into() }, "Red").with_text("Red")]);
     let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![
         email,

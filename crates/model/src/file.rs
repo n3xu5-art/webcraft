@@ -12,7 +12,8 @@ use crate::{
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
-/// The newest version this release reads. A file is written as 1 unless it needs 2 ([`file_version`]); 2 is written for a site
+/// The newest version this release reads. A file is written as 1 unless it needs 2 or 3 ([`file_version`]); 3 is written for a form that starts
+/// from a row's values (WC-38c), which a build that reads 2 would open and drop; 2 is written for a site
 /// with services (WC-26a) or a stylesheet island, so every other file is byte for byte what it was. An older build refuses either
 /// as [`FileError::TooNew`] instead of reading a split site without its services, or opening a version-1 file and dropping the
 /// rules (`Site` has no `deny_unknown_fields`). Version 1 stayed 1 although `Layout::Free`,
@@ -26,14 +27,17 @@ pub const FORMAT: &str = "webcraft";
 /// byte for byte what it was and an older file opens unchanged. A file that does hold an `html` island is refused by an
 /// older build, not misread: that build's reader doesn't know the syntax word, so the file fails to parse. This build
 /// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
-/// The version `site` is written as: 2 when it has services, shows data, has mirrors (an older build would publish every version's
+/// The version `site` is written as: 3 when a field that a person fills in starts from the site's data (an older build would open it with every
+/// field empty); 2 when it has services, shows data, has mirrors (an older build would publish every version's
 /// elements together) or has a stylesheet island (an older build would drop the rules) or a Markdown element (issue #185: an older build can't read the
 /// tag, and says the file is too new rather than that it is broken), else 1. The one place that decides it, so a
 /// later feature that an older build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if site.backend.services.is_empty()
+    if crate::site_has_starts(site) {
+        3
+    } else if site.backend.services.is_empty()
         && !crate::site_has_data(site)
         && site.mirrors.is_empty()
         && site.style_island.is_none()

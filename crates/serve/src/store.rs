@@ -3,7 +3,7 @@
 //! Every statement here is built once, at start, from the collections of the site, and only from names the model's own check
 //! ([`webcraft_model::name_ok`]) has passed; every value goes in as a bind, never into the text of a statement.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -49,8 +49,13 @@ struct Table {
     fields: Vec<(String, FieldKind)>,
     insert: String,
     select: String,
+    /// [`Table::select`] with the id first, for several ids: `IN (…)` comes after it.
+    select_ids: String,
     list: String,
     list_filtered: BTreeMap<String, String>,
+    delete: String,
+    /// The rows that refer to one of these: each collection of this database with a field that can, and the statement for their ids.
+    referrers: Vec<(String, String)>,
 }
 
 /// What a bound value is for SQLite.
@@ -98,6 +103,9 @@ pub struct RowQuery<'a> {
 /// machine bounds how many events a month shows (Nova, 2026-12-23). The batch only keeps each statement's answer a modest size.
 pub const GRID_BATCH: u32 = 500;
 
+/// How many ids one statement asks for. Not a limit: the ids are asked for batch after batch.
+const ID_BATCH: usize = 500;
+
 /// The rows a [`RowQuery`] found: at most its limit, and whether there are more after them.
 pub struct RowSet {
     pub rows: Vec<(String, BTreeMap<String, Value>)>,
@@ -116,6 +124,8 @@ pub enum DbFault {
     Constraint,
     /// The id of a row asked for isn't there.
     NotFound,
+    /// Other rows refer to the row that was to go.
+    Referred,
     /// Anything else.
     Other,
 }
@@ -127,6 +137,7 @@ impl DbFault {
             DbFault::Busy => "the database was busy",
             DbFault::Constraint => "a table refused the row",
             DbFault::NotFound => "no such row",
+            DbFault::Referred => "other rows refer to the row",
             DbFault::Other => "the database failed",
         }
     }
@@ -148,7 +159,8 @@ fn quoted(what: &str, name: &str) -> Result<String, ServeError> {
 }
 
 impl Table {
-    fn new(c: &Collection) -> Result<Self, ServeError> {
+    /// The statements of `c`, one of the collections in `all`, which are the ones this database holds.
+    fn new(c: &Collection, all: &[Collection]) -> Result<Self, ServeError> {
         let table = quoted("collection name", &c.name)?;
         let mut names = vec!["\"id\"".to_owned()];
         let mut fields = Vec::new();
@@ -164,7 +176,28 @@ impl Table {
         for name in names.iter().skip(1) {
             list_filtered.insert(name.trim_matches('"').to_owned(), format!("SELECT \"id\" FROM {table} WHERE {name} = ?1 ORDER BY rowid LIMIT ?2"));
         }
-        Ok(Self { fields, insert, select, list, list_filtered })
+        let select_ids = format!("SELECT {} FROM {table} WHERE \"id\"", names.join(", "));
+        let delete = format!("DELETE FROM {table} WHERE \"id\" = ?1");
+        let mut referrers = Vec::new();
+        for (from, f) in all.iter().flat_map(|from| from.fields.iter().map(move |f| (from, f))) {
+            let (t, name) = (quoted("collection name", &from.name)?, quoted("field name", &f.name)?);
+            let to_us = |kind: &FieldKind| matches!(kind, FieldKind::Ref { collection } if *collection == c.name);
+            let refers = match &f.kind {
+                kind if to_us(kind) => format!("{name} = ?1"),
+                FieldKind::List { of } if to_us(of) => format!("EXISTS (SELECT 1 FROM json_each({t}.{name}) WHERE value = ?1)"),
+                _ => continue,
+            };
+            referrers.push((from.name.clone(), format!("SELECT \"id\" FROM {t} WHERE {refers}")));
+        }
+        Ok(Self { fields, insert, select, select_ids, list, list_filtered, delete, referrers })
+    }
+
+    /// The values of the stored row `id`, whose fields start at the column `first`; a field with no value has none.
+    fn values(&self, row: &SqliteRow, first: usize, id: &str) -> BTreeMap<String, Value> {
+        let fields = self.fields.iter().enumerate();
+        let mut out: BTreeMap<_, _> = fields.filter_map(|(at, (name, kind))| Some((name.clone(), read_field(row, first + at, kind)?))).collect();
+        out.insert("id".to_owned(), Value::Text(id.to_owned()));
+        out
     }
 }
 
@@ -223,7 +256,7 @@ impl Db {
     pub async fn open(dir: &Path, sql: Option<&str>, collections: &[Collection], sign_in: bool, messaging: bool) -> Result<Db, ServeError> {
         let mut tables = BTreeMap::new();
         for c in collections {
-            tables.insert(c.name.clone(), Table::new(c)?);
+            tables.insert(c.name.clone(), Table::new(c, collections)?);
         }
         let migrations = dir.join(MIGRATIONS);
         let file = migrations.join(MIGRATION_FILE);
@@ -326,14 +359,59 @@ impl Db {
             .await
             .map_err(|e| fault(&e))?
             .ok_or(DbFault::NotFound)?;
-        let mut out = BTreeMap::new();
-        for (at, (name, kind)) in table.fields.iter().enumerate() {
-            if let Some(v) = read_field(&row, at, kind) {
-                out.insert(name.clone(), v);
+        Ok(table.values(&row, 0, id))
+    }
+
+    /// Changes the row `id` of `collection`: each field in `values` takes its value (`None` for none), and the others stay. `NotFound` when
+    /// there is no such row.
+    pub async fn update(&self, tx: &mut Tx, collection: &str, id: &str, values: &BTreeMap<String, Option<Value>>) -> Result<(), DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        // The id is set to itself, so a node with nothing wired still says whether the row is there.
+        let mut sets = vec!["\"id\" = ?1".to_owned()];
+        let mut binds = vec![Bind::Text(id.to_owned())];
+        for (name, kind) in &table.fields {
+            if let Some(value) = values.get(name) {
+                binds.push(to_bind(kind, value.as_ref()));
+                sets.push(format!("{} = ?{}", quoted("field name", name).map_err(|_| DbFault::Other)?, binds.len()));
             }
         }
-        out.insert("id".to_owned(), Value::Text(id.to_owned()));
-        Ok(out)
+        let t = quoted("collection name", collection).map_err(|_| DbFault::Other)?;
+        let sql = format!("UPDATE {t} SET {} WHERE \"id\" = ?1", sets.join(", "));
+        let done = prepared(&sql, binds).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        if done.rows_affected() == 0 { Err(DbFault::NotFound) } else { Ok(()) }
+    }
+
+    /// Removes the row `id` of `collection`. `NotFound` when there is none. When other rows refer to it, `Referred`, or with
+    /// `with_referrers` they are removed too, and the rows that refer to them. A row of another service's database that refers to it isn't
+    /// seen here: its reference then shows nothing.
+    pub async fn delete(&self, tx: &mut Tx, collection: &str, id: &str, with_referrers: bool) -> Result<(), DbFault> {
+        self.get(tx, collection, id).await?;
+        let first = (collection.to_owned(), id.to_owned());
+        let mut going = BTreeSet::from([first.clone()]);
+        let mut todo = vec![first];
+        while let Some((collection, id)) = todo.pop() {
+            let table = self.tables.get(&collection).ok_or(DbFault::Other)?;
+            for (from, sql) in &table.referrers {
+                for row in prepared(sql, vec![Bind::Text(id.clone())]).fetch_all(&mut **tx).await.map_err(|e| fault(&e))? {
+                    let found = (from.clone(), row.try_get_unchecked::<String, _>(0).map_err(|e| fault(&e))?);
+                    if going.contains(&found) {
+                        continue;
+                    }
+                    if !with_referrers {
+                        return Err(DbFault::Referred);
+                    }
+                    going.insert(found.clone());
+                    todo.push(found);
+                }
+            }
+        }
+        // Rows that refer to each other can go in no order of their own, so the references are judged when the transaction ends.
+        sqlx::query("PRAGMA defer_foreign_keys = ON").execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        for (collection, id) in going {
+            let table = self.tables.get(&collection).ok_or(DbFault::Other)?;
+            prepared(&table.delete, vec![Bind::Text(id)]).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        }
+        Ok(())
     }
 
     /// The ids of up to `limit` rows of `collection`, oldest first; only those whose `filter` field equals `value` when a filter is set.
@@ -359,14 +437,25 @@ impl Db {
         let Some(row) = prepared(&table.select, vec![Bind::Text(id.to_owned())]).fetch_optional(&self.reader).await.map_err(|e| fault(&e))? else {
             return Ok(None);
         };
+        Ok(Some(table.values(&row, 0, id)))
+    }
+
+    /// The rows of `collection` with these ids, by id, read on the read-only connection a batch at a time; an id of no row isn't there.
+    pub async fn read_rows_by_id(&self, collection: &str, ids: &BTreeSet<String>) -> Result<BTreeMap<String, BTreeMap<String, Value>>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let ids: Vec<&String> = ids.iter().collect();
         let mut out = BTreeMap::new();
-        for (at, (name, kind)) in table.fields.iter().enumerate() {
-            if let Some(v) = read_field(&row, at, kind) {
-                out.insert(name.clone(), v);
+        for batch in ids.chunks(ID_BATCH) {
+            let marks: Vec<String> = (1..=batch.len()).map(|i| format!("?{i}")).collect();
+            let sql = format!("{} IN ({})", table.select_ids, marks.join(", "));
+            let binds = batch.iter().map(|id| Bind::Text((*id).clone())).collect();
+            for row in prepared(&sql, binds).fetch_all(&self.reader).await.map_err(|e| fault(&e))? {
+                let Some(id) = row.try_get_unchecked::<Option<String>, _>(0).ok().flatten() else { continue };
+                let values = table.values(&row, 1, &id);
+                out.insert(id, values);
             }
         }
-        out.insert("id".to_owned(), Value::Text(id.to_owned()));
-        Ok(Some(out))
+        Ok(out)
     }
 
     /// The rows a repeat of a page draws (WC-28b), read on the read-only connection: see [`RowQuery`] for the order and the cursor.
@@ -446,13 +535,7 @@ impl Db {
         let mut out = Vec::with_capacity(rows.len().min(wanted));
         for row in rows.iter().take(wanted) {
             let Some(id) = row.try_get_unchecked::<Option<String>, _>(0).ok().flatten() else { continue };
-            let mut values = BTreeMap::new();
-            for (i, (name, kind)) in table.fields.iter().enumerate() {
-                if let Some(v) = read_field(row, i + 1, kind) {
-                    values.insert(name.clone(), v);
-                }
-            }
-            values.insert("id".to_owned(), Value::Text(id.clone()));
+            let values = table.values(row, 1, &id);
             out.push((id, values));
         }
         Ok(RowSet { rows: out, more })

@@ -8,7 +8,7 @@ use webcraft_export::{ExportError, Problem, check, export};
 use webcraft_model::{Element, InputKind, Page, Site, Tag};
 
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn labelled(words: &str, control: Tag) -> Element {
@@ -98,6 +98,7 @@ fn every_control() -> Site {
         required: true,
         placeholder: None,
         value: Some("Hello,\nI would like".into()),
+        from: None,
     };
     if let Tag::Textarea { placeholder, .. } = &mut message {
         *placeholder = Some("What can we do?".into());
@@ -113,8 +114,8 @@ fn every_control() -> Site {
             labelled("Subscribe to the newsletter", input(InputKind::Checkbox, "subscribe")),
             radio("Window"),
             radio("Counter"),
-            labelled("Topic", Tag::Select { name: "topic".into(), id: None, required: false }).with_children(vec![
-                Element::new(Tag::Select { name: "topic".into(), id: None, required: false }, "Field")
+            labelled("Topic", Tag::Select { name: "topic".into(), id: None, required: false, from: None }).with_children(vec![
+                Element::new(Tag::Select { name: "topic".into(), id: None, required: false, from: None }, "Field")
                     .with_children(vec![option("booking", "A booking"), option("other", "Something else")]),
             ]),
             Element::new(Tag::Label { control: Some("message".into()) }, "Message label").with_text("Message"),
@@ -179,7 +180,10 @@ fn the_check_reports_what_a_designer_can_be_part_way_through() {
     assert!(check(&no_words).iter().any(|p| matches!(p, Problem::EmptyLabel { .. })), "{:?}", check(&no_words));
     let empty_select = page_of(form(
         "/x",
-        vec![labelled("Pick", Tag::Select { name: "p".into(), id: None, required: false }), Element::new(Tag::Submit, "").with_text("Send")],
+        vec![
+            labelled("Pick", Tag::Select { name: "p".into(), id: None, required: false, from: None }),
+            Element::new(Tag::Submit, "").with_text("Send"),
+        ],
     ));
     assert!(check(&empty_select).iter().any(|p| matches!(p, Problem::EmptySelect { .. })));
     let no_send = page_of(form("/x", vec![labelled("Name", input(InputKind::Text, "name"))]));

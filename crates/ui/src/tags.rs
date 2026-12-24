@@ -52,8 +52,8 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Form"), Tag::Form { action: String::new(), flow: None }),
         (tr("Label"), Tag::Label { control: None }),
         (tr("Field"), field()),
-        (tr("Text area"), Tag::Textarea { name: "message".to_owned(), id: None, required: false, placeholder: None, value: None }),
-        (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false }),
+        (tr("Text area"), Tag::Textarea { name: "message".to_owned(), id: None, required: false, placeholder: None, value: None, from: None }),
+        (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false, from: None }),
         (tr("Choice"), Tag::SelectOption { value: "choice".to_owned() }),
         (tr("Send button"), Tag::Submit),
         (tr("Sign out button"), Tag::SignOut),
@@ -75,7 +75,17 @@ fn media(kind: webcraft_model::MediaKind, file: &str) -> Tag {
 
 /// A single-line text field, which a person then gives another type under Properties.
 fn field() -> Tag {
-    Tag::Input { kind: InputKind::Text, name: "field".to_owned(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input {
+        kind: InputKind::Text,
+        name: "field".to_owned(),
+        id: None,
+        required: false,
+        placeholder: None,
+        value: None,
+        min: None,
+        max: None,
+        from: None,
+    }
 }
 
 /// The element Insert places for an entry of [`all`]: named after it, and a disclosure with the label it must

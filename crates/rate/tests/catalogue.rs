@@ -80,12 +80,12 @@ fn figure() -> Element {
 
 /// A field of a form, as the entries place it: named by a label that wraps it.
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 /// A field the reader must fill in.
 fn required_input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn labelled(words: &str, control: Element) -> Element {
@@ -108,7 +108,7 @@ fn choice_list() -> Element {
     let choices = [("tea", "Tea"), ("cake", "Cake")]
         .map(|(value, words)| text(Tag::SelectOption { value: value.into() }, &format!("{words} choice"), words))
         .to_vec();
-    el(Tag::Select { name: "order".into(), id: None, required: false }, "Order").with_children(choices)
+    el(Tag::Select { name: "order".into(), id: None, required: false, from: None }, "Order").with_children(choices)
 }
 
 /// A script for a form: Tab to the first field and read what it is called.
@@ -335,7 +335,10 @@ fn rows() -> Vec<Row> {
                 Some("textbox"),
                 vec![form_of(vec![labelled(
                     "Message",
-                    el(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None }, "Message field"),
+                    el(
+                        Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None, from: None },
+                        "Message field",
+                    ),
                 )])],
             )
         },
@@ -449,7 +452,10 @@ fn rows() -> Vec<Row> {
                     labelled("Email address", el(required_input(InputKind::Email, "email"), "Email field")),
                     labelled(
                         "Message",
-                        el(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None }, "Message field"),
+                        el(
+                            Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None, from: None },
+                            "Message field",
+                        ),
                     ),
                     text(Tag::Submit, "Send button", "Send message"),
                 ]),
@@ -596,8 +602,8 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Form { action: String::new(), flow: None },
         Tag::Label { control: None },
         input(InputKind::Text, "a"),
-        Tag::Textarea { name: "a".into(), id: None, required: false, placeholder: None, value: None },
-        Tag::Select { name: "a".into(), id: None, required: false },
+        Tag::Textarea { name: "a".into(), id: None, required: false, placeholder: None, value: None, from: None },
+        Tag::Select { name: "a".into(), id: None, required: false, from: None },
         Tag::SelectOption { value: "a".into() },
         Tag::Submit,
         Tag::Carousel,

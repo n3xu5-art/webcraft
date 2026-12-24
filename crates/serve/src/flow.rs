@@ -104,6 +104,7 @@ fn db_stop(node: &str, f: DbFault) -> Stop {
     match f {
         DbFault::Busy => Stop::Busy,
         DbFault::NotFound => Stop::NotFound,
+        DbFault::Referred => Stop::Refused(Refusal::new("", "Other things here still refer to this, so it wasn't removed. Remove those first.")),
         other => fault(node, other.word()),
     }
 }
@@ -354,6 +355,31 @@ impl<'a> Run<'a> {
                     self.put(id, &name, value);
                 }
             }
+            NodeKind::Update { collection } => {
+                let table = self.site.backend.collection(collection).ok_or_else(|| fault(id, "there is no such collection"))?;
+                let Some(Value::Text(row)) = self.input(node, "id") else {
+                    return Err(fault(id, "no row id is wired to it"));
+                };
+                // Only what is wired changes. A field that is wired and has no value was left empty, so it is emptied.
+                let mut values = BTreeMap::new();
+                for f in table.fields.iter().filter(|f| node.inputs.contains_key(&f.name)) {
+                    match self.input(node, &f.name) {
+                        Some(v) if !fits(&f.kind, &v) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(Stop::Refused(Refusal::new(&f.name, "is required"))),
+                        value => values.insert(f.name.clone(), value),
+                    };
+                }
+                let (db, tx) = self.tx(id).await?;
+                db.update(tx, collection, &row, &values).await.map_err(|f| db_stop(id, f))?;
+                self.put(id, "id", Value::Text(row));
+            }
+            NodeKind::Delete { collection, with_referrers } => {
+                let Some(Value::Text(row)) = self.input(node, "id") else {
+                    return Err(fault(id, "no row id is wired to it"));
+                };
+                let (db, tx) = self.tx(id).await?;
+                db.delete(tx, collection, &row, *with_referrers).await.map_err(|f| db_stop(id, f))?;
+            }
             NodeKind::List { collection, filter, limit } => {
                 let wanted = match filter {
                     Some(field) => {
@@ -471,6 +497,13 @@ impl<'a> Run<'a> {
             Response::Page { page, .. } => {
                 // What the page's inputs are given, each judged by its kind, as every other answer's values are.
                 let target = self.site.pages.iter().find(|p| p.slug == *page).ok_or_else(|| fault(id, "the answer's page isn't in the site"))?;
+                if target.item.is_some() {
+                    // An item page is answered at its row's own address (WC-38b), so it can be kept, sent and read again.
+                    return match self.input(node, "id") {
+                        Some(Value::Text(row)) if crate::render::id_ok(&row) => Ok(Answer::Redirect(format!("/{page}/{row}"))),
+                        _ => Err(fault(id, "no row is wired to the item page")),
+                    };
+                }
                 let mut values = BTreeMap::new();
                 for f in &target.inputs {
                     match self.input(node, &f.name) {

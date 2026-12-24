@@ -148,7 +148,9 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
             .nodes
             .iter()
             .filter_map(|n| match &n.kind {
-                NodeKind::Store { collection } if roots(flow, n).iter().any(|(from, _)| from == TRIGGER) => Some(collection.as_str()),
+                NodeKind::Store { collection } | NodeKind::Update { collection } if roots(flow, n).iter().any(|(from, _)| from == TRIGGER) => {
+                    Some(collection.as_str())
+                }
                 _ => None,
             })
             .collect();
@@ -218,7 +220,7 @@ pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
             return Some(format!("the flow {:?}, which seals or carries what visitors send, would change", flow.id));
         }
         for node in &flow.nodes {
-            if let NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. } = &node.kind
+            if let Some(collection) = node.kind.collection()
                 && before.backend.collection(collection) != after.backend.collection(collection)
             {
                 return Some(format!("the collection {collection:?}, which keeps what visitors send, would change"));

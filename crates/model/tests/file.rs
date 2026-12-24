@@ -92,16 +92,16 @@ fn refuses_a_wrong_format() {
 #[test]
 fn refuses_a_newer_version() {
     let mut value = as_value(&site());
-    value["version"] = 3.into();
-    assert_eq!(from_json(&value.to_string()), Err(FileError::TooNew(3)));
+    value["version"] = 4.into();
+    assert_eq!(from_json(&value.to_string()), Err(FileError::TooNew(4)));
 }
 
 #[test]
 fn a_newer_version_with_fields_it_does_not_know_is_still_too_new() {
     let mut value = as_value(&site());
-    value["version"] = 3.into();
+    value["version"] = 4.into();
     value["somethingNew"] = true.into();
-    assert_eq!(from_json(&value.to_string()), Err(FileError::TooNew(3)));
+    assert_eq!(from_json(&value.to_string()), Err(FileError::TooNew(4)));
 }
 
 #[test]

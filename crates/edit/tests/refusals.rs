@@ -846,6 +846,7 @@ fn contact_form() -> Element {
         value: None,
         min: None,
         max: None,
+        from: None,
     };
     if let Tag::Input { required, .. } = &mut email {
         *required = true;
@@ -901,6 +902,7 @@ fn a_form_cannot_be_put_inside_a_form_and_a_field_cannot_leave_its_form() {
                 value: None,
                 min: None,
                 max: None,
+                from: None,
             },
             "Again",
         )

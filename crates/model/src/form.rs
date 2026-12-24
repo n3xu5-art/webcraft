@@ -167,6 +167,8 @@ pub struct InputFields<'a> {
     pub value: Option<&'a str>,
     pub min: Option<&'a str>,
     pub max: Option<&'a str>,
+    /// The hole the field starts from.
+    pub from: Option<&'a str>,
 }
 
 /// The sentence for why an `input`'s fields can't be used, or `None`.
@@ -210,6 +212,10 @@ pub fn input_error(f: &InputFields<'_>) -> Option<String> {
         && lo > hi
     {
         return Some("the smallest is over the largest".to_owned());
+    }
+    // Which names there are to take it from is the page's to say (`crate::data_pages_ok`). What a radio or checkbox sends is its own.
+    if f.from.is_some() && !matches!(kind, InputKind::Radio | InputKind::Checkbox) {
+        return f.value.map(|_| format!("a {} field has a value or takes one from the site's data, not both", kind.html()));
     }
     match (kind, f.value) {
         (InputKind::Radio | InputKind::Hidden, None) => {
@@ -347,7 +353,7 @@ fn field_error(el: &Element) -> Option<String> {
     match &el.tag {
         Tag::Form { action, .. } => action_ok(action).err(),
         Tag::Label { control } => label_error(control.as_deref()),
-        Tag::Input { kind, name, id, required, placeholder, value, min, max } => input_error(&InputFields {
+        Tag::Input { kind, name, id, required, placeholder, value, min, max, from } => input_error(&InputFields {
             kind: *kind,
             name,
             id: id.as_deref(),
@@ -356,7 +362,11 @@ fn field_error(el: &Element) -> Option<String> {
             value: value.as_deref(),
             min: min.as_deref(),
             max: max.as_deref(),
+            from: from.as_deref(),
         }),
+        Tag::Textarea { value: Some(_), from: Some(_), .. } => {
+            Some("a text area has a starting text or takes one from the site's data, not both".to_owned())
+        }
         Tag::Textarea { name, id, placeholder, value, .. } => textarea_error(name, id.as_deref(), placeholder.as_deref(), value.as_deref()),
         Tag::Select { name, id, .. } => select_error(name, id.as_deref()),
         Tag::SelectOption { value } => option_error(value, el.text.as_deref()),

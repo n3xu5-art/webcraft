@@ -196,17 +196,34 @@ pub enum Data {
     Repeat,
     /// A month grid (#206f): the element is replaced by the table its path is given (see [`crate::fill::PageFill::grids`]).
     MonthGrid,
-    /// The element's `href` or `src` is the value of this name, if it passes the address rule.
-    Address { attr: Attr, name: String },
+    /// An attribute of the element holds a value.
+    Attr(Box<AttrHole>),
+    /// A text area starts with the value of this name.
+    Text(String),
 }
 
-/// The two attributes that may hold a hole.
+/// An attribute filled with the value of `name`, after `lead` (`/contact/`, for a link to a row): an address only if it passes the
+/// address rule. For [`Attr::Checked`] and [`Attr::Selected`], `lead` is the value that ticks or chooses it. Boxed where it is kept, so an element stays small enough for the deepest tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttrHole {
+    pub attr: Attr,
+    pub lead: String,
+    pub name: String,
+}
+
+/// The attributes that may hold a hole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attr {
     /// A link's address: a path on the site or an `https://` address.
     Href,
     /// An image's source: a file of the site.
     Src,
+    /// What a form's field starts from: any value, since it is no address.
+    Value,
+    /// A checkbox or radio is ticked when the value is `lead`. Written with no value of its own.
+    Checked,
+    /// An option is the one chosen when the value is `lead`.
+    Selected,
 }
 
 impl Attr {
@@ -215,6 +232,9 @@ impl Attr {
         match self {
             Attr::Href => "href",
             Attr::Src => "src",
+            Attr::Value => "value",
+            Attr::Checked => "checked",
+            Attr::Selected => "selected",
         }
     }
 }

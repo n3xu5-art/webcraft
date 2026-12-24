@@ -710,6 +710,20 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
                 set(form, NodeKind::Get { collection: c });
             }
         }
+        NodeKind::Update { collection } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::Update { collection: c });
+            }
+        }
+        NodeKind::Delete { collection, with_referrers } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::Delete { collection: c, with_referrers: *with_referrers });
+            }
+            let tip = tr("Removes the rows that refer to this one as well. Without it, a row that others refer to is not removed.");
+            if let Some(on) = form.tick(ui, tr("Remove what refers to it too"), tip, *with_referrers) {
+                set(form, NodeKind::Delete { collection: collection.clone(), with_referrers: on });
+            }
+        }
         NodeKind::List { collection, filter, limit } => {
             if let Some(c) = collection_box(form, ui, collection) {
                 set(form, NodeKind::List { collection: c, filter: None, limit: *limit });
@@ -928,7 +942,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
     for other in flow.nodes.iter().filter(|n| n.id != except) {
         let names: Vec<String> = match &other.kind {
             NodeKind::Validate { fields } => fields.iter().map(|f| f.name.clone()).collect(),
-            NodeKind::Store { .. } => vec!["id".to_owned()],
+            NodeKind::Store { .. } | NodeKind::Update { .. } => vec!["id".to_owned()],
             NodeKind::Get { collection } => {
                 let mut names = vec!["id".to_owned()];
                 names.extend(
@@ -941,7 +955,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
             NodeKind::Value { .. } => vec!["value".to_owned()],
             NodeKind::Seal { .. } => vec!["sealed".to_owned()],
             NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
-            NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
+            NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => Vec::new(),
         };
         for name in names {
             add(&other.id, &name);

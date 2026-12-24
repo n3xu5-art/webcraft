@@ -336,15 +336,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     if options.service.is_some() {
         let front = store::front_service(&site.backend);
         for page in site.pages.iter().filter(|p| webcraft_model::page_has_data(p)) {
-            let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
-            let mut todo: Vec<&webcraft_model::Element> = page.body.iter().collect();
-            while let Some(el) = todo.pop() {
-                if let webcraft_model::Tag::Repeat { collection, .. } = &el.tag {
-                    shown.push(collection);
-                }
-                todo.extend(el.children.iter());
-            }
-            for collection in shown {
+            for collection in webcraft_model::collections_shown(&site, page) {
                 let owner = site.backend.service_of_collection(collection).unwrap_or(webcraft_model::SITE_SERVICE);
                 if owner != front {
                     return Err(ServeError::new(format!(

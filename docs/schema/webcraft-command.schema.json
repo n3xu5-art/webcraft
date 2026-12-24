@@ -1221,8 +1221,39 @@
               "const": "hole"
             },
             "value": {
-              "description": "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+              "description": "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there. contact.name follows the reference contact.",
               "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "row"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "One row's own page, /page/id: webcraft-cli serve writes the address.",
+              "properties": {
+                "page": {
+                  "description": "An item page, by its slug: it shows one row of the row's collection, and everyone who sees the link may open it.",
+                  "type": "string"
+                },
+                "row": {
+                  "description": "Which row, where the link stands: id for that row itself, or a reference's name for the row it refers to. Left out: id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "page"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -1847,6 +1878,48 @@
             },
             "type": {
               "const": "get"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Changes a row; not in a flow for a get. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id, and one input for each field to change.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "update"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes a row, for good; not in a flow for a get. Ask first, on a page of its own. No outputs.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "delete"
+            },
+            "withReferrers": {
+              "description": "Remove the rows that refer to it too, and the rows that refer to those. Left out: a row that others refer to isn't removed.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -2589,7 +2662,7 @@
               "additionalProperties": {
                 "$ref": "#/$defs/input"
               },
-              "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have.",
+              "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have. An item page's one value is id, a row of its collection: the visitor is sent to that row's address.",
               "maxProperties": 16,
               "type": "object"
             }
@@ -3279,6 +3352,10 @@
               "additionalProperties": false,
               "description": "A field. It holds no children and no text. It needs a label (a wrapping one, or one that points at its id), or the check reports it.",
               "properties": {
+                "from": {
+                  "description": "In place of value: the hole it starts from, filled by webcraft-cli serve, such as id (hidden) or email on an item page. The field must hold every value the hole may have. A radio or checkbox keeps its value and is ticked when the hole's says so. The flow must check what comes back, like anything a browser sends.",
+                  "type": "string"
+                },
                 "id": {
                   "description": "For a label to point at; unique on the page; not on a hidden field.",
                   "pattern": "^[A-Za-z0-9_-]{1,64}$",
@@ -3350,6 +3427,10 @@
               "additionalProperties": false,
               "description": "Several lines of text. It holds no children and no text of its own.",
               "properties": {
+                "from": {
+                  "description": "In place of value: the hole it starts from, a text, filled by webcraft-cli serve.",
+                  "type": "string"
+                },
                 "id": {
                   "pattern": "^[A-Za-z0-9_-]{1,64}$",
                   "type": "string"
@@ -3393,6 +3474,10 @@
               "additionalProperties": false,
               "description": "A choice among its option children, and nothing else.",
               "properties": {
+                "from": {
+                  "description": "The hole whose value is chosen to begin with, filled by webcraft-cli serve: a required choice whose options are all here.",
+                  "type": "string"
+                },
                 "id": {
                   "pattern": "^[A-Za-z0-9_-]{1,64}$",
                   "type": "string"
@@ -3708,7 +3793,7 @@
               "description": "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
               "properties": {
                 "name": {
-                  "description": "What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.",
+                  "description": "What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to.",
                   "type": "string"
                 }
               },
@@ -3743,7 +3828,7 @@
                   "anyOf": [
                     {
                       "additionalProperties": false,
-                      "description": "Keeps the rows whose field equals the page input.",
+                      "description": "Keeps the rows whose field equals that value.",
                       "properties": {
                         "field": {
                           "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
@@ -3751,7 +3836,7 @@
                           "type": "string"
                         },
                         "value": {
-                          "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page.",
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page; on an item page, id or a field of its row.",
                           "pattern": "^[a-z][a-z0-9_]{0,31}$",
                           "type": "string"
                         }

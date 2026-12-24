@@ -11,6 +11,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
+| [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -78,20 +79,39 @@ the name beside each entry comes from their account, never from the form.
 
 An entry can't be changed or removed on the site yet, and a member who leaves is stopped with `people … forget <id>`, not on a page.
 
+## The tipline
+
+A form for telling a paper something. What is sent is locked to the readers' key before it is saved, so a copy of the disk gives nobody
+away. The site has the onion profile: no script, nothing from anywhere else, and it is served to Tor only.
+
+1. On a computer that isn't the server, make a key and a spare, and write the public halves to one file. Steps 1 to 3 of
+   [Sealing what visitors send](../docs/guide/serving.md#sealing-what-visitors-send) have the commands.
+2. Put that file at `tipline-data/seal/tips.pub.asc`. The site isn't served without it.
+3. Ask for the lines Tor needs: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion --print-torrc /var/lib/tor/tipline`.
+4. Run it: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion`.
+5. Make a code for yourself: `webcraft-cli people samples/tipline/tipline.webcraft --data tipline-data add kit --role reader`.
+6. Send a tip, open the desk, save the file, and open it with `gpg --decrypt` on the computer with the key.
+
+It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing
+can't promise, and have someone who runs such services look at yours.
+
 ## The CRM
 
-**It is a first part. Don't keep real people's details in it yet:** nothing saved can be changed or removed on the site, so you couldn't
-correct or delete someone who asked.
+A small team's customers: who asked, who they are, what was said, and what they may buy. It is a sample to start from, and you are
+responsible for the people whose details you put in it: read where the details are, below, first.
 
 1. Run it: `webcraft-cli serve samples/crm/crm.webcraft --data crm-data`. The front page is at `http://127.0.0.1:8080`.
 2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
-5. In Contacts, add Ada Park with the code `ada-park`, open her by that code, and log a call.
-6. In Deals, add a deal for `ada-park`. It is listed under its month, and on its day in the Calendar.
+5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal.
+6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day.
+
+7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
+   her. There is no undo.
 
 **Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
-site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted.
+site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
+mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** move a deal to another stage, change or remove anything saved, open a contact from the list, search, total the
-deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** search, total the deals, choose a contact from a list, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

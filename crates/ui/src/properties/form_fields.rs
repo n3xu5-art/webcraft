@@ -45,8 +45,11 @@ fn tick(ui: &mut Ui, label: &'static str, on: bool) -> Option<bool> {
 /// The field changed to another type: what the new type doesn't have is dropped, and a radio or hidden field, which must have
 /// a value, gets one.
 pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
-    let Tag::Input { name, id, required, placeholder, value, min, max, .. } = tag else { return tag.clone() };
+    let Tag::Input { kind, name, id, required, placeholder, value, min, max, from } = tag else { return tag.clone() };
+    // What it starts from fits the kind it was; another kind starts empty.
+    let from = from.clone().filter(|_| to == *kind);
     let value = match to {
+        _ if from.is_some() => value.clone(),
         InputKind::Radio | InputKind::Hidden => Some(value.clone().filter(|v| !v.is_empty()).unwrap_or_else(|| "on".to_owned())),
         InputKind::Number | InputKind::Date => None,
         _ => value.clone(),
@@ -60,6 +63,14 @@ pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
         value,
         min: min.clone().filter(|_| to.has_range()),
         max: max.clone().filter(|_| to.has_range()),
+        from,
+    }
+}
+
+/// Says which value of the site's data a field starts from. Which one is chosen in the data slice's panel (WC-28c); here it is only named.
+fn comes_from(ui: &mut Ui, from: Option<&str>) {
+    if let Some(name) = from {
+        note(ui, &format!("{} {name}", tr("The value comes from the site's data:")));
     }
 }
 
@@ -76,7 +87,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             flow_choice(ui, facts, action, flow.as_deref(), edits);
         }
         Tag::Label { control } => label_fields(ui, facts, control.as_deref(), edits),
-        Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
+        Tag::Input { kind, name, id, required, placeholder, value, min, max, from } => {
             let kinds: Vec<&'static str> = InputKind::ALL.iter().map(|k| kind_name(*k)).collect();
             let before = InputKind::ALL.iter().position(|k| k == kind).unwrap_or(0);
             let list = crate::pick::entries(&kinds);
@@ -88,7 +99,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 edits.push(Edit::Tag(with_kind(&facts.element.tag, *to)));
             }
             let rebuilt = |name: String, id: Option<String>, required: bool, placeholder: Option<String>, value: Option<String>, min, max| {
-                Tag::Input { kind: *kind, name, id, required, placeholder, value, min, max }
+                Tag::Input { kind: *kind, name, id, required, placeholder, value, min, max, from: from.clone() }
             };
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
                 edits.push(Edit::Tag(rebuilt(
@@ -127,7 +138,10 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 InputKind::Hidden => tr("Value sent"),
                 _ => tr("Starting value"),
             };
-            if let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default()) {
+            comes_from(ui, from.as_deref());
+            if (from.is_none() || matches!(kind, InputKind::Radio | InputKind::Checkbox))
+                && let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default())
+            {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed), min.clone(), max.clone())));
             }
             if kind.has_range() {
@@ -147,13 +161,14 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 note(ui, tr("A label names this field by wrapping it, or by pointing at its id."));
             }
         }
-        Tag::Textarea { name, id, required, placeholder, value } => {
+        Tag::Textarea { name, id, required, placeholder, value, from } => {
             let rebuilt = |name: String, id: Option<String>, required: bool, placeholder: Option<String>, value: Option<String>| Tag::Textarea {
                 name,
                 id,
                 required,
                 placeholder,
                 value,
+                from: from.clone(),
             };
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
                 edits.push(Edit::Tag(rebuilt(typed.trim().to_owned(), id.clone(), *required, placeholder.clone(), value.clone())));
@@ -168,22 +183,26 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone())));
             }
             // More than one line: a text area's starting text may hold line breaks (#40).
-            let typed = super::lines_on_leave(state, ui, "field-lines", tr("Starting text"), value.as_deref().unwrap_or_default(), true, 3).commit;
-            if let Some(typed) = typed {
+            comes_from(ui, from.as_deref());
+            if from.is_none()
+                && let Some(typed) =
+                    super::lines_on_leave(state, ui, "field-lines", tr("Starting text"), value.as_deref().unwrap_or_default(), true, 3).commit
+            {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed))));
             }
             note(ui, tr("Enter starts a new line. Tab leaves the field, and what you typed is kept."));
         }
-        Tag::Select { name, id, required } => {
+        Tag::Select { name, id, required, from } => {
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
-                edits.push(Edit::Tag(Tag::Select { name: typed.trim().to_owned(), id: id.clone(), required: *required }));
+                edits.push(Edit::Tag(Tag::Select { name: typed.trim().to_owned(), id: id.clone(), required: *required, from: from.clone() }));
             }
             if let Some(typed) = line(state, ui, "field-id", tr("Id (for a label to point at)"), id.as_deref().unwrap_or_default()) {
-                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: some(typed), required: *required }));
+                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: some(typed), required: *required, from: from.clone() }));
             }
             if let Some(on) = tick(ui, tr("Required"), *required) {
-                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: id.clone(), required: on }));
+                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: id.clone(), required: on, from: from.clone() }));
             }
+            comes_from(ui, from.as_deref());
             note(ui, tr("Add choices with Insert, Element, Choice."));
         }
         Tag::SelectOption { value } => {

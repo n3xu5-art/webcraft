@@ -116,7 +116,7 @@ pub(crate) fn seal_form(site: &mut Site, id: &str, to: &str) -> Result<String, E
         }
         node.inputs.retain(|_, i| !plain(i));
         match &node.kind {
-            NodeKind::Store { collection } => stores.push((node.id.clone(), collection.clone(), dropped)),
+            NodeKind::Store { collection } | NodeKind::Update { collection } => stores.push((node.id.clone(), collection.clone(), dropped)),
             NodeKind::Send { message } => sends.push((node.id.clone(), message.clone(), dropped)),
             NodeKind::Notify { .. } => {
                 node.inputs.insert("message".to_owned(), sealed_wire.clone());

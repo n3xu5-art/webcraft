@@ -272,7 +272,7 @@ fn old_tag(el: &Element) -> (String, String) {
                 Href::Page(slug) => format!("{slug}.html"),
                 Href::Url(u) => u.clone(),
                 // The sites this test builds show no data (`tests/data_pages.rs`).
-                Href::Hole(_) => String::new(),
+                Href::Hole(_) | Href::Row { .. } => String::new(),
             };
             return ("a".to_owned(), format!(" href=\"{}\"", escape_dq(&to)));
         }

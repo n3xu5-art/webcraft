@@ -342,3 +342,16 @@ fn a_feed_is_refused_where_it_would_show_what_is_not_for_anyone_or_name_what_is_
     let err = doc.apply(Command::SetPageFeed { index: 0, feed: None }).expect_err("refused").to_string();
     assert!(err.contains("designer"), "{err}");
 }
+
+#[test]
+fn renaming_an_item_page_carries_the_links_to_its_rows_and_the_flows_that_answer_with_it() {
+    let crm = include_str!("../../../samples/crm/crm.webcraft");
+    let mut doc = Document::open_json(crm).expect("opens");
+    let index = doc.site().pages.iter().position(|p| p.slug == "contact").expect("the page");
+    let why = doc.apply(Command::RemovePage { index }).expect_err("other pages link to its rows").to_string();
+    assert!(why.contains("Contact link"), "{why}");
+    done(&mut doc, Command::EditPage { index, slug: "customer".into(), title: "Customer".into() });
+    assert_eq!(backend_ok(doc.site()), Ok(()));
+    let text = webcraft_model::file::to_json(doc.site()).expect("saves");
+    assert!(!text.contains("\"page\": \"contact\""), "{text}");
+}

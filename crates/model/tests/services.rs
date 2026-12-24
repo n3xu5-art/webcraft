@@ -72,7 +72,7 @@ fn control(tag: Tag, label: &str) -> Element {
 }
 
 fn input(kind: InputKind, name: &str) -> Tag {
-    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None }
+    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None, from: None }
 }
 
 fn order_form() -> Element {
