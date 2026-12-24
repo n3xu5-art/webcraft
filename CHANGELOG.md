@@ -5,6 +5,12 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
+a phone. They still take the site's own colours and letters.
+
+**Fixed:** a number field on a page refused `6.5`, and any other number with a part after the point. The browser takes them now, as the
+flow behind the form always did.
+
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
 
@@ -12,11 +18,9 @@ as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft sa
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
 
-**Fixed:** a number field on a page refused `6.5`, and any other number with a part after the point. The browser takes them now, as the
-flow behind the form always did.
-
-**The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
-a phone. They still take the site's own colours and letters.
+- In a dark window, the menu names and the lists in Properties are drawn for a dark window. They were almost black on almost black.
+- On Windows, `webcraft.exe` has WebCraft's icon and says its version in its Properties. The download's name now ends in
+  `-portable.zip`, the name ArtCraft Launcher looks for.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
