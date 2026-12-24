@@ -46,14 +46,13 @@ struct Server {
     first: &'static str,
 }
 
-/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in, and `keys` in place to seal to.
-async fn launch(name: &str, site: Site, file: &Path, keys: &str) -> Server {
+/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in. The first test key is in place, since a site
+/// that seals what it is sent isn't served without one.
+async fn launch(name: &str, site: Site, file: &Path) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("samples-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
-    if !keys.is_empty() {
-        std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
-        std::fs::write(data.join("seal/tips.pub.asc"), keys).expect("writes the keys");
-    }
+    std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
+    std::fs::write(data.join("seal/tips.pub.asc"), public(&secret(1))).expect("writes the key");
     let onion = site.profile == Profile::Onion;
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
     options.onion = onion;
@@ -67,17 +66,13 @@ async fn launch(name: &str, site: Site, file: &Path, keys: &str) -> Server {
 
 /// A sample whose staff sign in, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
 async fn staffed(sample: &str, name: &str) -> Server {
-    staffed_with(sample, name, "").await
-}
-
-async fn staffed_with(sample: &str, name: &str, keys: &str) -> Server {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../samples/{sample}/{sample}.webcraft"));
     let mut site = open(&file);
     let kinds: Vec<&ProviderKind> = site.backend.auth.iter().map(|p| &p.kind).collect();
     let by_code = matches!(kinds[..], [ProviderKind::Local { sign_up: SignUp::Closed | SignUp::Invite }]);
     assert!(by_code, "a stranger can't make an account: {kinds:?}");
     site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
-    launch(name, site, &file, keys).await
+    launch(name, site, &file).await
 }
 
 async fn crm(name: &str) -> Server {
@@ -182,7 +177,7 @@ async fn every_sample_is_served_and_has_nothing_to_mend() {
         let mut paths: Vec<String> = site.pages.iter().filter(open_page).map(|p| format!("/{}.html", p.slug)).collect();
         paths.extend(local_refs(&site).into_iter().map(|r| format!("/{}", r.file)));
         paths.push("/".to_owned());
-        let s = launch(&format!("open-{name}"), site, &file, "").await;
+        let s = launch(&format!("open-{name}"), site, &file).await;
         for path in paths {
             assert_eq!(s.get(&path, "").await.status, 200, "{name}: {path}");
         }
@@ -399,28 +394,20 @@ async fn club_members_read_and_write_the_log_and_only_keepers_post_notices() {
 
 #[tokio::test]
 async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
-    let s = staffed("tipline", "tipline-tip").await;
+    let s = staffed("tipline", "tipline").await;
     let tip = [("message", "The bridge money went to a boat"), ("contact", "wren at the ferry steps")];
-    // With no key in place nothing is taken, since it could only be kept as it was written.
-    let refused = s.post("/tip", "", &tip).await;
-    assert!(refused.status >= 400 && s.count("tips").await == 0, "{} {}", refused.status, refused.text());
-    s.running.stop().await;
-
-    let key = secret(1);
-    let s = staffed_with("tipline", "tipline-key", &public(&key)).await;
     let thanks = s.post("/tip", "", &tip).await;
     assert!(thanks.status == 200 && thanks.text().contains("Your tip is locked"), "{}", thanks.text());
-    s.follow_all("/tip", &thanks, "").await;
     assert!(!s.only_mail().contains("boat"));
 
     assert_eq!(s.get("/desk.html", "").await.status, 303);
-    let passer = s.sign_up("bo").await;
+    let passer = s.sign_up("ada").await;
     assert_eq!(s.get("/desk.html", &passer).await.status, 403);
     let reader = s.staff("kit", "reader").await;
     let desk = s.get("/desk.html", &reader).await.text();
     // The locked message is in the link itself, so only someone who may read the page has it.
     let link = desk.split_once("href=\"data:").and_then(|(_, rest)| rest.split('"').next()?.split_once(',')).expect("a link that holds the file").1;
     let locked = form_urlencoded::parse(format!("file={link}").as_bytes()).next().expect("a file").1.into_owned();
-    assert!(!desk.contains("boat") && unlock(&key, &locked).contains("The bridge money went to a boat"), "{locked}");
+    assert!(!desk.contains("boat") && unlock(&secret(1), &locked).contains("The bridge money went to a boat"), "{locked}");
     s.running.stop().await;
 }
