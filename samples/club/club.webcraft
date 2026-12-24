@@ -1,0 +1,3318 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "The Cold Water Club",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "The Cold Water Club: swimming before breakfast",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Cold Water Club link",
+                    "text": "The Cold Water Club",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "members"
+                        }
+                      }
+                    },
+                    "name": "For members link",
+                    "text": "For members",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "keepers"
+                        }
+                      }
+                    },
+                    "name": "For keepers link",
+                    "text": "For keepers",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 32.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Opening words",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 1
+                        },
+                        "name": "In by six, home by seven",
+                        "text": "In by six, home by seven",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 48.0,
+                          "font": "display",
+                          "lineHeight": 1.05
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "Twenty people who swim off the harbour steps, all year, and then eat toast.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 620.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 20.0
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Two cards",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1.0
+                          }
+                        ],
+                        "gap": 16.0,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              }
+                            ],
+                            "gap": 16.0,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ]
+                          }
+                        },
+                        "width": null
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "Joining",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              20.0,
+                              20.0,
+                              20.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "How to join",
+                            "text": "How to join",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Come and watch first. If you still want to, any keeper can give you a code, and you make your own name and password with it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "Rules",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              20.0,
+                              20.0,
+                              20.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "Three rules",
+                            "text": "Three rules",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "ol"
+                            },
+                            "name": "The rules",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 6.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "Nobody swims alone.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "Say your name going in and coming out.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "A keeper's no is a no.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Footer row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "The Cold Water Club is made up. Cold water can kill, so swim with people who know it.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "members",
+        "title": "For members: The Cold Water Club",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Cold Water Club link",
+                    "text": "The Cold Water Club",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "members"
+                        }
+                      }
+                    },
+                    "name": "For members link",
+                    "text": "For members",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "keepers"
+                        }
+                      }
+                    },
+                    "name": "For keepers link",
+                    "text": "For keepers",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 40.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "For members",
+                    "text": "For members",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 40.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Notices",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Notices",
+                        "text": "Notices",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "notices",
+                            "order": {
+                              "field": "day",
+                              "desc": true
+                            }
+                          }
+                        },
+                        "name": "Notices",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Notice",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 6.0,
+                                "wrap": false,
+                                "padding": [
+                                  16.0,
+                                  16.0,
+                                  16.0,
+                                  16.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "card"
+                              },
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 20.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "title"
+                                      }
+                                    },
+                                    "name": "title hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Day",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "day"
+                                      }
+                                    },
+                                    "name": "day hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Words",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "words"
+                                      }
+                                    },
+                                    "name": "words hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Log",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "The log",
+                        "text": "The log",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "form",
+                          "value": {
+                            "action": "/log",
+                            "flow": "write_log"
+                          }
+                        },
+                        "name": "Log form",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Day label",
+                            "text": "Day",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "date",
+                                    "name": "day",
+                                    "required": true
+                                  }
+                                },
+                                "name": "Day field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Water, in degrees Celsius label",
+                            "text": "Water, in degrees Celsius",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "number",
+                                    "name": "water",
+                                    "required": true,
+                                    "min": "-2",
+                                    "max": "30"
+                                  }
+                                },
+                                "name": "Water, in degrees Celsius field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "How it was label",
+                            "text": "How it was",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "textarea",
+                                  "value": {
+                                    "name": "words",
+                                    "required": true
+                                  }
+                                },
+                                "name": "How it was field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 140.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "submit"
+                            },
+                            "name": "Send button",
+                            "text": "Write it down",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  12.0,
+                                  20.0,
+                                  12.0,
+                                  20.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "deep"
+                              },
+                              "color": {
+                                "token": "foam"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Who sees this",
+                            "text": "Your name goes beside it, from your account. Every member can read the log.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 14.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "log",
+                            "order": {
+                              "field": "day",
+                              "desc": true
+                            }
+                          }
+                        },
+                        "name": "Swims",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Swim",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 6.0,
+                                "wrap": false,
+                                "padding": [
+                                  16.0,
+                                  16.0,
+                                  16.0,
+                                  16.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "card"
+                              },
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Day",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 20.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "day"
+                                      }
+                                    },
+                                    "name": "day hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Swimmer",
+                                "text": "Swimmer: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "swimmer"
+                                      }
+                                    },
+                                    "name": "swimmer hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Water",
+                                "text": "Water, in degrees Celsius: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "water"
+                                      }
+                                    },
+                                    "name": "water hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Words",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "words"
+                                      }
+                                    },
+                                    "name": "words hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Footer row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "The Cold Water Club is made up. Cold water can kill, so swim with people who know it.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "signOut"
+                    },
+                    "name": "Sign out button",
+                    "text": "Sign out",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "foam"
+                      },
+                      "color": {
+                        "token": "deep"
+                      },
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "signedIn"
+        }
+      },
+      {
+        "slug": "keepers",
+        "title": "For keepers: The Cold Water Club",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Cold Water Club link",
+                    "text": "The Cold Water Club",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "members"
+                        }
+                      }
+                    },
+                    "name": "For members link",
+                    "text": "For members",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "keepers"
+                        }
+                      }
+                    },
+                    "name": "For keepers link",
+                    "text": "For keepers",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 24.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Post a notice",
+                    "text": "Post a notice",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 40.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Text",
+                    "text": "Every member sees it, with the newest day first.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "form",
+                      "value": {
+                        "action": "/notices",
+                        "flow": "post_notice"
+                      }
+                    },
+                    "name": "Notice form",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "Title label",
+                        "text": "Title",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "text",
+                                "name": "title",
+                                "required": true
+                              }
+                            },
+                            "name": "Title field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "Day it is about label",
+                        "text": "Day it is about",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "date",
+                                "name": "day",
+                                "required": true
+                              }
+                            },
+                            "name": "Day it is about field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "What to say label",
+                        "text": "What to say",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "textarea",
+                              "value": {
+                                "name": "words",
+                                "required": true
+                              }
+                            },
+                            "name": "What to say field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 140.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "submit"
+                        },
+                        "name": "Send button",
+                        "text": "Post it",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "deep"
+                          },
+                          "color": {
+                            "token": "foam"
+                          },
+                          "fontSize": 16.0,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "deep"
+              },
+              "color": {
+                "token": "foam"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Footer row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 860.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "The Cold Water Club is made up. Cold water can kill, so swim with people who know it.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "signOut"
+                    },
+                    "name": "Sign out button",
+                    "text": "Sign out",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "foam"
+                      },
+                      "color": {
+                        "token": "deep"
+                      },
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "keeper"
+        }
+      }
+    ],
+    "breakpoints": [
+      {
+        "id": "wide",
+        "minWidth": 720.0
+      }
+    ],
+    "tokens": [
+      {
+        "id": "foam",
+        "name": "Foam",
+        "light": "#f3f8f7",
+        "dark": null
+      },
+      {
+        "id": "deep",
+        "name": "Deep",
+        "light": "#0f3b47",
+        "dark": null
+      },
+      {
+        "id": "card",
+        "name": "Card",
+        "light": "#d8e9e8",
+        "dark": null
+      },
+      {
+        "id": "ink",
+        "name": "Ink",
+        "light": "#12272d",
+        "dark": null
+      }
+    ],
+    "fonts": [
+      {
+        "id": "display",
+        "name": "Display",
+        "families": [
+          "Optima",
+          "Candara",
+          "Noto Sans"
+        ],
+        "generic": "sans-serif"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "foam"
+      },
+      "text": {
+        "token": "ink"
+      },
+      "lineHeight": 1.5
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "notices",
+          "fields": [
+            {
+              "name": "title",
+              "kind": {
+                "type": "text",
+                "max": 120
+              },
+              "required": true
+            },
+            {
+              "name": "day",
+              "kind": {
+                "type": "date"
+              },
+              "required": true
+            },
+            {
+              "name": "words",
+              "kind": {
+                "type": "longText",
+                "max": 2000
+              },
+              "required": true
+            }
+          ],
+          "shownTo": {
+            "type": "signedIn"
+          }
+        },
+        {
+          "name": "log",
+          "fields": [
+            {
+              "name": "day",
+              "kind": {
+                "type": "date"
+              },
+              "required": true
+            },
+            {
+              "name": "water",
+              "kind": {
+                "type": "number",
+                "min": -2.0,
+                "max": 30.0
+              },
+              "required": true
+            },
+            {
+              "name": "words",
+              "kind": {
+                "type": "longText",
+                "max": 2000
+              },
+              "required": true
+            },
+            {
+              "name": "swimmer",
+              "kind": {
+                "type": "text",
+                "max": 200
+              }
+            }
+          ],
+          "shownTo": {
+            "type": "signedIn"
+          }
+        }
+      ],
+      "flows": [
+        {
+          "id": "post_notice",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "title",
+                    "kind": {
+                      "type": "text",
+                      "max": 120
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "day",
+                    "kind": {
+                      "type": "date"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "words",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "day": {
+                  "node": "trigger",
+                  "output": "day"
+                },
+                "title": {
+                  "node": "trigger",
+                  "output": "title"
+                },
+                "words": {
+                  "node": "trigger",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "store"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "notices"
+              },
+              "inputs": {
+                "day": {
+                  "node": "check",
+                  "output": "day"
+                },
+                "title": {
+                  "node": "check",
+                  "output": "title"
+                },
+                "words": {
+                  "node": "check",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "answer"
+              }
+            },
+            {
+              "id": "answer",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/members.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "keeper"
+          }
+        },
+        {
+          "id": "write_log",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "day",
+                    "kind": {
+                      "type": "date"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "water",
+                    "kind": {
+                      "type": "number",
+                      "min": -2.0,
+                      "max": 30.0
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "words",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "day": {
+                  "node": "trigger",
+                  "output": "day"
+                },
+                "water": {
+                  "node": "trigger",
+                  "output": "water"
+                },
+                "words": {
+                  "node": "trigger",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "store"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "log"
+              },
+              "inputs": {
+                "day": {
+                  "node": "check",
+                  "output": "day"
+                },
+                "swimmer": {
+                  "node": "trigger",
+                  "output": "person.name"
+                },
+                "water": {
+                  "node": "check",
+                  "output": "water"
+                },
+                "words": {
+                  "node": "check",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "answer"
+              }
+            },
+            {
+              "id": "answer",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/members.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "signedIn"
+          }
+        }
+      ],
+      "auth": [
+        {
+          "id": "here",
+          "kind": {
+            "type": "local",
+            "signUp": "invite"
+          },
+          "label": "Sign in"
+        }
+      ],
+      "roles": [
+        "keeper"
+      ]
+    }
+  }
+}

@@ -268,11 +268,38 @@ pub fn path_on_site(value: &str) -> bool {
 /// `text` as it stands in element content: escaped, and for a long text each line break written as `<br>` (a carriage return alone, or
 /// before a line feed, counts as one).
 fn text_html(shown: &Shown) -> String {
+    let escape = |text: &str| words(text).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
     if !shown.long {
         return escape(&shown.text);
     }
     let unified = shown.text.replace("\r\n", "\n").replace('\r', "\n");
     unified.split('\n').map(escape).collect::<Vec<_>>().join("<br>")
+}
+
+/// A word of ASCII longer than this may be broken: a web address, or a line of a sealed message. Ordinary words are shorter.
+const LONG_WORD: usize = 30;
+/// The longest part of one, which fits a phone beside its margins.
+const PART: usize = 20;
+
+/// `text` cut where a long word may be broken, so that it can't push the page wider than the screen. Only ASCII is counted: other
+/// scripts break by their own rules, and a cut could part a letter from its marks.
+fn words(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut from = 0;
+    let mut end = 0;
+    for word in text.split_inclusive(|c: char| !c.is_ascii_graphic()) {
+        let start = end;
+        end += word.len();
+        let letters = word.trim_end_matches(|c: char| !c.is_ascii_graphic()).len();
+        if letters > LONG_WORD {
+            for cut in (PART..letters).step_by(PART) {
+                parts.push(&text[from..start + cut]);
+                from = start + cut;
+            }
+        }
+    }
+    parts.push(&text[from..]);
+    parts
 }
 
 /// Writes the page `index` of `ir` (built by [`crate::site_ir_fill`]) with `fill`, as a whole document, never more than [`MAX_OUTPUT`]
@@ -410,6 +437,18 @@ mod tests {
         assert!(href.bytes().all(|b| b.is_ascii_alphanumeric() || b"%:/,-".contains(&b)), "{href}");
         assert!(!html.contains("<script>"), "{html}");
         assert!(html.contains("download=\"tip.asc\""), "no id, so the field's name alone: {html}");
+    }
+
+    #[test]
+    fn a_long_word_may_be_broken_and_an_ordinary_one_may_not() {
+        let shown = |text: &str| text_html(&Shown { text: text.to_owned(), long: false, sealed: false });
+        for whole in ["", "Donaudampfschifffahrtsgesell", "two words, each short", &"é".repeat(40), &"a ".repeat(40)] {
+            assert_eq!(shown(whole), whole);
+        }
+        let address = format!("see https://example.org/{} soon", "a".repeat(20));
+        assert_eq!(shown(&address), "see https://example.org/<wbr>aaaaaaaaaaaaaaaaaaaa soon");
+        // A cut never lands inside an escaped character.
+        assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(20), "&amp;".repeat(11)));
     }
 
     #[test]
