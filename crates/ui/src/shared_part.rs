@@ -61,10 +61,10 @@ pub(crate) fn sentence(standing: &Standing) -> String {
     match standing {
         Standing::Own(_) => tr("Only on this page. Shared, it is one part that every page can have, changed in one place.").to_owned(),
         Standing::Copy(_, 1) => tr("Shared, and only here so far. To add it to another page, open that page and choose it in Insert….").to_owned(),
-        Standing::Copy(_, places) => tf("Shared by {places} places. A change here is made in all of them.", &[("places", &places.to_string())]),
+        Standing::Copy(_, places) => tf("Shared by {n} places. A change here is made in all of them.", &[("n", &places.to_string())]),
         Standing::Inside(name, places) => tf(
-            "In the shared part {name}, which {places} places have. A change here is made in all of them.",
-            &[("name", name), ("places", &places.to_string())],
+            "In the shared part {name}, which {n} places have. A change here is made in all of them.",
+            &[("name", name), ("n", &places.to_string())],
         ),
     }
 }
