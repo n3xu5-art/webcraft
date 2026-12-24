@@ -1429,7 +1429,7 @@ pub const MONTH_GRID_RULES: &str = "
   padding: 2px;
 }
 
-:where([data-month-grid] td ul) {
+:where([data-month-grid] td) ul {
   margin: 0;
   padding-inline-start: 0;
   list-style: none;

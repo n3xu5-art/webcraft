@@ -3874,7 +3874,8 @@ Each is one pull request with its tests, and each changes the sample to use what
 
 ### 39.9 What the smaller samples found
 
-Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet.
+Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Number 8, a day's names in
+the month grid on a phone, is fixed.
 
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
@@ -3885,7 +3886,6 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 6 | Rows from today on: a repeat that leaves out what has passed (beside §39.6's row 14) | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
-| 8 | Room for a day's names in the month grid on a phone | The venue's calendar | At 320 pixels a name breaks after every letter: the list's indent wins over the grid's rule. The fix is one selector, and rates `events-calendar` again |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
