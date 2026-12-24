@@ -284,6 +284,7 @@ async fn a_deal_is_listed_under_its_month_and_on_the_calendar_with_its_contacts_
     assert!(month.contains("Spring posters") && !month.contains("Zine run"), "{month}");
     let link = month.split_once("href=\"/deal/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the deal");
     let deal = s.get(&format!("/deal/{link}"), &kit).await;
+    s.follow_all(&format!("/deal/{link}"), &deal, &kit).await;
     assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains(&named), "{}", deal.text());
     assert_eq!(s.get(&format!("/deal/{link}"), "").await.status, 303, "a deal's own page is for the sales team too");
     s.running.stop().await;
