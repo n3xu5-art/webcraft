@@ -13,8 +13,13 @@ fn href(el: &Element) -> Option<&str> {
     }
 }
 
-/// Each item of a list, with its words and its links (name, words, address), and the items of a list inside it.
-fn shape(list: &Element) -> Vec<(Option<String>, Vec<(String, String, String)>, Vec<String>)> {
+/// A link: its layer name, its words and its address.
+type Link = (String, String, String);
+/// An item: its words, its links, and the items of a list inside it.
+type Item = (Option<String>, Vec<Link>, Vec<String>);
+
+/// Each item of a list.
+fn shape(list: &Element) -> Vec<Item> {
     list.children
         .iter()
         .map(|li| {
