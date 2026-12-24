@@ -1,7 +1,5 @@
 # The command line
 
-`webcraft-cli` does from a shell what the editor does, so scripts, CI and agents can too.
-
 `webcraft-cli` does from a shell what the editor does, so scripts, CI and agents can too:
 
 ```sh
@@ -14,7 +12,11 @@ webcraft-cli schema command                         # or: schema file
 webcraft-cli seal check tips.pub.asc [--json]      # can serve seal to these keys? exits 1 when not
 webcraft-cli outline read feeds.opml > add.json    # an OPML outline as commands for apply
 webcraft-cli outline write site.webcraft --page index --path 0 [--title T] [--out feeds.opml]
+webcraft-cli rows site.webcraft --data DIR export contacts --out contacts.csv   # a collection's rows, for a spreadsheet
+webcraft-cli rows site.webcraft --data DIR import contacts contacts.csv [--try] [--partly]
 ```
+
+`rows` is in [serving.md](serving.md#rows-out-to-a-spreadsheet-and-in-from-one).
 
 `outline read` prints one `add` command that puts the outline at the top of a page as a nested list. Each outline's words are a
 list item. Its page (`htmlUrl`) is a link named "Page link". Its feed (`xmlUrl`) is a link named "Feed link", and is the only link
