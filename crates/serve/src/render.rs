@@ -544,6 +544,19 @@ pub fn episode_path(value: &str, kind: impl Fn(&str) -> bool) -> Option<String> 
     (!name.is_empty() && kind(crate::files::content_type(rel))).then(|| rel.to_owned())
 }
 
+/// Whether a file of this media type is an episode's audio.
+fn is_audio(media_type: &str) -> bool {
+    media_type.starts_with("audio/")
+}
+
+/// Whether a file of this media type is an episode's transcript: WebVTT.
+fn is_transcript(media_type: &str) -> bool {
+    media_type.starts_with("text/vtt")
+}
+
+/// A feed's field that names an episode's file, and what that file must be.
+type Named<'a> = (Option<&'a str>, fn(&str) -> bool);
+
 /// An RFC 3339 instant as RFC 822, as RSS 2.0 dates are written.
 fn rfc822(instant: &str) -> Option<String> {
     Some(chrono::DateTime::parse_from_rfc3339(instant).ok()?.to_rfc2822())
@@ -634,7 +647,7 @@ pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
                 .iter()
                 .map(|(_, row, _)| {
                     let named = |field: Option<&str>, kind: fn(&str) -> bool| text(row, field?).and_then(|v| episode_path(&v, kind));
-                    (named(Some(audio.as_str()), |t| t.starts_with("audio/")), named(feed.transcript.as_deref(), |t| t.starts_with("text/vtt")))
+                    (named(Some(audio.as_str()), is_audio), named(feed.transcript.as_deref(), is_transcript))
                 })
                 .collect();
             let root = st.files.root().map(std::path::Path::to_path_buf);
@@ -701,8 +714,7 @@ pub async fn episode_file(st: &AppState, path: &str, method: &axum::http::Method
             continue;
         }
         let Some(db) = st.db_of(site.backend.service_of_collection(&feed.collection).unwrap_or(SITE_SERVICE)) else { continue };
-        let fields: [(Option<&str>, fn(&str) -> bool); 2] =
-            [(feed.audio.as_deref(), |t| t.starts_with("audio/")), (feed.transcript.as_deref(), |t| t.starts_with("text/vtt"))];
+        let fields: [Named<'_>; 2] = [(feed.audio.as_deref(), is_audio), (feed.transcript.as_deref(), is_transcript)];
         for (field, kind) in fields {
             let Some(field) = field else { continue };
             if episode_path(rel, kind).is_none() {
