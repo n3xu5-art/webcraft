@@ -62,8 +62,9 @@ for bin in "${BINS[@]}"; do
   strip "$STAGE/usr/bin/$bin" 2>/dev/null || true
 done
 install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
-install -Dm644 "$ROOT/assets/icon/webcraft-512.png" "$STAGE/usr/share/icons/hicolor/512x512/apps/$APP_ID.png"
-install -Dm644 "$ROOT/assets/icon/webcraft.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+for size in 512 256 128 64 48 32 16; do
+  install -Dm644 "$ROOT/assets/icon/webcraft-$size.png" "$STAGE/usr/share/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
+done
 mkdir -p "$STAGE/usr/share/doc/webcraft"
 copy_docs "$STAGE/usr/share/doc/webcraft"
 

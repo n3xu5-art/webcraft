@@ -5,8 +5,10 @@ change that adds it.
 
 | File | Author | Source | Licence | Use |
 |---|---|---|---|---|
-| `assets/icon/webcraft.svg` | WebCraft contributors (drawn 2026-11-19) | Original artwork made for WebCraft, in this repository | MIT OR Apache-2.0, as the code | The app icon: an orb-weaver spider drawn like an engraving, on violet, with its web. Its direction follows the Craft apps' newer animal icons (an engraved animal on one saturated colour); nothing of theirs was copied or traced. |
-| `assets/icon/webcraft-512.png` | as above | Rendered from `webcraft.svg` with Inkscape | MIT OR Apache-2.0 | A 512 px rendering of the icon, for places that need a bitmap. |
+| `assets/icon/webcraft-512.png` | Rebolon (https://github.com/Rebolon), made with Google Gemini | The image in Rebolon's comment of 2026-12-09 on storytold/artcraft#3029 (https://github.com/storytold/artcraft/issues/3029#issuecomment-7553969188), taken from that page | No licence named. Rebolon gave permission for WebCraft to use the icon, with credit, on 2026-12-23 (https://github.com/storytold/artcraft/issues/3029#issuecomment-8010470146). CC-BY-4.0 has been asked; this row changes if Rebolon names a licence. Not covered by WebCraft's MIT OR Apache-2.0. | The app icon: an engraved tarantula on indigo, with its web, in a rounded square. Cropped to the square from the posted JPEG (shown at 876 px), the white surround made transparent with a rounded-corner mask, and resized with Lanczos. |
+| `assets/icon/webcraft-{256,128,64,48}.png` | as above | Resized from the same 876 px crop | as above | The icon at the sizes Linux desktops look up in the hicolor theme. |
+| `assets/icon/webcraft-32.svg`, `assets/icon/webcraft-32.png` | WebCraft contributors, simplified from Rebolon's icon above (2026-12-24) | Drawn in this repository: the same tarantula and web, redrawn as a bold shape with less detail, in tones sampled from Rebolon's icon; the PNG is rendered from the SVG with cairosvg | As Rebolon's icon above: a derivative of it, with no licence named | The icon at 32 px, where the full drawing turns to a grey shape. |
+| `assets/icon/webcraft-16.svg`, `assets/icon/webcraft-16.png` | as the 32 px row | Drawn in this repository on a 16 unit grid, without the web, in the same tones; rendered with cairosvg | As Rebolon's icon above: a derivative of it, with no licence named | The icon at 16 px. |
 
 The test site in `crates/export/tests/` is contributor-original text. Its image paths
 (`hero.png`, `rule.png`) are names only; no image files are committed.
