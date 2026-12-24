@@ -98,6 +98,7 @@ fn every_control() -> Site {
         required: true,
         placeholder: None,
         value: Some("Hello,\nI would like".into()),
+        from: None,
     };
     if let Tag::Textarea { placeholder, .. } = &mut message {
         *placeholder = Some("What can we do?".into());

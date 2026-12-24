@@ -995,7 +995,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "update",
                     json!({"collection": backend_name("The collection; the input id, and one input for each field to change.")}),
                     &["collection"],
-                    "Changes a row. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
+                    "Changes a row; not in a flow for a get. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
                 ),
                 typed(
                     "delete",
@@ -1004,7 +1004,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                         "withReferrers": json!({"type": "boolean", "description": "Remove the rows that refer to it too, and the rows that refer to those. Left out: a row that others refer to isn't removed."}),
                     }),
                     &["collection"],
-                    "Removes a row, for good. Ask first, on a page of its own. No outputs.",
+                    "Removes a row, for good; not in a flow for a get. Ask first, on a page of its own. No outputs.",
                 ),
                 typed(
                     "list",

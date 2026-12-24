@@ -1845,7 +1845,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Changes a row. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
+          "description": "Changes a row; not in a flow for a get. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
           "properties": {
             "collection": {
               "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id, and one input for each field to change.",
@@ -1864,7 +1864,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Removes a row, for good. Ask first, on a page of its own. No outputs.",
+          "description": "Removes a row, for good; not in a flow for a get. Ask first, on a page of its own. No outputs.",
           "properties": {
             "collection": {
               "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id.",

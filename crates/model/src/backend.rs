@@ -1530,6 +1530,12 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
         node_config_ok(site, &n.kind, &trigger).map_err(at)?;
         component_ok(&site.backend, &flow.id, site.profile, &n.kind).map_err(at)?;
         service_data_ok(&site.backend, flow, &n.kind).map_err(at)?;
+        if matches!(n.kind, NodeKind::Update { .. } | NodeKind::Delete { .. }) && matches!(flow.trigger, Trigger::Request { method: Method::Get, .. })
+        {
+            return Err(at(
+                "a get only reads, since a link on any site can ask for one; change or remove a row with another method, or from a form".to_owned()
+            ));
+        }
         for (port, to) in exits(n) {
             if !n.kind.ports().contains(&port) {
                 return Err(at(format!("a {} node has no {} exit", n.kind.word(), port.word())));

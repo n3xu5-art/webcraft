@@ -479,7 +479,8 @@ fn a_field_starts_from_what_it_can_hold_whole_so_a_form_sent_as_it_was_opened_ch
     };
     let names = ["title", "body", "mail", "web", "n", "day", "yes", "stage", "maybe"];
     // Each control, the fields of the row it may start from, and what the sentence says of the others.
-    let cases: [(&dyn Fn(&str) -> Tag, &[&str], &str); 11] = [
+    type Case<'a> = (&'a dyn Fn(&str) -> Tag, &'a [&'a str], &'a str);
+    let cases: [Case<'_>; 11] = [
         (&|f| input(I::Hidden, f), &["title", "mail", "web", "n", "day", "stage", "maybe"], "one short value"),
         (&|f| input(I::Text, f), &["title", "mail", "web"], "one line of text"),
         (&|f| input(I::Tel, f), &["title", "mail", "web"], "one line of text"),
@@ -545,6 +546,13 @@ fn an_update_takes_the_row_and_any_of_its_fields_and_a_delete_only_the_row() {
         assert!(refused(&of(&delete, "item", "item")).contains("a delete node has no input \"item\""));
     }
     backend_ok(&of(&update, "item", "item")).expect("a field to change");
+    // A link on another site could ask for a get, with the cookie of whoever follows it.
+    for kind in [update.clone(), NodeKind::Delete { collection: "orders".into(), with_referrers: false }] {
+        let mut site = of(&kind, "id", "order");
+        site.backend.flows[0].trigger = Trigger::Request { method: Method::Get, path: "/change".into(), fields: Vec::new() };
+        site.backend.flows[0].nodes[0].inputs.clear();
+        assert!(refused(&site).contains("a get only reads"));
+    }
     assert!(refused(&run(Node::new("node", NodeKind::Update { collection: "ghost".into() }))).contains("no collection \"ghost\""));
 }
 

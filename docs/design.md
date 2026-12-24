@@ -3804,7 +3804,8 @@ Each is one pull request with its tests, and each changes the sample to use what
     needs every option the row may have, and a field that is never empty, since a browser would choose its first option otherwise.
     So opening a form and sending it back changes nothing.
   - **File version 3** when a field a person fills in has `from`: a build that reads version 2 would open the file and drop it.
-  - **Who may:** the flow's own `access`, as for any flow. Nothing new decides it.
+  - **Who may:** the flow's own `access`, as for any flow. Nothing new decides it. A flow for a `get` may hold neither node: a link on another
+    site can ask for one, with the cookie of whoever follows it.
   - **No undo, on purpose for now.** A bin would keep the details of someone who asked for them to be removed. The page that asks says that
     nobody can bring it back, and the guide says to back up.
   - **Two people changing one row:** the last to save wins, for the fields their form has. A check that the row is still as it was opened

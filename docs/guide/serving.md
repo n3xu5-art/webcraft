@@ -207,6 +207,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   field that their form has. A `Delete` node removes the row. When other rows refer to it, nothing is removed and the visitor is told so,
   unless the node is set to remove those rows too, and what refers to them. A row that isn't there is answered with not found, and nothing
   is made. Each is for whoever the flow is for: `serve` judges that before it reads the form, and refuses a form another site sent.
+  Neither node may stand in a flow for a `get`, since a link anywhere can ask for one.
   There is no undo, so ask on an item page of its own first: say what goes, with one button. Then **back up** the data folder, with the
   server stopped or with SQLite's own `.backup`: a copy is the only way back from a mistake, and it keeps what was removed since, so
   delete old copies when someone asks to be forgotten. Rows in another service's database that refer to a removed row aren't found; what
