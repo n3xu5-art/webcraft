@@ -111,10 +111,9 @@ jobs:
     needs: [git-sources, pick]
     if: needs.pick.outputs.go == 'true'
     env: { NIGHTLY: "${{ needs.pick.outputs.version }}" }
-    # Built for both kinds of Mac. GitHub's Intel Macs are free when its Apple silicon ones have a queue, and a
-    # job no Mac takes in about 15 minutes is cancelled. The finished app is opened on both kinds below.
+    # Intel, because GitHub runs short of Apple silicon Macs for hours at a time. Either kind builds for both.
     runs-on: macos-15-intel
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
