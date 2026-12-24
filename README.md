@@ -30,16 +30,16 @@ Compose files. You can leave WebCraft at any time and keep what you made.
 
 ### Download
 
-When the first alpha is published, its builds will be on the [releases page](https://github.com/n3xu5-art/webcraft/releases). Until then, build from source (below). Each release will have: a `.dmg` for macOS (Apple silicon and Intel in one), a
-`.AppImage` and a `.tar.gz` for Linux (x86_64 and aarch64), a `.zip` for Windows (x64 and arm64), and a `.zip` of the web build. Each
-release lists `SHA256SUMS.txt` beside them. Each download holds the editor, `webcraft`, and the command line, `webcraft-cli`.
+Builds are on the [releases page](https://github.com/n3xu5-art/webcraft/releases); if there are none there yet, build from source (below).
+Each release has a `.dmg` for macOS (Apple silicon and Intel in one), a `.AppImage`, a `.flatpak` and a `.tar.gz` for Linux (x86_64 and aarch64), a `.zip`
+for Windows (x64 and arm64), and a `.zip` of the web build, with `SHA256SUMS.txt` beside them. Each desktop download holds the editor,
+`webcraft`, and the command line, `webcraft-cli`.
 
 **The alpha's builds are unsigned.** Your system will warn you the first time, because nobody has vouched for the file with a paid
 certificate. Check the download against `SHA256SUMS.txt`, then:
 
-- **macOS:** drag WebCraft to Applications. A double-click is refused with "can't be opened", so open it once with a right-click (or
-  Control-click) on WebCraft, then **Open**, then **Open** again. If macOS still refuses, run `xattr -dr com.apple.quarantine /Applications/WebCraft.app`
-  in Terminal, or allow it under System Settings, Privacy & Security, **Open Anyway**.
+- **macOS:** drag WebCraft to Applications and open it once. macOS refuses; choose **Done**. Then, in System Settings, Privacy & Security,
+  scroll down and choose **Open Anyway**. On macOS 14 or older you can Control-click WebCraft and choose **Open** instead.
 - **Windows:** unzip it, run `webcraft.exe`. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
 - **Linux:** `chmod +x webcraft-*.AppImage` and run it, or unpack the `.tar.gz` and run `bin/webcraft`. For a `.flatpak`, see
   [`docs/flatpak.md`](docs/flatpak.md).

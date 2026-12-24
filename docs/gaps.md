@@ -4483,7 +4483,8 @@ Folders, export, review drafts, pictures, publishing and agents answer "isn't av
 `just check` also check `webcraft-web` for wasm32. `packaging/web/package.sh` writes `dist/release/webcraft-web-<ver>.zip` (`index.html`,
 hashed `.js` and `.wasm`, `HOSTING.md`, licences, `SHA256SUMS.txt`); build with Trunk (`cargo install trunk --locked`, and the
 `wasm-bindgen-cli` version the lockfile names). Wasm-opt is off (`data-wasm-opt="0"`): Trunk downloads Binaryen for it, which wasn't
-possible here; the unoptimised `.wasm` is about 13 MiB, under the 24 MiB the script allows. `apps/webcraft-web/test/` is a test page host
+possible here; the unoptimised `.wasm` is about 13 MiB, under the 24 MiB the script allows. (By 2026-12-24 it had grown to 34 MiB, so the
+package builds with the `web` profile and Wasm-opt is on, `data-wasm-opt="z"`.) `apps/webcraft-web/test/` is a test page host
 (`serve.sh`, then `http://127.0.0.1:8772/test/?sample`); its few lines of JavaScript are the host's, not the app's, and aren't packaged.
 
 ### WC-18b: narrow and touch · design first · after WC-18a2
@@ -5901,6 +5902,17 @@ in `storytold/craft-common-actions`, filed 2026-12-11 ([#539](https://github.com
 2. On the `release` branch its macOS and Windows jobs refuse to run with empty signing secrets ("macOS release builds must be signed and
    notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS). Asked
    for: an opt-in for unsigned builds of pre-release versions (#540).
+
+**Our own release setup instead (Nova's decision, 2026-12-24: "do that for now").** #539 was closed on 2026-12-15 without a change and #540
+has no answer, so `.github/workflows/release.yml` no longer calls the shared workflow. This departs from shared rule 17 (workflows call
+craft-common-actions) for this one file, on purpose and for now; the gate, the house rules and the git sources check still come from the suite.
+- **What it does:** builds each download, opens each one on a machine that didn't build it (`packaging/*/check.*`) and keeps a picture of the
+  window, and makes a draft (`packaging/draft.sh`) only when run by hand on `main` with `draft` ticked. There is no `release` branch.
+- **It never publishes,** and only the draft job may write to the repository.
+- **The Flatpak** is a job of it that calls `flatpak.yml` (`docs/flatpak.md`). **Signing** is separate work: the packaging scripts sign when a
+  build job gives them the secrets.
+- **Going back** is a change to this file alone, once the shared workflow can skip the Flatpak job and build an unsigned pre-release: the packaging
+  scripts still fit it.
 
 ### WC-31: empty states that teach · Sonnet · done (2026-12-11)
 

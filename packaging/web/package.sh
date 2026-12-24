@@ -20,7 +20,7 @@ if [[ "${1:-}" != "--skip-build" ]]; then
   command -v zip >/dev/null || { echo "error: zip not found" >&2; exit 1; }
   rm -rf "$SITE"
   # --dist/--public-url here, so the output doesn't depend on Trunk.toml (which agrees: public_url = "./").
-  (cd "$ROOT/apps/webcraft-web" && trunk build --release --locked --dist "$SITE" --public-url ./)
+  (cd "$ROOT/apps/webcraft-web" && trunk build --release --cargo-profile web --locked --dist "$SITE" --public-url ./)
 fi
 
 [[ -f "$SITE/index.html" ]] || { echo "error: $SITE/index.html missing; run without --skip-build" >&2; exit 1; }

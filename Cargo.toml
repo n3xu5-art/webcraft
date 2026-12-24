@@ -231,3 +231,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The browser build (`packaging/web`): made small, since a visitor downloads all of it and some hosts take no file over 25 MiB.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"

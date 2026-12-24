@@ -5,7 +5,7 @@ and write it out as files.
 
 ## What you need
 
-- WebCraft, installed. The [README](../../README.md#install) says how. Until builds are published you build it from source.
+- WebCraft, installed. The [README](../../README.md#install) says how.
 - A site to open. Use one from `docs/examples/`, or start with the empty page WebCraft opens on.
 
 On macOS, use Cmd where this guide says Ctrl.

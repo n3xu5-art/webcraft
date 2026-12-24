@@ -91,11 +91,10 @@ These are small, and a first-time user meets them in the first ten minutes:
 - [x] Version 0.1.0-alpha.1 across the workspace.
 - [x] Release builds for Linux (x86_64 and aarch64: a tarball and an AppImage), macOS (universal, unsigned for the alpha, with the
       README saying how to open it) and Windows (x64 and arm64 zip), plus the web build's zip (`packaging/web`). `packaging/` follows
-      FigCraft's. Only the Linux tarball has been built and run (WC-29); the AppImage, macOS, Windows and the web scripts have not run
-      yet. The alpha is unsigned, so `SHA256SUMS.txt` is not signed either.
-- [x] A release workflow, `.github/workflows/release.yml`, that calls `storytold/craft-common-actions`'s release workflow: a push to
-      the `release` branch makes a draft, a manual run can be a dry run, and a nightly dry run runs on main. It has not run, and the
-      shared workflow needs two things from the suite before it can finish for this app (WC-29 in `docs/gaps.md` says which).
+      FigCraft's. The alpha is unsigned, so `SHA256SUMS.txt` is not signed either.
+- [x] A release workflow, `.github/workflows/release.yml`. It is our own for now: the suite's shared one can't finish for this app, and
+      Nova decided on 2026-12-24 to stop waiting (WC-29 in `docs/gaps.md`). It builds every download, opens each on a machine that
+      didn't build it, and, run by hand on `main` with `draft` ticked, puts them in a draft with the words in `docs/releases/`.
 - [ ] **The release itself: asked first.** Publishing a release is one of the things house rule 9 says to stop and ask about. Nova
       gives the go, and says where it's announced.
 

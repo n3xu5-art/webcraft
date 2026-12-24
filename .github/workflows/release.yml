@@ -1,67 +1,215 @@
 name: Release
 
-# Downloadable builds, through the suite's shared release workflow in craft-common-actions (house
-# rule 11): macOS (universal), Linux (x86_64 and aarch64), Windows (x64 and arm64) and the web build.
-# The shape is FigCraft's caller (storytold/figcraft e01da4b, .github/workflows/release.yml), with
-# WebCraft's names; the packaging scripts it calls are in packaging/.
+# WebCraft's own release setup: builds every download on GitHub's machines, opens each one on a clean
+# machine, and puts them in a DRAFT release. It never publishes: Nova does that by hand (shared rule 4).
 #
-# It only ever makes a DRAFT release. `publish` is never passed, so a maintainer publishes the draft
-# by hand: releases are one of the things shared rule 4 says to stop and ask about.
+# Ours rather than the suite's shared workflow, which can't finish for this app (Nova's decision,
+# 2026-12-24; docs/gaps.md, WC-29). The packaging scripts still fit the shared one, so going back is
+# a change to this file only.
 #
-# For the alpha nothing is signed. No signing secrets are passed. The builds are unsigned (macOS
-# ad-hoc signed, not notarized; Windows unsigned); README.md says how to open them.
+#   a pull request that touches the packaging   builds and checks, no draft
+#   Mondays, on main                            the same, so breakage shows before release day (Tuesday)
+#   by hand, on main, with `draft` ticked       builds, checks and makes the draft, at v<version in Cargo.toml>
+#
+# To add a download: a build job that uploads an artifact named `release-<something>`,
+# and its name in the draft job's `needs`. To sign: the packaging scripts sign when they find the
+# secrets their first lines name, so a build job passes those in `env`.
 on:
-  # A nightly dry run on main: every release build except macOS, nothing signed or released
-  # (craft-common-actions release.yml `dry-run`). Finds release-only breakage before release day.
-  # The nightly dry run (schedule) waits for two fixes in craft-common-actions' release.yml: a way to skip the Flatpak job, and an
-  # unsigned path for macOS and Windows (docs/gaps.md, WC-29). Until then it would fail every night.
-  # A push to the `release` branch builds everything and makes a draft release at v<version>.
-  push:
-    branches: [release]
+  pull_request:
+    paths: [".github/workflows/release.yml", "packaging/**"]
+  schedule:
+    - cron: "17 9 * * 1"
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version override for a test run, e.g. 0.1.0-alpha.2 (empty: Cargo.toml)"
-        type: string
-        default: ""
-      dry-run:
-        description: "Build and check only: nothing is signed, drafted or released. A real run is only accepted on the release branch"
+      draft:
+        description: "Make (or refresh) the draft release. Only on main"
         type: boolean
-        default: true
+        default: false
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+
+# No build cache anywhere here: a release is built from the sources alone.
 jobs:
   # A release builds only from what Cargo.lock names, with git dependencies from storytold alone.
   git-sources:
-    permissions:
-      contents: read
     uses: storytold/craft-common-actions/.github/workflows/git-sources.yml@main
 
-  release:
+  linux:
+    name: Linux ${{ matrix.arch }}
     needs: git-sources
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Ubuntu GitHub has, so the binaries run on anything with glibc 2.35 or newer.
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries to build with
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev \
+            libxi-dev libgl1-mesa-dev libgtk-3-dev libdbus-1-dev pkg-config desktop-file-utils zsync
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: packaging/linux/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal
+    needs: git-sources
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default stable
+      - run: packaging/macos/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: dist/release/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: git-sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-2025 }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  web:
+    name: Web
+    needs: git-sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TRUNK_VERSION: 0.21.14
+      TRUNK_SHA256: f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-unknown
+          rustup default stable
+      - name: Trunk
+        run: |
+          curl --proto '=https' -fsSL -o "$RUNNER_TEMP/trunk.tar.gz" \
+            "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$TRUNK_SHA256  $RUNNER_TEMP/trunk.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$HOME/.cargo/bin" trunk
+      - run: packaging/web/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-web
+          path: dist/release/*
+          if-no-files-found: error
+
+  # Made from the Linux tarballs above, installed and opened by its own workflow (docs/flatpak.md).
+  flatpak:
+    needs: linux
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      tarballs: release-linux
+
+  # Opens each other download on a machine that didn't build it, and keeps a picture of the window.
+  check:
+    name: Open ${{ matrix.download }} on ${{ matrix.runner }}
+    needs: [linux, macos, windows, web]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { download: linux-x86_64, runner: ubuntu-24.04, check: packaging/linux/check.sh }
+          - { download: linux-aarch64, runner: ubuntu-24.04-arm, check: packaging/linux/check.sh }
+          - { download: macos, runner: macos-15, check: packaging/macos/check.sh }
+          - { download: macos, runner: macos-15-intel, check: packaging/macos/check.sh }
+          - { download: windows-x64, runner: windows-2025, check: packaging/windows/check.ps1 }
+          - { download: windows-arm64, runner: windows-11-arm, check: packaging/windows/check.ps1 }
+          - { download: web, runner: ubuntu-24.04, check: packaging/web/check.sh }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ matrix.download }}
+          path: download
+      - name: A pretend display, with a software graphics driver
+        if: startsWith(matrix.download, 'linux')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick mesa-vulkan-drivers libxkbcommon-x11-0
+      - run: ${{ matrix.check }} download pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: picture-${{ matrix.download }}-${{ matrix.runner }}
+          path: pictures/*
+
+  draft:
+    name: Draft release
+    needs: [linux, flatpak, macos, windows, web, check]
+    if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
-      # The shared workflow's Flatpak job asks for it; a called workflow cannot ask for more than its caller grants.
-      packages: write
-    # Tracks @main, as the Craft apps do, so suite-wide CI fixes arrive without a change here.
-    uses: storytold/craft-common-actions/.github/workflows/release.yml@main
-    with:
-      dry-run: ${{ github.event_name == 'schedule' || inputs.dry-run == true }}
-      app-name: webcraft
-      app-title: WebCraft
-      # This repository is in a free organisation: no larger macOS runners.
-      macos-runner: macos-15
-      # WebCraft embeds none of the suite's fonts, so there is nothing to check out.
-      craft-fonts-ref: ""
-      has-web: true
-      # Not for the alpha.
-      has-riscv64: false
-      has-freebsd: false
-      has-arch: false
-      version: ${{ inputs.version }}
-    # No `secrets:` block: no signing secrets for the alpha. Signing is optional in packaging/*.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: downloads
+          merge-multiple: true
+      - run: packaging/draft.sh downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
