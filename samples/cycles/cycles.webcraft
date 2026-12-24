@@ -3057,7 +3057,7 @@
                           "type": "p"
                         },
                         "name": "Who reads this",
-                        "text": "The people who work in the shop read this, and nobody else. It is kept on the shop's own server.",
+                        "text": "The people who work in the shop read this, and nobody else. It is kept on the shop's own server until they remove it, which you can ask them to do.",
                         "layout": {
                           "type": "flow"
                         },
@@ -4423,6 +4423,77 @@
                                 "children": []
                               }
                             ]
+                          },
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "row",
+                                  "value": {
+                                    "page": "message-remove"
+                                  }
+                                }
+                              }
+                            },
+                            "name": "Remove link",
+                            "text": "Remove the message from ",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  8.0,
+                                  0.0,
+                                  8.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "name"
+                                  }
+                                },
+                                "name": "name hole",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
                           }
                         ]
                       }
@@ -4641,6 +4712,854 @@
           "type": "role",
           "name": "shop"
         }
+      },
+      {
+        "slug": "message-remove",
+        "title": "Remove a message: Halfpenny Cycles",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "tar"
+              },
+              "color": {
+                "token": "chalk"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 900.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "Halfpenny Cycles link",
+                    "text": "Halfpenny Cycles",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "prices"
+                        }
+                      }
+                    },
+                    "name": "Prices link",
+                    "text": "Prices",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "contact"
+                        }
+                      }
+                    },
+                    "name": "Contact link",
+                    "text": "Contact",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 16.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 900.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Question",
+                    "text": "Remove the message from ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 28.0,
+                      "font": "display",
+                      "lineHeight": 1.2
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "name"
+                          }
+                        },
+                        "name": "name hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "About",
+                    "text": "About: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "about"
+                          }
+                        },
+                        "name": "about hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Reach",
+                    "text": "Reach them at: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "reach"
+                          }
+                        },
+                        "name": "reach hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Words",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "message"
+                          }
+                        },
+                        "name": "message hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "What happens",
+                    "text": "This removes what they sent and how to reach them, for good. Nobody can bring it back.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "form",
+                      "value": {
+                        "action": "/messages/remove",
+                        "flow": "remove_message"
+                      }
+                    },
+                    "name": "Remove form",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "hidden",
+                            "name": "message",
+                            "from": "id"
+                          }
+                        },
+                        "name": "Message field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "submit"
+                        },
+                        "name": "Send button",
+                        "text": "Remove for good",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "stop"
+                          },
+                          "color": {
+                            "token": "chalk"
+                          },
+                          "fontSize": 16.0,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Way back",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "messages"
+                            }
+                          }
+                        },
+                        "name": "Keep it link",
+                        "text": "Keep it",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "tar"
+              },
+              "color": {
+                "token": "chalk"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Footer row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 8.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 900.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "14 Lantern Row, open Tuesday to Saturday. Halfpenny Cycles is made up.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "For the shop",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "messages"
+                            }
+                          }
+                        },
+                        "name": "Messages link",
+                        "text": "For the shop: read messages",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "shop"
+        },
+        "item": "messages"
       }
     ],
     "breakpoints": [
@@ -4672,6 +5591,12 @@
         "id": "signal",
         "name": "Signal",
         "light": "#f5b700",
+        "dark": null
+      },
+      {
+        "id": "stop",
+        "name": "Stop",
+        "light": "#9b2c1f",
         "dark": null
       }
     ],
@@ -4869,6 +5794,70 @@
               }
             }
           ]
+        },
+        {
+          "id": "remove_message",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "message",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "messages"
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "message": {
+                  "node": "trigger",
+                  "output": "message"
+                }
+              },
+              "next": {
+                "next": "remove"
+              }
+            },
+            {
+              "id": "remove",
+              "kind": {
+                "type": "delete",
+                "collection": "messages"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "message"
+                }
+              },
+              "next": {
+                "next": "list"
+              }
+            },
+            {
+              "id": "list",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/messages.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "shop"
+          }
         }
       ],
       "auth": [

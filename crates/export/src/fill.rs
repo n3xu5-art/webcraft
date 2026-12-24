@@ -270,7 +270,9 @@ pub fn path_on_site(value: &str) -> bool {
 /// `text` as it stands in element content: escaped, and for a long text each line break written as `<br>` (a carriage return alone, or
 /// before a line feed, counts as one).
 fn text_html(shown: &Shown) -> String {
-    let escape = |text: &str| words(text).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
+    // No line of a sealed message is an ordinary word, the short last one included.
+    let whole = if shown.sealed { PART } else { LONG_WORD };
+    let escape = |text: &str| words(text, whole).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
     if !shown.long {
         return escape(&shown.text);
     }
@@ -278,14 +280,14 @@ fn text_html(shown: &Shown) -> String {
     unified.split('\n').map(escape).collect::<Vec<_>>().join("<br>")
 }
 
-/// A word of ASCII longer than this may be broken: a web address, or a line of a sealed message. Ordinary words are shorter.
+/// A word of ASCII longer than this may be broken: a web address, or a row's id. Ordinary words are shorter.
 const LONG_WORD: usize = 30;
-/// The longest part of one, which fits a phone beside its margins.
-const PART: usize = 20;
+/// The longest part of one, which fits a phone beside its margins, even in wide letters.
+const PART: usize = 16;
 
-/// `text` cut where a long word may be broken, so that it can't push the page wider than the screen. Only ASCII is counted: other
+/// `text` cut where a word longer than `whole` may be broken, so that it can't push the page wider than the screen. Only ASCII is counted: other
 /// scripts break by their own rules, and a cut could part a letter from its marks.
-fn words(text: &str) -> Vec<&str> {
+fn words(text: &str, whole: usize) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut from = 0;
     let mut end = 0;
@@ -293,7 +295,7 @@ fn words(text: &str) -> Vec<&str> {
         let start = end;
         end += word.len();
         let letters = word.trim_end_matches(|c: char| !c.is_ascii_graphic()).len();
-        if letters > LONG_WORD {
+        if letters > whole {
             for cut in (PART..letters).step_by(PART) {
                 parts.push(&text[from..start + cut]);
                 from = start + cut;
@@ -485,9 +487,11 @@ mod tests {
             assert_eq!(shown(whole), whole);
         }
         let address = format!("see https://example.org/{} soon", "a".repeat(20));
-        assert_eq!(shown(&address), "see https://example.org/<wbr>aaaaaaaaaaaaaaaaaaaa soon");
+        assert_eq!(shown(&address), "see https://example.<wbr>org/aaaaaaaaaaaa<wbr>aaaaaaaa soon");
+        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true };
+        assert_eq!(text_html(&sealed), format!("{}<wbr>{}", "a".repeat(16), "a".repeat(12)));
         // A cut never lands inside an escaped character.
-        assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(20), "&amp;".repeat(11)));
+        assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(16), "&amp;".repeat(15)));
     }
 
     #[test]
