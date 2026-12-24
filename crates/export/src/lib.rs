@@ -1394,6 +1394,8 @@ pub fn base_rules() -> String {
     // coloured background is as readable as the text around it (the browser's own link blue
     // was 1.55:1 on a dark header) and is still told apart without colour.
     s.push_str("\na {\n  color: inherit;\n}\n");
+    // The link of a menu to the page it is on (`html::Writer`). A weight the designer gives it wins, since `:where` weighs nothing.
+    s.push_str("\n:where(nav a[aria-current=\"page\"]) {\n  font-weight: 700;\n}\n");
     s
 }
 

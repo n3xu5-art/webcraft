@@ -26,6 +26,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
             extra: 0,
             pre: false,
             fill: None,
+            nav: Some(false),
         };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
@@ -74,6 +75,7 @@ pub(crate) fn render_page_filled(ir: &SiteIr, page: &PageIr, with: &PageFill, ju
         extra: 0,
         pre: false,
         fill: Some(Filling::new(with, judge)),
+        nav: Some(false),
     };
     for node in &page.body {
         out.node(node, 1, &page.slug)?;
@@ -300,7 +302,7 @@ impl Syntax {
 /// The files of a template or component target are made of these: a page's own content, and each shared
 /// part. `page` names the page in a depth error.
 pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize) -> Result<String, ExportError> {
-    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false, fill: None };
+    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false, fill: None, nav: None };
     for node in nodes {
         out.node(node, 1, page)?;
     }
@@ -334,6 +336,9 @@ struct Writer<'f> {
     pre: bool,
     /// Filling a page that shows data (WC-28b, [`crate::fill`]); `None` for every static target.
     fill: Option<Filling<'f>>,
+    /// Whether the element being written is in a `nav`, where a link to the page itself says so. `None` for a target that writes what
+    /// pages share once, for all of them.
+    nav: Option<bool>,
 }
 
 impl Writer<'_> {
@@ -529,6 +534,9 @@ impl Writer<'_> {
                 let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
+        if self.nav == Some(true) && is_link_to(el, page) {
+            open.push_str(" aria-current=\"page\"");
+        }
         // The address or value a hole gives, checked by the rule of `crate::fill` (WC-28b): written only if it passes.
         if let (Some(fill), Some(Data::Attr(hole))) = (self.fill.as_mut(), &el.data)
             && let Some(value) = fill.attr(hole)
@@ -590,7 +598,10 @@ impl Writer<'_> {
             self.put(format_args!("{indent}{open}"));
             let outer = std::mem::replace(&mut self.pre, inside);
             let raw = self.raw_text(matches!(el.tag, "script" | "style"));
+            let nav = self.nav;
+            self.nav = nav.map(|within| within || el.tag == "nav");
             let written = el.children.iter().try_for_each(|child| self.node(child, depth.saturating_add(1), page));
+            self.nav = nav;
             self.raw_text(raw);
             self.pre = outer;
             written?;
@@ -603,6 +614,12 @@ impl Writer<'_> {
 
 /// The elements a run of text is written with on one line ([`ElementIr::inline`]): only those Markdown writes inside text.
 const PHRASING: [&str; 6] = ["a", "em", "strong", "del", "code", "br"];
+
+/// Whether `el` is a link to the page `slug`, whose address `serve` writes from the root.
+fn is_link_to(el: &ElementIr, slug: &str) -> bool {
+    el.tag == "a"
+        && el.attrs.iter().any(|(name, value)| name == "href" && value.strip_prefix('/').unwrap_or(value).strip_suffix(".html") == Some(slug))
+}
 
 /// Whether `node` is text or an element that stands inside a run of text.
 fn is_phrasing(node: &Node) -> bool {

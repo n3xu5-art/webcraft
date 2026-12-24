@@ -3895,15 +3895,15 @@ drew them, or its README names where they are from. A picture made by an image m
 
 ### 39.9 What the smaller samples found
 
-Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Three are
-built or fixed since: 4, text made from parts in a flow, and 6, rows from today on (both WC-38g), and 8, a day's names in the month grid on
+Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Four are
+built or fixed since: 4, text made from parts in a flow, and 6, rows from today on (both WC-38g); 2, a menu's
+link that says it is the page you are on (§40.4); and 8, a day's names in the month grid on
 a phone.
 
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
-| 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
-| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40); the sample waits for number 2, since its bold link differs from page to page | The zine | It is repeated on each page |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), with the mark on the current page's link; the samples below the CRM haven't taken it up | The zine | It is repeated on each page, with that page's link made bold by hand |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
@@ -3952,6 +3952,19 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
 
 ### 40.3 Not decided here
 
-- **A part with a difference on each page,** such as a heading of its own. The one that menus want, marking the page a person is on, needs no
-  difference in the file: the export knows which page it is writing. That is §39.9's number 2, and comes next.
+- **A part with a difference on each page,** such as a heading of its own. The one that menus want most needs no difference in the file (§40.4).
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
+
+### 40.4 The page you are on (built 2026-12-24)
+
+Every sample with a menu made the current page's link bold by hand, which is a difference between pages, so none could have shared its header. And
+bold says nothing to a person who hears the page.
+
+- **Decided:** a link in a `nav` to the page it stands on is written with `aria-current="page"`. Nothing in the file says so, and nothing has to be
+  set: the program that writes the page knows which one it is.
+- **It is bold too,** by one base rule under `:where`, so a weight the designer gives that link wins.
+- **Where:** the plain HTML and `webcraft-cli serve`. The other targets write what pages share once, in a layout or a component, so there the mark
+  would need the engine's own words for the current page, twelve ways. Not done; the rule is in their stylesheet, so a hand-written
+  `aria-current` looks the same.
+- **Only in a `nav`,** and only a link to a page. A link in the text to its own page isn't a place in a menu.
+- **Reading a project back,** the mark on a link to a page is taken as written by the export, and isn't reported as left out.

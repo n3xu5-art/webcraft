@@ -9,6 +9,9 @@ a minor version can change the site file or the command line, and when it does, 
 other pages becomes one part with it. From then on a change on any page is a change on all of them, in one undo step. Insert… adds a shared part to
 another page. The file holds it once, so a file with one is version 3, which a build before this one refuses. The CRM sample's menu is one.
 
+**The page you are on.** A menu's link to the page it is on is bold, and says so to people who hear the page (`aria-current="page"`). There is nothing
+to set, and a weight you give the link wins. It is in the HTML export and in what `webcraft-cli serve` serves; the other targets don't have it yet.
+
 **What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.

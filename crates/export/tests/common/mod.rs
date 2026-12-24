@@ -65,12 +65,12 @@ pub fn run(dir: &Path, program: &str, args: &[&str]) {
 }
 
 /// Whitespace between tags dropped, runs of it folded, the references the escapes write decoded, and
-/// the doctype in one case: what two builds of one page may differ in without showing differently.
+/// the doctype in one case, and without the mark on a menu's link to its own page, which only the plain export and `serve` write: what two builds of one page may differ in without showing differently.
 pub fn normalise(html: &str) -> String {
     // `&#34;` is how Hugo writes `"`; it is the same character as `&quot;`.
     let decoded = html.replace("&#123;", "{").replace("&#125;", "}").replace("&#34;", "&quot;");
     let folded = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
-    folded.replace("> <", "><").replace("> ", ">").replace(" <", "<").replace("<!DOCTYPE", "<!doctype")
+    folded.replace("> <", "><").replace("> ", ">").replace(" <", "<").replace("<!DOCTYPE", "<!doctype").replace(" aria-current=\"page\"", "")
 }
 
 pub fn build_sites() -> [Site; 2] {

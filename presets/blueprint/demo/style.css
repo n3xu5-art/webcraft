@@ -48,6 +48,10 @@ a {
   color: inherit;
 }
 
+:where(nav a[aria-current="page"]) {
+  font-weight: 700;
+}
+
 @font-face {
   font-family: "Barlow Condensed";
   src: url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype");

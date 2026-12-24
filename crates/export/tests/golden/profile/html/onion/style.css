@@ -48,6 +48,10 @@ a {
   color: inherit;
 }
 
+:where(nav a[aria-current="page"]) {
+  font-weight: 700;
+}
+
 :root {
   color-scheme: light dark;
   --page: #ffffff;

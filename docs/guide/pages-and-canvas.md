@@ -66,6 +66,9 @@ and Properties says how many places have it.
 - To make one page's copy different, choose the copy there and press **Stop sharing here**. The other pages keep theirs.
 - A shared part can't hold another shared part.
 
+A menu in a **Navigation** marks the link of the page it is on by itself: bold, and said by a screen reader. The HTML export and `webcraft-cli serve`
+write it, so the menu can be the same part on every page.
+
 ## Write in Markdown
 
 Insert › Parts › Outline from OPML… opens an OPML file and adds it as a nested list. Each outline's words are an item, a link to its
