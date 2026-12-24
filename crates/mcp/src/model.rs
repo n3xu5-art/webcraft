@@ -204,6 +204,21 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     &["field", "is"],
                     "Keeps the rows whose field is this, whatever the page: a value the field can hold.",
                 ),
+                obj(
+                    json!({"field": backend_name("A field of the collection."), "isNot": def("literal"), "and": nullable(def("rowFilter"))}),
+                    &["field", "isNot"],
+                    "Keeps the rows whose field is anything but this, no value included.",
+                ),
+                obj(
+                    json!({"field": backend_name("A date field of the collection."), "beforeDay": days(), "and": nullable(def("rowFilter"))}),
+                    &["field", "beforeDay"],
+                    "Keeps the rows whose day is before the one this many days from today, in the site's time zone. 0: before today, which is late.",
+                ),
+                obj(
+                    json!({"field": backend_name("A date field of the collection."), "fromDay": days(), "and": nullable(def("rowFilter"))}),
+                    &["field", "fromDay"],
+                    "Keeps the rows whose day is the one this many days from today, or later.",
+                ),
             ]),
         ),
         (
@@ -746,6 +761,11 @@ fn mark(kind: &str, props: Value, required: &[&str], desc: &str) -> Value {
 /// The pattern of a collection's, field's, flow's or node's name (`webcraft_model::name_ok`).
 pub(crate) const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
 
+/// A number of days from today, in a filter.
+fn days() -> Value {
+    json!({"type": "integer", "minimum": i32::MIN, "maximum": i32::MAX, "description": "Days from today; 0 is today."})
+}
+
 fn backend_name(desc: &str) -> Value {
     json!({"type": "string", "pattern": NAME_PATTERN, "description": format!("a-z first, then a-z, 0-9 and _, at most 32. {desc}")})
 }
@@ -1034,6 +1054,22 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     }),
                     &["collection"],
                     "Removes a row, for good; not in a flow for a get. Ask first, on a page of its own. No outputs.",
+                ),
+                typed(
+                    "total",
+                    json!({
+                        "collection": backend_name("The collection whose rows are counted."),
+                        "filter": nullable(def("rowFilter")),
+                        "sum": nullable(backend_name("A number field of the collection to add up. Left out: how many rows there are.")),
+                    }),
+                    &["collection"],
+                    "How many rows there are, or what a number field of theirs comes to. Its filters take no value of a page. The output is total, a number.",
+                ),
+                typed(
+                    "text",
+                    json!({"text": string("The words, with a name between braces where a value goes: {late} answers are late.")}),
+                    &["text"],
+                    "Words with values in them, such as a notify's message. Its inputs are the names between braces, each any one value. The output is text.",
                 ),
                 typed(
                     "list",

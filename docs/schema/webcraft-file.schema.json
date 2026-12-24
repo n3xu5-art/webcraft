@@ -1891,6 +1891,65 @@
         },
         {
           "additionalProperties": false,
+          "description": "How many rows there are, or what a number field of theirs comes to. Its filters take no value of a page. The output is total, a number.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows are counted.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "filter": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sum": {
+              "anyOf": [
+                {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. A number field of the collection to add up. Left out: how many rows there are.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "const": "total"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Words with values in them, such as a notify's message. Its inputs are the names between braces, each any one value. The output is text.",
+          "properties": {
+            "text": {
+              "description": "The words, with a name between braces where a value goes: {late} answers are late.",
+              "type": "string"
+            },
+            "type": {
+              "const": "text"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Reads rows.",
           "properties": {
             "collection": {
@@ -2756,6 +2815,99 @@
           "required": [
             "field",
             "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Keeps the rows whose field is anything but this, no value included.",
+          "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "isNot": {
+              "$ref": "#/$defs/literal"
+            }
+          },
+          "required": [
+            "field",
+            "isNot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Keeps the rows whose day is before the one this many days from today, in the site's time zone. 0: before today, which is late.",
+          "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "beforeDay": {
+              "description": "Days from today; 0 is today.",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A date field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "beforeDay"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Keeps the rows whose day is the one this many days from today, or later.",
+          "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A date field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "fromDay": {
+              "description": "Days from today; 0 is today.",
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "field",
+            "fromDay"
           ],
           "type": "object"
         }

@@ -234,7 +234,9 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         | NodeKind::Value { .. }
         | NodeKind::Seal { .. }
         | NodeKind::Update { .. }
-        | NodeKind::Delete { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
+        | NodeKind::Delete { .. }
+        | NodeKind::Total { .. }
+        | NodeKind::Text { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
         NodeKind::If { .. } | NodeKind::ForEach => pick([0x8A, 0x5A, 0x00], [0xE8, 0xC0, 0x60]),
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
@@ -247,7 +249,7 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
 
 /// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add every one but a
 /// `Component`, which has no place in the editor until WC-27d, so no menu lists it ([`ADDABLE`]).
-pub(crate) fn node_labels() -> [&'static str; 14] {
+pub(crate) fn node_labels() -> [&'static str; 16] {
     [
         tr("Validate"),
         tr("Store"),
@@ -263,11 +265,13 @@ pub(crate) fn node_labels() -> [&'static str; 14] {
         tr("Seal"),
         tr("Update"),
         tr("Delete"),
+        tr("Total"),
+        tr("Text"),
     ]
 }
 
 /// The node kinds a person can add, by their place in [`node_labels`], in the order a menu lists them.
-const ADDABLE: [usize; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13];
+const ADDABLE: [usize; 15] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15];
 
 /// The word for a node's kind, as the list says it.
 pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
@@ -286,6 +290,8 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::Seal { .. } => 11,
         NodeKind::Update { .. } => 12,
         NodeKind::Delete { .. } => 13,
+        NodeKind::Total { .. } => 14,
+        NodeKind::Text { .. } => 15,
     };
     node_labels()[at]
 }
@@ -527,6 +533,8 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
         11 => NodeKind::Seal { to: "tips".to_owned(), fields: vec![Field::new("message", FieldKind::LongText { max: 5000 }).required()] },
         12 => NodeKind::Update { collection: first_collection()? },
         13 => NodeKind::Delete { collection: first_collection()?, with_referrers: false },
+        14 => NodeKind::Total { collection: first_collection()?, filter: None, sum: None },
+        15 => NodeKind::Text { text: "{value}".to_owned() },
         _ => NodeKind::Value {
             source: webcraft_model::ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: webcraft_model::Literal::Text(String::new()) },
         },

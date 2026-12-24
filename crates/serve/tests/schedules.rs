@@ -323,3 +323,47 @@ async fn with_services_a_scheduled_flow_runs_in_its_own_and_its_message_reaches_
     assert_eq!(notified(&s.data), 1, "the order's receipt");
     s.running.stop().await;
 }
+
+/// The mails to the owner, each as its whole text, in the order they were written.
+fn mails(data: &Path) -> Vec<String> {
+    let Ok(folder) = std::fs::read_dir(data.join("outbox")) else { return Vec::new() };
+    let mut files: Vec<PathBuf> = folder.map(|e| e.expect("an entry").path()).collect();
+    files.sort();
+    files.iter().map(|f| std::fs::read_to_string(f).expect("reads")).collect()
+}
+
+#[tokio::test]
+async fn the_crm_tells_the_owner_each_day_how_many_answers_are_late_and_nothing_when_none_is() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft");
+    let crm = from_json(&std::fs::read_to_string(file).expect("the sample")).expect("opens");
+    let fx = launch(crm, folder("crm"), T0).await;
+    // Each day is done when the flow is due again.
+    let day = async |n: i64| {
+        fx.set_clock(T0 + n * DAY);
+        for _ in 0..40 {
+            if fx.schedule("late_answers").await["last_run"].as_str().is_some_and(|at| at.starts_with(&format!("2027-01-{}T", 15 + n))) {
+                return;
+            }
+        }
+        panic!("day {n} didn't run: {} {}", fx.schedule("late_answers").await, fx.log());
+    };
+    let pool = pool_at(&fx.data).await;
+    let sql = async |statement: &'static str| sqlx::query(statement).execute(&pool).await.expect("runs");
+    sql("INSERT INTO contacts (id, name) VALUES ('a', 'Ada Park')").await;
+    // Expected on the 16th, the day this first runs: due, and not late.
+    sql("INSERT INTO deals (id, contact, title, amount, stage, expected) VALUES
+        ('due', 'a', 'Posters', 1, 'New', '2027-01-16'), ('later', 'a', 'Zines', 1, 'Quoted', '2027-02-01'),
+        ('won', 'a', 'Cards', 1, 'Won', '2027-01-02'), ('lost', 'a', 'Pins', 1, 'Lost', '2027-01-02')")
+    .await;
+    day(1).await;
+    assert_eq!(mails(&fx.data), Vec::<String>::new());
+    day(2).await;
+    let sent = mails(&fx.data);
+    assert!(sent.len() == 1 && sent[0].contains("Answers are late") && sent[0].contains("late: 1."), "{sent:?}");
+    assert!(!sent[0].contains("Posters") && !sent[0].contains("Ada"), "the mail says how many, and never whose: {sent:?}");
+    sql("UPDATE deals SET stage = 'Won' WHERE id = 'due'").await;
+    day(3).await;
+    assert_eq!(mails(&fx.data).len(), 1);
+    pool.close().await;
+    fx.running.stop().await;
+}

@@ -123,13 +123,26 @@ fn renaming_a_field_reaches_the_inputs_the_filters_and_the_wires() {
     let get = Node::new("one", NodeKind::Get { collection: "messages".into() }).with_input("id", Input::wire("store", "id"));
     let notify = Node::new("tell", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("one", "message"));
     let change = Node::new("change", NodeKind::Update { collection: "messages".into() }).with_input("message", Input::wire("validate", "message"));
-    for node in [list, get, notify, change] {
+    let second = webcraft_model::RepeatFilter {
+        field: "message".into(),
+        by: webcraft_model::FilterBy::IsNot(webcraft_model::Literal::Text("a".into())),
+        and: None,
+    };
+    let filter = webcraft_model::RepeatFilter {
+        field: "email".into(),
+        by: webcraft_model::FilterBy::Is(webcraft_model::Literal::Text("a@example.org".into())),
+        and: Some(Box::new(second)),
+    };
+    let count = Node::new("count", NodeKind::Total { collection: "messages".into(), filter: Some(filter), sum: None });
+    for node in [list, get, notify, change, count] {
         doc.apply(Command::AddNode { flow: "contact".into(), node }).expect("added");
     }
     done(&mut doc, Command::RenameField { collection: "messages".into(), from: "message".into(), to: "body".into() });
     for node in ["store", "change"] {
         assert!(flow_node(&doc, node).inputs.contains_key("body") && !flow_node(&doc, node).inputs.contains_key("message"), "{node}");
     }
+    let NodeKind::Total { filter: Some(filter), .. } = &flow_node(&doc, "count").kind else { panic!("a total") };
+    assert_eq!(filter.each().map(|f| f.field.as_str()).collect::<Vec<_>>(), ["email", "body"], "a filter after another follows it too");
     assert_eq!(flow_node(&doc, "tell").inputs.get("message"), Some(&Input::wire("one", "body")), "a wire from a get follows the field");
     assert_eq!(flow_node(&doc, "validate").inputs.len(), 3, "a validate's own fields are its own");
     assert_eq!(

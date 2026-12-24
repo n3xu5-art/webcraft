@@ -67,6 +67,9 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         NodeKind::Update { collection: c } => format!("{} {c}", tr("Change a row of")),
         NodeKind::Delete { collection: c, .. } => format!("{} {c}", tr("Remove a row of")),
         NodeKind::List { collection: c, .. } => format!("{} {c}", tr("List")),
+        NodeKind::Total { collection: c, sum: None, .. } => format!("{} {c}", tr("Count")),
+        NodeKind::Total { collection: c, .. } => format!("{} {c}", tr("Add up")),
+        NodeKind::Text { text: name } => format!("{} {name}", tr("Text:")),
         NodeKind::Respond { response } => match response {
             Response::Page { page: to, .. } => format!("{} {to}", tr("Respond with the page")),
             Response::Redirect { to } => format!("{} {to}", tr("Respond with a redirect to")),
@@ -181,6 +184,8 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
             names
         }
         NodeKind::List { .. } => vec!["items".to_owned()],
+        NodeKind::Total { .. } => vec!["total".to_owned()],
+        NodeKind::Text { .. } => vec!["text".to_owned()],
         NodeKind::Value { .. } => vec!["value".to_owned()],
         NodeKind::ForEach => vec!["item".to_owned()],
         NodeKind::Seal { .. } => vec!["sealed".to_owned()],
@@ -201,7 +206,9 @@ pub(crate) fn library() -> Vec<(usize, &'static str, String)> {
         pick(3, tr("Data")),
         pick(12, tr("Data")),
         pick(13, tr("Data")),
+        pick(14, tr("Data")),
         pick(8, tr("Data")),
+        pick(15, tr("Data")),
         pick(11, tr("Data")),
         pick(6, tr("Logic")),
         pick(7, tr("Logic")),

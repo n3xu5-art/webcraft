@@ -14,7 +14,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
-| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, a list of what is mine |
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
 
@@ -155,6 +155,8 @@ responsible for the people whose details you put in it: read where the details a
    in Deals adds one for any contact, chosen by name.
    Board has a column for each stage, with how many deals it holds and what they are worth.
    My deals has only yours that are still open. A deal is yours when you add it, or press "Make this deal mine" on its page.
+   Late, on both Deals and My deals, has the open ones whose day has passed. When there are any, a mail once a day says how many: it is
+   written to `crm-data/outbox/`.
 7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 

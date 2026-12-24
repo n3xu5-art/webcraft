@@ -64,7 +64,7 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
 12. **Works around: a form's number field can't carry "whole numbers" or a range into the flow.** `form_fields` gives
     `Number { min, max }` only from the input's attributes, and never `whole`. Stars (1 to 5) needs a `Validate` node.
 13. **Works around: no node composes text.** `Notify` takes a long text input or a literal. Nothing makes "A new tip, #<id>" from parts.
-    Needed for notifications, receipts and slugs. A `Text` node (a template with `{field}` holes, each one a typed input) would fix it.
+    Needed for notifications, receipts and slugs. **Built (WC-38g):** a `Text` node, a template with `{field}` holes, each one an input.
 14. **Works around: the canary and mirrors links break the file check.** A page linking to `/canary.txt` or `/mirrors.txt`, which
     `serve` answers itself (WC-25c), is reported as a missing file in the site's folder. Those two reserved paths should pass the file
     check.

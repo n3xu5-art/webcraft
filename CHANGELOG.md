@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
+let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
+shows late deals, and once a day tells its owner how many there are.
+
 **A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
 each other, and mark it done.
 

@@ -219,6 +219,8 @@ script runs, so it works without JavaScript and under the onion profile. A stati
 - **What is mine** (WC-38g). On a page for people who sign in, a filter's `value` may be `person.id`: the rows whose person field is whoever is
   looking. A flow stores `trigger.person.id` in that field. A filter may have an `and` with another one: mine, and still open. This is a shorter
   list, not a lock: who may read the rows at all is the collection's `shownTo`.
+- **What is late** (WC-38g). A filter on a date field may have `beforeDay` or `fromDay`, in days from today in the site's time zone: `beforeDay` 0 is
+  before today, and `fromDay` 0 with an `and` of `beforeDay` 8 is the week to come. `isNot` keeps the rows that aren't a value.
 - **When there is nothing** (WC-38e). A repeat's `empty` is a line of words for no rows. A hole that is `needed` leaves out the paragraph it stands
   in when it has no value, so "Phone:" isn't drawn with no number after it.
 - **Choosing a row** (WC-38d). A choice list with `rows` offers every row of a collection by one of its fields: it sends the row's id, so the

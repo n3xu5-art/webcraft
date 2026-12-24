@@ -3756,13 +3756,13 @@ contacts, writes down each call, and follows deals to an answer.
 ### 39.6 What is missing for a CRM
 
 In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
-9 were WC-38d's, and 10 and 11 were WC-38e's; all four are built.
+9 were WC-38d's, 10 and 11 were WC-38e's, and 14 was WC-38g's; all
+five are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
 | 12 | Searching | None | data pages, SQL | WC-38f |
 | 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
-| 14 | Today's date in a flow | No reminder that an answer is late (also the Quiet Ledger's gap 22) | nodes | WC-38g |
 | 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
 | 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
 | 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
@@ -3844,8 +3844,8 @@ Each is one pull request with its tests, and each changes the sample to use what
     dragging would need a script. A contact's page adds up their deals.
 - **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of
   and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it can't.
-- **WC-38g, mine (built 2026-12-24) and late:** a repeat filtered by who is asking (§24.1 left it for later), and today's date as a value in a
-  flow, so a weekly or daily schedule can tell the owner how many answers are late.
+- **WC-38g, mine and late (built 2026-12-24):** a repeat filtered by who is asking (§24.1 left it for later), and by today, so a page can show
+  what is late and a daily schedule can tell the owner how many answers are.
   - **Mine:** a filter's `value` may be `person.id`, the name a flow has for whoever is signed in, for a field that is a person. The page must not be
     for anyone. `serve` takes the id from the session as it judges who may open the page, and never from the address or a form.
   - **It is a way to see less, not a lock.** Who may read a collection is still its `shownTo`: a page beside it may show everyone's rows.
@@ -3854,7 +3854,13 @@ Each is one pull request with its tests, and each changes the sample to use what
   - The CRM's deals have who they are with. My deals lists the open ones by stage, and a deal's page has a button to take it over.
   - **Handing a row to someone else** needs a list of the site's people to choose from, which no page has. The help desk
     keeps one of its own: each fixer puts themselves on it, and a request is given to someone who is.
-  - **Late** is still to build.
+  - **Late:** a filter by days from today, `beforeDay` and `fromDay`, for a date field, in the site's time zone. 0 is today, so `beforeDay: 0` is
+    late, and `fromDay: 0` with `beforeDay: 8` is the week to come. A row with no day is neither. `isNot` keeps what isn't a value, no value
+    included, so late and still open is one filter.
+  - **Two nodes.** `Total` is the page's total in a flow, with the same filters but a page's `value`. `Text` puts values in words, each input named
+    between braces, which closes gap 13 of the Quiet Ledger. Sealing follows a value through it, as through a component.
+  - **A date as a value in a flow** wasn't needed for this. Comparing times to the hour (gap 22, the dead-man switch) still waits.
+  - The CRM has a Late part on Deals and on My deals. Once a day, when any answer is late, its owner is told how many, and never whose.
 - **WC-38h, starting from a sample:** File › New from a sample in the editor, rows to begin with that a person chooses to load, and samples 3, 4
   and 8. It follows WC-28c, so that what a sample opens with can be changed in the window.
 

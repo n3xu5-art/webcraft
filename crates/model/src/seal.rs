@@ -101,6 +101,8 @@ fn roots_of(flow: &Flow, from: &str, output: &str) -> BTreeSet<Root> {
             NodeKind::Value { source: ValueSource::Request { field } } => {
                 out.insert((TRIGGER.to_owned(), field.clone()));
             }
+            // Words hold every value put in them.
+            NodeKind::Text { .. } => todo.extend(node.inputs.values().filter_map(|i| wired(Some(i)))),
             NodeKind::Component { .. } => {
                 todo.extend(node.inputs.values().filter_map(|i| wired(Some(i))));
                 out.insert(at);
@@ -126,7 +128,7 @@ fn roots(flow: &Flow, node: &Node) -> BTreeSet<Root> {
 
 /// Whether a node only looks at what is wired to it, and keeps and shows nothing of it.
 fn only_looks(kind: &NodeKind) -> bool {
-    matches!(kind, NodeKind::Validate { .. } | NodeKind::If { .. } | NodeKind::ForEach | NodeKind::Value { .. })
+    matches!(kind, NodeKind::Validate { .. } | NodeKind::If { .. } | NodeKind::ForEach | NodeKind::Value { .. } | NodeKind::Text { .. })
 }
 
 /// Every place where what a flow seals is readable anyway, flow by flow, node by node.

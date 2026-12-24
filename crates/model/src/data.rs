@@ -73,6 +73,13 @@ pub enum FilterBy {
     Value(String),
     /// This value, whatever the page (WC-38e).
     Is(Literal),
+    /// Anything but this value, no value included (WC-38g).
+    IsNot(Literal),
+    /// A day before the one this many days from today, in the site's time zone (WC-38g): 0 is before today, which is late, and 8 is within a week.
+    /// A row with no day is neither before nor from any.
+    BeforeDay(i32),
+    /// The day this many days from today, or later.
+    FromDay(i32),
 }
 
 /// The feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by `date`,
@@ -460,7 +467,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 return fail(place, format!("the words of the repeat of {collection:?} for no rows are one line with no space at either end"));
             }
             if let Some(f) = filter {
-                f.each().try_for_each(|f| filter_ok(page, &place, &scope, c, f, "repeat"))?;
+                f.each().try_for_each(|f| filter_ok(Some((page, &scope)), &place, c, f, "repeat"))?;
             }
             let by = filter.iter().map(|f| &f.field).chain(order.iter().map(|o| &o.field));
             if let Some(name) = by.into_iter().find(|n| c.field(n).is_some_and(|f| f.kind == crate::FieldKind::Sealed)) {
@@ -536,8 +543,9 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
     if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
 }
 
-/// The filter of a repeat or total (`what`) of `c`: a field of it, and a value that can equal one.
-fn filter_ok(page: &Page, place: &str, scope: &Scope<'_>, c: &Collection, f: &RepeatFilter, what: &str) -> Result<(), BackendError> {
+/// The filter of a repeat or total (`what`) of `c`: a field of it, and something it can be compared with. `at` is the page it stands on and what
+/// a name means there; a flow's has none.
+fn filter_ok(at: Option<(&Page, &Scope<'_>)>, place: &str, c: &Collection, f: &RepeatFilter, what: &str) -> Result<(), BackendError> {
     let of = format!("the {what} of {:?}", c.name);
     let Some(field) = c.field(&f.field) else {
         return fail(place, format!("{of} filters by {:?}, which isn't a field of it", f.field));
@@ -546,24 +554,31 @@ fn filter_ok(page: &Page, place: &str, scope: &Scope<'_>, c: &Collection, f: &Re
         return fail(place, format!("the field {:?} of {:?} is sealed, so the {what} can't find or order rows by it", f.field, c.name));
     }
     let value = match &f.by {
-        FilterBy::Is(value) => {
+        FilterBy::BeforeDay(_) | FilterBy::FromDay(_) if field.kind == FieldKind::Date => return Ok(()),
+        FilterBy::BeforeDay(_) | FilterBy::FromDay(_) => {
+            return fail(place, format!("{of} compares {:?} with a day, and it is {}", f.field, kind_word(&field.kind)));
+        }
+        FilterBy::Is(value) | FilterBy::IsNot(value) => {
             return literal_ok(&field.kind, value)
                 .or_else(|why| fail(place, format!("{of} keeps the rows whose {:?} is a value it can't have: {why}", f.field)));
         }
-        FilterBy::Value(value) if value == ASKING => {
-            if page.access.is_anyone() {
-                return fail(place, format!("{of} keeps the rows of whoever is signed in, and the page is for anyone: say who it is for"));
-            }
-            if field.kind != FieldKind::Person {
-                return fail(
-                    place,
-                    format!("{of} keeps the rows of whoever is signed in by {:?}, which is {} and not a person", f.field, kind_word(&field.kind)),
-                );
-            }
-            return Ok(());
-        }
         FilterBy::Value(value) => value,
     };
+    let Some((page, scope)) = at else {
+        return fail(place, format!("{of} filters by {value:?} of a page, and a flow has none: write the value here"));
+    };
+    if value == ASKING {
+        if page.access.is_anyone() {
+            return fail(place, format!("{of} keeps the rows of whoever is signed in, and the page is for anyone: say who it is for"));
+        }
+        if field.kind != FieldKind::Person {
+            return fail(
+                place,
+                format!("{of} keeps the rows of whoever is signed in by {:?}, which is {} and not a person", f.field, kind_word(&field.kind)),
+            );
+        }
+        return Ok(());
+    }
     let (by, given) = match &page.item {
         Some(item) => (format!("its row's {value:?}"), format!("which isn't id or a field of {item:?}")),
         None => (format!("the page input {value:?}"), "which the page doesn't declare".to_owned()),
@@ -591,14 +606,26 @@ fn total_ok(
         return fail(place, format!("a total is of the collection {name:?}, which the site doesn't have"));
     };
     if let Some(f) = filter {
-        f.each().try_for_each(|f| filter_ok(page, place, scope, c, f, "total"))?;
+        f.each().try_for_each(|f| filter_ok(Some((page, scope)), place, c, f, "total"))?;
     }
-    if let Some(sum) = sum
-        && !c.field(sum).is_some_and(|f| matches!(f.kind, FieldKind::Number { .. }))
-    {
-        return fail(place, format!("the total of {name:?} adds up {sum:?}, which isn't a number field of it"));
-    }
+    sum_ok(place, c, sum)?;
     shown_to_page(place, page, c)
+}
+
+/// What a total adds up, if it does: a number field.
+fn sum_ok(place: &str, c: &Collection, sum: Option<&str>) -> Result<(), BackendError> {
+    match sum {
+        Some(sum) if !c.field(sum).is_some_and(|f| matches!(f.kind, FieldKind::Number { .. })) => {
+            fail(place, format!("the total of {:?} adds up {sum:?}, which isn't a number field of it", c.name))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The settings of a total in a flow (WC-38g): as one on a page, but for what only a page has.
+pub(crate) fn flow_total_ok(c: &Collection, filter: Option<&RepeatFilter>, sum: Option<&str>) -> Result<(), String> {
+    let judged = filter.into_iter().flat_map(RepeatFilter::each).try_for_each(|f| filter_ok(None, "", c, f, "total"));
+    judged.and_then(|()| sum_ok("", c, sum)).map_err(|e| e.why)
 }
 
 /// A choice list of rows (WC-38d): the collection is one the page may show, each option gets words from a field that every row fills in, and
