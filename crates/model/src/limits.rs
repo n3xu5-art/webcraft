@@ -147,6 +147,8 @@ pub struct ImportLimits {
     pub tailwind_classes: u64,
     /// `font_faces`: the most `@font-face` rules read from one sheet (512).
     pub font_faces: u64,
+    /// `outline_bytes`: the largest OPML outline file read (#203f, 4 MiB).
+    pub outline_bytes: u64,
 }
 
 impl Default for ImportLimits {
@@ -163,6 +165,7 @@ impl Default for ImportLimits {
             css_classes: 32,
             tailwind_classes: 64,
             font_faces: 512,
+            outline_bytes: 4 * 1024 * 1024,
         }
     }
 }

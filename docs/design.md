@@ -3601,6 +3601,14 @@ hundreds of languages; this section takes the ones that do something for a websi
   aside.
 - **OPML 2.0, in and out:** an OPML file (a podcast app's subscriptions, or any outline) opens as a nested list of links, each with its
   outline text. A list can be written back as OPML from Export. craft-xml's limits apply.
+  - *As built (#203f, 2026-12-24):* `webcraft_import::opml`.
+    - An outline's `htmlUrl` (or a link outline's `url`) is a link named "Page link", and its `xmlUrl` a link named "Feed link":
+      the second link of the item when it has a page, the only one when it hasn't. The layer names are how a list is written back,
+      so a list read in is written out unchanged.
+    - An address that would run code is dropped. Other attributes, and what isn't an outline, are reported once by name.
+    - The file is at most `[limits.import] outline_bytes` (4 MiB) before craft-xml's own limits, and no walk recurses.
+    - In the editor: Insert › Parts › Outline from OPML… and File › Export List as OPML…. From the shell: `webcraft-cli outline
+      read` (an `add` command for `apply`) and `outline write`.
 - **Other XML languages** wait on what people ask for. SVG and MathML already live inside pages.
 
 ### 37.6 Not decided here
@@ -3619,7 +3627,7 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **#203d, LaTeX pages:** File › Open a LaTeX file as a page, with its report; tests on documents with each mapped part.
 - **#203e, the address and the sitemap (built 2026-12-24):** the host's address and per-mirror addresses, and `sitemap.xml`.
   `webcraft-cli check`'s reader reads the result back in a test, for every target.
-- **#203f, OPML:** opening and writing outlines. A good first slice.
+- **#203f, OPML (built 2026-12-24):** opening and writing outlines.
 - **#203g, Atom feeds:** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
   test.
 - **#203h, podcasts:** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.

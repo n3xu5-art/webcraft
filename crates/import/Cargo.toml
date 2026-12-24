@@ -7,6 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# OPML outlines (#203f): the one XML reader and writer.
+craft-xml = { workspace = true }
 webcraft-model = { workspace = true }
 webcraft-style = { workspace = true }
 webcraft-export = { workspace = true }

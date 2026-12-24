@@ -40,6 +40,7 @@ mod media_pick;
 mod node_layout;
 mod nodes;
 mod notes;
+mod outline;
 mod pages;
 mod pick;
 mod picture;

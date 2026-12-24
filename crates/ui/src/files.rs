@@ -176,6 +176,21 @@ pub trait Files {
     fn read_image(&mut self, _path: &Path) -> Result<(String, Vec<u8>), String> {
         Err(tr("Reading a picture isn't available here.").to_owned())
     }
+    /// Asks the person which OPML outline to add to the page (Insert › Outline from OPML…, #203f): one file, answered with
+    /// [`Answer::Path`] or [`Answer::Cancelled`]. `None` when the person can't be asked here.
+    fn choose_outline(&mut self) -> Option<Ask> {
+        None
+    }
+    /// Reads the outline the person chose at `path`, at most `[limits.import] outline_bytes` and one byte more, so the reader can say
+    /// it is too big. The default says it can't be done here.
+    fn read_outline(&mut self, _path: &Path) -> Result<Vec<u8>, String> {
+        Err(tr("Reading an outline isn't available here.").to_owned())
+    }
+    /// Asks where to save the selected list as an OPML outline (File › Export List as OPML…, #203f), suggesting `suggested`; the
+    /// editor then writes it with [`Files::write`]. `None` when the person can't be asked here.
+    fn save_outline(&mut self, _suggested: &str) -> Option<Ask> {
+        None
+    }
     /// Asks the person which file to use for audio or a video (`pick` says which, and so which files the picker shows): one file,
     /// answered with [`Answer::Path`] or [`Answer::Cancelled`]. `None` when the person can't be asked here. Only a person's choice in
     /// this dialog names a file: no agent tool does.

@@ -22,6 +22,8 @@ pub const FILE_OPEN_NOTES_FOLDER: &str = "file.open_notes_folder";
 pub const FILE_SAVE: &str = "file.save";
 pub const FILE_SAVE_AS: &str = "file.save_as";
 pub const FILE_EXPORT: &str = "file.export";
+/// File → Export List as OPML…: the selected list as an outline file (#203f).
+pub const FILE_EXPORT_OUTLINE: &str = "file.export_outline";
 pub const EDIT_UNDO: &str = "edit.undo";
 pub const EDIT_REDO: &str = "edit.redo";
 pub const EDIT_LAY_OUT: &str = "edit.lay_out";
@@ -72,6 +74,8 @@ pub const INSERT_ISLAND: &str = "insert.island";
 pub const INSERT_WIDGET: &str = "insert.widget";
 /// Insert → Insert…: a search list of every Insert item that fits where the selection is. Not a number either.
 pub const INSERT_SEARCH: &str = "insert.search";
+/// Insert → Outline from OPML…: a nested list of links from an outline file (#203f). Not a number either.
+pub const INSERT_OUTLINE: &str = "insert.outline";
 /// Adds to the Backend area's list (a collection, a flow, a node...). The list handles the key itself while it has the
 /// keyboard; the command is here so the key is written once, in the keymap, and the empty Backend area can say it.
 pub const BACKEND_ADD: &str = "backend.add";
@@ -102,6 +106,8 @@ pub struct MenuState<'a> {
     pub can_draw: bool,
     /// The selection is a drawing, so it can be laid out.
     pub free_selected: bool,
+    /// The selection is a list, so it can be exported as an OPML outline (#203f).
+    pub list_selected: bool,
     pub show_code: bool,
     pub show_problems: bool,
     pub show_notes: bool,
@@ -147,6 +153,7 @@ pub fn catalog(platform: Platform) -> Vec<CommandDef> {
     add(FILE_SAVE, tr("Save"), tr("File"), false, &["Cmd+S"]);
     add(FILE_SAVE_AS, tr("Save As…"), tr("File"), false, &["Cmd+Shift+S"]);
     add(FILE_EXPORT, tr("Export…"), tr("File"), false, &["Cmd+E"]);
+    add(FILE_EXPORT_OUTLINE, tr("Export List as OPML…"), tr("File"), false, &[]);
     add(APP_QUIT, tr("Quit"), tr("File"), false, &["Cmd+Q"]);
     add(EDIT_UNDO, tr("Undo"), tr("Edit"), false, &["Cmd+Z"]);
     // Ctrl+Y is the other redo off macOS.
@@ -164,6 +171,7 @@ pub fn catalog(platform: Platform) -> Vec<CommandDef> {
     add(EDIT_PREFERENCES, tr("Preferences…"), tr("Edit"), false, &[]);
     // Ctrl+I: no other command, no platform or text-field binding uses it (Insert and `/` belong to the Backend views).
     add(INSERT_SEARCH, tr("Insert…"), tr("Insert"), false, &["Cmd+I"]);
+    add(INSERT_OUTLINE, tr("Outline from OPML…"), tr("Insert"), false, &[]);
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
@@ -298,13 +306,14 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
             item(FILE_SAVE_AS, tr("Save As…")),
             Node::Separator,
             item(FILE_EXPORT, tr("Export…")),
+            item(FILE_EXPORT_OUTLINE, tr("Export List as OPML…")),
             Node::Item(Item::new(APP_QUIT, tr("Quit")).role(ItemRole::Quit)),
         ]
         .into_iter()
         // Simple mode leaves out what is the designer's: opening a folder of HTML, and writing the site out as files.
         .filter(|node| {
             !state.simple
-                || !matches!(node, Node::Item(i) if matches!(i.command.id.as_str(), FILE_OPEN_FOLDER | FILE_OPEN_NOTES_FOLDER | FILE_EXPORT))
+                || !matches!(node, Node::Item(i) if matches!(i.command.id.as_str(), FILE_OPEN_FOLDER | FILE_OPEN_NOTES_FOLDER | FILE_EXPORT | FILE_EXPORT_OUTLINE))
         })
         .collect(),
     )
@@ -363,7 +372,12 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
     }
     inserts.push(Node::submenu(
         tr("Parts"),
-        vec![item(INSERT_WIDGET, tr("Widget…")), item(INSERT_BOX, tr("Drawn box…")), item(INSERT_ISLAND, tr("Code island…"))],
+        vec![
+            item(INSERT_WIDGET, tr("Widget…")),
+            item(INSERT_BOX, tr("Drawn box…")),
+            item(INSERT_ISLAND, tr("Code island…")),
+            item(INSERT_OUTLINE, tr("Outline from OPML…")),
+        ],
     ));
     let insert = Menu::new(tr("Insert"), inserts);
     let site = Menu::new(
@@ -445,6 +459,8 @@ fn item_state(state: &MenuState, id: &str) -> craft_menu::ItemState {
         }
         INSERT_BOX => s.enabled = state.can_draw,
         INSERT_ISLAND => s.enabled = state.fits.island_ok(),
+        INSERT_OUTLINE => s.enabled = tags::index_of(|t| matches!(t, webcraft_model::Tag::Ul)).is_some_and(|i| state.fits.insert_ok(i)),
+        FILE_EXPORT_OUTLINE => s.enabled = state.list_selected,
         INSERT_WIDGET | INSERT_SEARCH => s.enabled = true,
         EDIT_PASTE_TEXT => s.enabled = tags::index_of(|t| matches!(t, webcraft_model::Tag::P)).is_some_and(|i| state.fits.insert_ok(i)),
         EDIT_PASTE_MARKDOWN => {

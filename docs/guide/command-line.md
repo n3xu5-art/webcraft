@@ -12,7 +12,14 @@ webcraft-cli apply site.webcraft commands.json [--out changed.webcraft] [--page 
 webcraft-cli import ./dist site.webcraft [--json]  # a folder of .html files and a style.css
 webcraft-cli schema command                         # or: schema file
 webcraft-cli seal check tips.pub.asc [--json]      # can serve seal to these keys? exits 1 when not
+webcraft-cli outline read feeds.opml > add.json    # an OPML outline as commands for apply
+webcraft-cli outline write site.webcraft --page index --path 0 [--title T] [--out feeds.opml]
 ```
+
+`outline read` prints one `add` command that puts the outline at the top of a page as a nested list. Each outline's words are a
+list item. Its page (`htmlUrl`) is a link named "Page link". Its feed (`xmlUrl`) is a link named "Feed link", and is the only link
+when the outline has no page. What a list item can't keep, such as a category, is said on stderr. `outline write` writes the list at
+`--path` back the same way, so a list read in is written out unchanged. Nothing an outline names is fetched.
 
 `apply` reads an array of edit commands and applies them in order, all or nothing: the first command
 the document refuses is printed with its index and nothing is written. Element paths are child
@@ -70,6 +77,7 @@ css_work = 16777216        # steps the style cascade may take for one page
 css_classes = 32           # classes of one element the cascade looks at
 tailwind_classes = 64      # Tailwind classes of one element read
 font_faces = 512           # @font-face rules read from one sheet
+outline_bytes = 4194304    # the largest OPML outline read (4 MiB)
 
 [limits.publish]
 file_bytes = 40000000      # the largest file read back from a host
