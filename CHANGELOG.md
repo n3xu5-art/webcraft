@@ -5,6 +5,19 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**A forum to start from.** `samples/forum` is a forum for Tor: boards, threads and answers, no script and no email. People can take back what they
+wrote, a report names no one, and what a moderator does is written where everyone can read it, with the reason.
+
+**A flow can count what matches.** The Total node takes a value: how many answers this thread has, whether this person said so already, how many devices
+they have. Name an input in its filter, `"value": "thread"`, and wire what to count into it. How many rows there are is a whole number, so it can be
+stored in a field that takes only those.
+
+**Rows of the same second keep their order.** A list ordered by a field puts two rows with the same value in the order they were stored. It was by id, which is
+random, so two quick answers could change places.
+
+**Spaces are not an answer.** A field that must be filled in is refused when only spaces were sent, and one that needn't be is empty. A list anyone can
+read can link to a page that asks them to sign in first.
+
 **One header for every page.** An element can be shared: choose it, press "Share with other pages" in Properties, and whatever is the same on the
 other pages becomes one part with it. From then on a change on any page is a change on all of them, in one undo step. Insert… adds a shared part to
 another page. The file holds it once, so a file with one is version 3, which a build before this one refuses. The CRM sample's menu is one.

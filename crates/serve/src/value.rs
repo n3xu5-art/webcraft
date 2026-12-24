@@ -166,8 +166,8 @@ pub fn from_pairs(fields: &[Field], pairs: &[(String, String)]) -> Result<BTreeM
             kind => match sent.as_slice() {
                 [] => None,
                 [one] => {
-                    let blank = one.is_empty() || (!matches!(kind, FieldKind::Text { .. } | FieldKind::LongText { .. }) && one.trim().is_empty());
-                    if blank { None } else { Some(parse_text(kind, one).ok_or_else(|| wrong(field))?) }
+                    // Nothing but spaces says nothing, so it doesn't stand in for what a field must have.
+                    if one.trim().is_empty() { None } else { Some(parse_text(kind, one).ok_or_else(|| wrong(field))?) }
                 }
                 _ => return Err(Refusal::new(&field.name, "was sent more than once")),
             },
@@ -214,7 +214,7 @@ pub fn from_json(fields: &[Field], body: &Map<String, serde_json::Value>) -> Res
     for field in fields {
         let value = match body.get(&field.name) {
             None | Some(serde_json::Value::Null) => None,
-            Some(serde_json::Value::String(s)) if s.is_empty() && is_texty(&field.kind) => None,
+            Some(serde_json::Value::String(s)) if s.trim().is_empty() && is_texty(&field.kind) => None,
             Some(json) => Some(from_json_value(&field.kind, json).ok_or_else(|| wrong(field))?),
         };
         match value {

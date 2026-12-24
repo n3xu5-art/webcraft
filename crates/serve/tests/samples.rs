@@ -1060,3 +1060,180 @@ async fn only_fixers_work_on_requests_and_read_their_notes() {
     assert_eq!((s.send(&kit, &leave).await.header("location"), s.count("fixers").await), (Some("/fixers.html"), 0));
     s.running.stop().await;
 }
+
+const KEEP: [(&str, &str); 3] = [("name", "Repairs"), ("about", "Mending what others throw out"), ("rules", "")];
+
+impl Server {
+    /// Makes a board as the moderator `cookie` is, and gives its id.
+    async fn board(&self, cookie: &str) -> String {
+        assert_eq!(self.post("/desk/boards/add", cookie, &KEEP).await.header("location"), Some("/boards.html"));
+        let front = self.read("/", "").await;
+        front.split_once("href=\"/board/").and_then(|(_, rest)| rest.split('"').next()).expect("its link").to_owned()
+    }
+
+    /// What is read on the page that a form leads to once it is sent.
+    async fn sent(&self, path: &str, cookie: &str, form: &[(&str, &str)]) -> String {
+        let reply = self.post(path, cookie, form).await;
+        match reply.header("location") {
+            Some(to) => self.read(to, cookie).await,
+            None => plain(&reply.text()),
+        }
+    }
+
+    /// The first id that a page at `path` links to under `start`.
+    async fn first(&self, path: &str, cookie: &str, start: &str) -> String {
+        let page = self.read(path, cookie).await;
+        let id = page.split_once(&format!("href=\"{start}")).and_then(|(_, rest)| rest.split('"').next());
+        id.unwrap_or_else(|| panic!("no {start} in {page}")).to_owned()
+    }
+
+    async fn thread(&self, cookie: &str, board: &str, title: &str, words: &str) -> String {
+        let started = self.sent("/threads/start", cookie, &[("board", board), ("title", title), ("words", words)]).await;
+        assert!(started.contains(title), "{started}");
+        self.first("/mine.html", cookie, "/thread/").await
+    }
+}
+
+#[tokio::test]
+async fn a_thread_is_answered_found_and_marked_useful_once_by_each() {
+    let s = staffed("forum", "forum").await;
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let board = s.board(&kit).await;
+    let lamp = s.thread(&sam, &board, "A lamp that hums", "It hums at night.").await;
+    s.thread(&ada, &board, "Glue for brass", "Which glue holds?").await;
+
+    // Anyone reads it, and writing asks them to sign in and brings them back to where they were.
+    let page = format!("/thread/{lamp}");
+    assert!(s.read(&page, "").await.contains("By sam"));
+    let door = s.get(&format!("/answer/{lamp}"), "").await;
+    assert!(door.status == 303 && door.header("location").is_some_and(|to| to.contains(&lamp)), "{:?}", door.header("location"));
+
+    let answer = async |who: &str, words: &str| s.sent("/threads/answer", who, &[("thread", &lamp), ("words", words)]).await;
+    assert!(!answer("", "Nobody").await.contains("Nobody") && s.count("answers").await == 0);
+    // The clock tells seconds, so what is said now is after what was said in this one.
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    for (who, words) in [(&ada, "Is it the ballast?"), (&sam, "It is the ballast.")] {
+        assert!(answer(who, words).await.contains(words));
+    }
+    let read = s.read(&page, "").await;
+    let (first, last) = (read.find("Is it the ballast?").expect("the first"), read.find("It is the ballast.").expect("the last"));
+    assert!(first < last, "oldest first: {read}");
+
+    // The one answered last comes first, with how many answers it has; one that a moderator pins goes above them, and says so in the log.
+    let shown = async |path: &str| {
+        let read = s.read(path, "").await;
+        (read.find("A lamp that hums").expect("the lamp"), read.find("Glue for brass").expect("the glue"), read)
+    };
+    let (lamp_at, glue_at, front) = shown("/").await;
+    assert!(lamp_at < glue_at && front.contains("Answers: 2") && front.contains("Answers: 0"), "{front}");
+    let glue = s.first("/mine.html", &ada, "/thread/").await;
+    let pin = [("thread", glue.as_str()), ("why", "Everyone asks this")];
+    assert_eq!((s.post("/desk/pin", &sam, &pin).await.status, s.post("/desk/pin", &kit, &pin).await.status), (403, 303));
+    let (lamp_at, glue_at, read) = shown(&format!("/board/{board}")).await;
+    assert!(glue_at < lamp_at && read.matches("Glue for brass").count() == 1, "{read}");
+    assert!(s.read("/log.html", "").await.contains("Why: Everyone asks this"));
+
+    // Each person counts once, however often they say it.
+    for who in [&ada, &ada, &kit, &ada] {
+        assert_eq!(s.post("/threads/useful", who, &[("thread", &lamp)]).await.status, 303);
+    }
+    assert_eq!(s.count("marks").await, 2);
+    let (lamp_at, glue_at, read) = shown("/useful.html").await;
+    assert!(lamp_at < glue_at && read.contains("Found useful by: 2"), "{read}");
+
+    let found = s.read("/find.html?find=hums", "").await;
+    assert!(found.contains("A lamp that hums") && !found.contains("Glue for brass"), "{found}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn what_someone_wrote_is_taken_back_by_them_alone_and_leaves_no_words_or_name() {
+    let s = staffed("forum", "forum-own").await;
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let board = s.board(&kit).await;
+    let thread = s.thread(&sam, &board, "A lamp that hums", "I live by the old mill.").await;
+    assert_eq!(s.post("/threads/answer", &ada, &[("thread", &thread), ("words", "So do I.")]).await.status, 303);
+    let answer = s.first("/mine.html", &ada, "/one/").await;
+
+    for who in [&sam, &kit] {
+        assert!(s.sent("/answers/take-back", who, &[("answer", &answer)]).await.contains("That isn't yours"));
+    }
+    assert!(s.sent("/threads/take-back", &ada, &[("thread", &thread)]).await.contains("That isn't yours"));
+    assert!(s.read(&format!("/thread/{thread}"), "").await.contains("So do I."));
+
+    assert_eq!(s.post("/answers/take-back", &ada, &[("answer", &answer)]).await.status, 303);
+    assert_eq!(s.post("/threads/take-back", &sam, &[("thread", &thread)]).await.status, 303);
+    let left = s.read(&format!("/thread/{thread}"), &kit).await;
+    assert_eq!(left.matches("Taken back by the person who wrote it.").count(), 2, "{left}");
+    for gone in ["hums", "old mill", "So do I", "sam", "ada"] {
+        assert!(!left.contains(gone), "{gone} in {left}");
+    }
+    // It is in no list, not even a moderator's, and takes no more answers. Taking back what nobody wrote does nothing.
+    assert!(!s.read("/", "").await.contains("/thread/") && !s.read("/desk.html", &kit).await.contains(&thread));
+    assert!(s.sent("/threads/answer", &ada, &[("thread", &thread), ("words", "Hello?")]).await.contains("That thread is closed"));
+    assert!(s.sent("/threads/take-back", &sam, &[("thread", &thread)]).await.contains("That isn't yours"));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_report_names_no_one_and_what_a_moderator_does_is_there_for_anyone_to_read() {
+    let s = staffed("forum", "forum-desk").await;
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let board = s.board(&kit).await;
+    let thread = s.thread(&sam, &board, "Lamps for sale", "Ten each.").await;
+    assert_eq!(s.post("/threads/answer", &sam, &[("thread", &thread), ("words", "Nine, then.")]).await.status, 303);
+    let answer = s.first("/mine.html", &sam, "/one/").await;
+
+    let why = [("kind", "Selling something"), ("more", "Look at the price")];
+    let thanks = s.post("/threads/report", &ada, &[("thread", &thread), why[0], why[1]]).await;
+    assert!(thanks.text().contains("Thank you"), "{}", thanks.text());
+    assert_eq!(s.post("/answers/report", &ada, &[("answer", &answer), why[0], why[1]]).await.status, 200);
+    assert_eq!((s.get("/desk.html", &ada).await.status, s.get("/desk.html", "").await.status), (403, 303));
+    let desk = s.read("/desk.html", &kit).await;
+    assert!(desk.matches("Look at the price").count() == 2 && !desk.contains("ada"), "{desk}");
+    // The second says which answer it is about.
+    let reports: Vec<&str> = desk.split("href=\"/report/").skip(1).filter_map(|r| r.split('"').next()).collect();
+    assert!(!s.read(&format!("/report/{}", reports[0]), &kit).await.contains("Nine, then."));
+    assert!(s.read(&format!("/report/{}", reports[1]), &kit).await.contains("Nine, then."));
+
+    // Closed, stopped, then removed: each with a reason, none by anyone but a moderator.
+    let because = ("why", "Nothing is sold here");
+    let acts = [
+        ("/desk/lock", "thread", &thread),
+        ("/desk/ban-thread", "thread", &thread),
+        ("/desk/remove-answer", "answer", &answer),
+        ("/desk/remove-thread", "thread", &thread),
+    ];
+    for (path, key, id) in acts {
+        assert_eq!(s.post(path, &sam, &[(key, id), because]).await.status, 403, "{path}");
+        assert_eq!(s.post(path, &kit, &[(key, id), ("why", " ")]).await.status, 400, "{path} with no reason");
+        assert_eq!(s.count("log").await, acts.iter().position(|(p, ..)| *p == path).expect("one of them") as i64);
+        assert!(s.post(path, &kit, &[(key, id), because]).await.status == 303, "{path}");
+        if path == "/desk/lock" {
+            assert!(s.sent("/threads/answer", &ada, &[("thread", &thread), ("words", "Me!")]).await.contains("That thread is closed"));
+        }
+    }
+    let left = s.read(&format!("/thread/{thread}"), "").await;
+    assert!(
+        left.matches("Removed by a moderator: Nothing is sold here").count() == 2 && !left.contains("Ten each") && !left.contains("sam"),
+        "{left}"
+    );
+    let log = s.read("/log.html", "").await;
+    for shown in ["Closed a thread", "Stopped someone from writing", "Removed an answer", "Removed a thread", "By kit"] {
+        assert!(log.contains(shown), "{shown} in {log}");
+    }
+    assert!(!log.contains("sam"), "it names who acted, never whose words they were: {log}");
+
+    // Whoever was stopped can't write until they are let back in, and nothing they send is kept.
+    let try_again = [("board", board.as_str()), ("title", "Lamps again"), ("words", "Eight?")];
+    assert!(s.sent("/threads/start", &sam, &try_again).await.contains("You can't write here for now"));
+    assert_eq!(s.count("threads").await, 1);
+    let ban = s.first("/bans.html", &kit, "/ban/").await;
+    let lifted = s.post("/desk/lift", &kit, &[("ban", &ban), ("why", "Sorted out")]).await;
+    assert_eq!((lifted.header("location"), s.count("bans").await), (Some("/bans.html"), 0));
+    s.thread(&sam, &board, "Lamps, given away", "Free to a good home.").await;
+
+    assert_eq!(s.post("/desk/close", &kit, &[("report", reports[0])]).await.header("location"), Some("/desk.html"));
+    assert_eq!(s.count("reports").await, 1);
+    s.running.stop().await;
+}

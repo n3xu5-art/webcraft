@@ -14,6 +14,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
+| [`forum/`](forum/forum.webcraft) | A forum over Tor | Boards, threads and answers that count themselves, a search, taking back what you wrote, reports that name no one, a desk for moderators, a public log of what they did |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late, a search |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -144,6 +145,33 @@ away. The site has the onion profile: no script, nothing from anywhere else, and
 
 It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing
 can't promise, and have someone who runs such services look at yours.
+
+## The forum
+
+A place to talk with people whose names nobody knows. Boards hold threads, threads hold answers, and the one answered last comes first.
+It has the onion profile: no script, nothing from anywhere else, and it is served to Tor only. Anyone can read. Writing takes a name and a
+password, and never an email.
+
+1. Ask for the lines Tor needs: `webcraft-cli serve samples/forum/forum.webcraft --data forum-data --onion --print-torrc /var/lib/tor/forum`.
+2. Run it: `webcraft-cli serve samples/forum/forum.webcraft --data forum-data --onion`.
+3. Make a code for yourself: `webcraft-cli people samples/forum/forum.webcraft --data forum-data add kit --role moderator`.
+4. Choose Desk, make an account with that name and code, and make the first board.
+5. Ask the other people in with a code each: `webcraft-cli people samples/forum/forum.webcraft --data forum-data invite`.
+6. Start a thread, answer it, and say it was useful. Each person counts once.
+7. Report your own thread, and find the report on the desk. Close the thread, with a reason. Mod log has it for everyone to read.
+
+**What someone writes stays theirs.** They can take it back, which removes the words and the name for good and leaves the answers. A moderator can
+remove it too, and the reason stands in its place. The log says what was done and why, and never whose words they were.
+
+**What whoever runs it can still see:** the file `forum-data/site.db` has who wrote what, when, and which threads they found useful, and so has every copy
+of that folder. A report doesn't say who sent it, not even there. No address, search or page read is written down. There are no private messages,
+because the site could read them: people who need those should use an app made for it.
+
+**Before you open one to strangers,** have people to look after it. The rules on its page are a start and not the law where you are. Some things have to be reported and
+not only removed. Know which, and to whom, before the first one comes.
+
+**What it can't do yet:** answers to an answer, pictures, or hiding the links that only a moderator can use
+([`docs/design.md`](../docs/design.md) §39.9 and §39.10).
 
 ## The CRM
 

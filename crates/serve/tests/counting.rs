@@ -118,3 +118,47 @@ async fn totals_rows_by_a_fixed_value_words_for_no_rows_and_lines_left_out() {
     }
     running.stop().await;
 }
+
+/// Counts the things whose name and note are as they were sent, and says so: the way a flow asks "has this person done it already?".
+const COUNTS: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Counts", "lang": "en", "breakpoints": [], "tokens": [],
+"theme": {"page": "#ffffff", "text": "#1a1a1a"},
+"pages": [{"slug": "index", "title": "Counts", "body": [{"tag": {"type": "p"}, "name": "", "text": "Nothing"}]}],
+"backend": {"collections": [{"name": "things", "fields": [
+  {"name": "name", "kind": {"type": "text", "max": 100}, "required": true}, {"name": "note", "kind": {"type": "text", "max": 100}},
+  {"name": "alike", "kind": {"type": "number", "min": 0, "whole": true}, "required": true}]}],
+"flows": [{"id": "add", "trigger": {"type": "request", "method": "post", "path": "/api/things", "fields": [
+    {"name": "name", "kind": {"type": "text", "max": 100}, "required": true}, {"name": "note", "kind": {"type": "text", "max": 100}}]}, "start": "check", "nodes": [
+  {"id": "check", "kind": {"type": "validate", "fields": [{"name": "name", "kind": {"type": "text", "max": 100}, "required": true},
+    {"name": "note", "kind": {"type": "text", "max": 100}}]},
+   "inputs": {"name": {"node": "trigger", "output": "name"}, "note": {"node": "trigger", "output": "note"}}, "next": {"next": "count"}},
+  {"id": "count", "kind": {"type": "total", "collection": "things", "filter": {"field": "name", "value": "called", "and": {"field": "note", "value": "saying"}}},
+   "inputs": {"called": {"node": "check", "output": "name"}, "saying": {"node": "check", "output": "note"}}, "next": {"next": "store"}},
+  {"id": "store", "kind": {"type": "store", "collection": "things"}, "inputs": {"name": {"node": "check", "output": "name"},
+    "note": {"node": "check", "output": "note"}, "alike": {"node": "count", "output": "total"}}, "next": {"next": "say"}},
+  {"id": "say", "kind": {"type": "respond", "response": {"type": "json", "fields": [
+    {"name": "alike", "kind": {"type": "number"}, "required": true}]}}, "inputs": {"alike": {"node": "count", "output": "total"}}}]}]}}}"##;
+
+#[tokio::test]
+async fn a_flow_counts_the_rows_that_match_what_it_was_given() {
+    let mut file = serde_json::from_str(COUNTS).expect("JSON");
+    looks(&mut file);
+    let site = from_json(&file.to_string()).unwrap_or_else(|why| panic!("{why}"));
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("counts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data);
+    options.log = Arc::new(|_: &str| {});
+    let running = start(site, options).await.unwrap_or_else(|why| panic!("{why}"));
+    for (body, alike) in [
+        (r#"{"name": "Ada", "note": "red"}"#, 0),
+        (r#"{"name": "Ada", "note": "red"}"#, 1),
+        (r#"{"name": "Ada", "note": "blue"}"#, 0),
+        (r#"{"name": "Ada", "note": "red"}"#, 2),
+        // With no note there is nothing to compare, and nothing is alike: not every Ada.
+        (r#"{"name": "Ada"}"#, 0),
+        (r#"{"name": "Ada"}"#, 0),
+    ] {
+        let said = request(running.addr(), "POST", "/api/things", &[("content-type", "application/json")], body.as_bytes()).await.text();
+        assert!(said.contains(&format!("\"alike\":{alike}")), "{body}: {said}");
+    }
+    running.stop().await;
+}
