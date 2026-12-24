@@ -1,0 +1,95 @@
+name: Flatpak
+
+# Repackages the Linux tarball as a single-file Flatpak and checks that it installs, starts and can
+# do no more than its manifest grants. docs/flatpak.md says what the permissions are for.
+#
+# The suite's shared release workflow has a Flatpak job, but it can't be called without the rest of
+# that workflow, so this is a workflow of our own (a departure from shared rule 17).
+#
+# A release calls it after its Linux job has uploaded the tarballs, and attaches the
+# `release-flatpak-<arch>` artifacts it leaves:
+#
+#   flatpak:
+#     needs: linux
+#     uses: ./.github/workflows/flatpak.yml
+#     with: { version: "0.1.0-alpha.1", tarballs: release-linux }
+on:
+  pull_request:
+    paths: [packaging/env.sh, packaging/linux/**, .github/workflows/flatpak.yml]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The version in the tarballs' names (empty: Cargo.toml)"
+        type: string
+        default: ""
+      tarballs:
+        description: "Artifacts of this run that hold the tarballs, named <this>-x86_64 and <this>-aarch64 (empty: build them here)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bundle:
+    name: Flatpak ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    env:
+      WEBCRAFT_VERSION: ${{ inputs.version }}
+      APP: art.n3xu5.webcraft
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            flatpak flatpak-builder elfutils librsvg2-common appstream desktop-file-utils \
+            xvfb xauth xdotool imagemagick dbus dbus-user-session
+          # Ubuntu 24.04 stops flatpak-builder's sandbox (bubblewrap) from making a user namespace.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The tarball from this run's Linux job
+        if: inputs.tarballs != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.tarballs }}-${{ matrix.arch }}
+          path: dist/release
+      - name: Build the tarball
+        if: inputs.tarballs == ''
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libgtk-3-dev libdbus-1-dev pkg-config
+          rustup update stable --no-self-update && rustup default stable
+          packaging/linux/package.sh --formats tar
+      - name: Bundle, install, and run both programs in the sandbox
+        run: |
+          packaging/linux/flatpak-bundle.sh
+          appstreamcli validate --no-net "$(flatpak info --user --show-location "$APP")/export/share/metainfo/$APP.metainfo.xml"
+      - name: The window opens, and the sandbox holds
+        run: packaging/linux/flatpak-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flatpak-window-${{ matrix.arch }}
+          path: target/flatpak-check
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-flatpak-${{ matrix.arch }}
+          path: dist/release/*.flatpak
+          if-no-files-found: error
+          retention-days: 14

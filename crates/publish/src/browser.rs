@@ -1,8 +1,8 @@
 //! Opening an address in the person's own browser (WC-16g): n3xu5's sign-in, and the page where an owner makes a version live.
 //!
 //! `craft-update`'s `process::open` does the same job, but it is in a crate that brings `semver`, `tempfile`, `rustix` and more into
-//! the build for one function, so the same openers are run directly: `explorer.exe` on Windows, `open` on macOS, and `xdg-open` (through
-//! `flatpak-spawn --host` inside a Flatpak sandbox) elsewhere. The address is one separate argument; no shell is involved, and only an
+//! the build for one function, so the same openers are run directly: `explorer.exe` on Windows, `open` on macOS, and `xdg-open`
+//! elsewhere (inside a Flatpak it is the runtime's own, which asks the desktop portal, so the sandbox needs no hole). The address is one separate argument; no shell is involved, and only an
 //! `http://` or `https://` address is accepted, so it can never be read as an option or a file.
 //!
 //! Only the editor window and a sign-in it started call this. No command-line or agent path does (a test reads the sources).
@@ -18,10 +18,6 @@ pub fn open(url: &str) -> Result<(), String> {
         Command::new("open")
     } else if cfg!(windows) {
         Command::new("explorer.exe")
-    } else if std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists() {
-        let mut c = Command::new("flatpak-spawn");
-        c.arg("--host").arg("xdg-open");
-        c
     } else {
         Command::new("xdg-open")
     };

@@ -1,0 +1,47 @@
+# Flatpak manifest for the single-file bundle beside a release's other Linux downloads
+# (webcraft-<version>-linux-<arch>.flatpak). Build it with packaging/linux/flatpak-bundle.sh.
+#
+# Adapted from storytold/figcraft 1d334bb (packaging/linux/flatpak/ai.storyteller.figcraft.bundle.yml).
+# It repackages the release's own Linux tarball, unpacked into `stage/` next to a copy of this file,
+# so the Flatpak runs the same binaries as the AppImage and needs no network while it is built.
+#
+# NOT for Flathub: this file was written with AI, and Flathub takes no manifest that was
+# (docs.flathub.org, Requirements, Generative AI policy). A Flathub manifest also has to compile
+# from source. A person writes that one by hand; docs/flatpak.md says what it needs.
+id: art.n3xu5.webcraft
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: webcraft
+# The tarball names both after the binary; an exported file has to carry the app's id.
+rename-desktop-file: webcraft.desktop
+rename-icon: webcraft
+# Only what the editor uses. Opening a link needs nothing: the runtime's xdg-open asks the portal.
+finish-args:
+  # The window: Wayland, or X11 (with its shared memory) when there is no Wayland.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  # The GPU, for the wgpu renderer.
+  - --device=dri
+  # Publishing, checking a live site, and editing text in the browser (a server on 127.0.0.1).
+  - --share=network
+  # A host's password or token is kept in the desktop's keyring, never in a file.
+  - --talk-name=org.freedesktop.secrets
+  # The file dialogs reach any file through the portal, but a site keeps its pictures in `images/`
+  # beside the .webcraft file, and the portal hands over the one file, not its neighbours.
+  - --filesystem=xdg-documents
+  # winit reads the pointer from a cursor theme on desktops without the cursor-shape protocol. The
+  # runtime has none; the host's are mounted read-only under /run/host (figcraft #1578).
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+modules:
+  - name: webcraft
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 -t /app/bin bin/webcraft bin/webcraft-cli
+      - mkdir -p /app/share && cp -R share/icons share/doc share/metainfo /app/share/
+      - install -Dm644 -t /app/share/applications share/applications/webcraft.desktop
+      - sed -i 's/^StartupWMClass=.*/StartupWMClass=art.n3xu5.webcraft/' /app/share/applications/webcraft.desktop
+    sources:
+      - type: dir
+        path: stage

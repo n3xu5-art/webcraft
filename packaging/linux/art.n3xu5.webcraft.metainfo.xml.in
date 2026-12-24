@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata, what a software centre shows. flatpak-bundle.sh fills in @VERSION@ and @DATE@. -->
+<component type="desktop-application">
+  <id>art.n3xu5.webcraft</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>WebCraft</name>
+  <summary>Build websites and keep what you make</summary>
+  <developer id="art.n3xu5">
+    <name>n3xu5</name>
+  </developer>
+  <description>
+    <p>
+      WebCraft is a visual website builder. You draw pages, and it writes plain, semantic, responsive
+      HTML and CSS files that are yours to host anywhere.
+    </p>
+    <p>This is an early alpha: expect rough edges, and keep copies of your work.</p>
+    <ul>
+      <li>Real elements and layouts, with a preview at any page width</li>
+      <li>Every picture has alternative text or is marked decorative, and every link goes somewhere</li>
+      <li>Opens existing HTML and CSS, and says what it could not keep</li>
+      <li>Publishes to a folder or to a host you choose</li>
+      <li>A command line, webcraft-cli, for scripts</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">art.n3xu5.webcraft.desktop</launchable>
+  <url type="homepage">https://github.com/n3xu5-art/webcraft</url>
+  <url type="bugtracker">https://github.com/n3xu5-art/webcraft/issues</url>
+  <categories>
+    <category>Development</category>
+    <category>WebDevelopment</category>
+  </categories>
+  <requires>
+    <display_length compare="ge">720</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>webcraft</binary>
+    <binary>webcraft-cli</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="development"/>
+  </releases>
+</component>
