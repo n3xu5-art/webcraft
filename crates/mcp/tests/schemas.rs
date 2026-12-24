@@ -229,7 +229,7 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
     }
     assert!(validate(&cmd, &json!({"command": "setProfile", "profile": "cluster"})).is_err(), "a profile this release doesn't know is refused");
     assert!(validate(&cmd, &json!({"command": "setProfile"})).is_err());
-    for days in [json!(0), json!(366), json!(-1), json!(1.5), json!("14")] {
+    for days in [json!(0), json!(65_536), json!(-1), json!(1.5), json!("14")] {
         assert!(validate(&cmd, &json!({"command": "setCanaryDays", "days": days})).is_err(), "{days}");
     }
     assert!(validate(&cmd, &json!({"command": "setCanaryDays"})).is_err());

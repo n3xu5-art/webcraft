@@ -2753,7 +2753,7 @@
         },
         "canaryDays": {
           "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14.",
-          "maximum": 365,
+          "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         },
@@ -3019,7 +3019,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most 200 characters). Its children are the slides, 2 to 30, each anything a div may hold. Never inside a link, a button or another carousel.",
+          "description": "Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most 200 characters). Its children are the slides, at least 2, each anything a div may hold. Never inside a link, a button or another carousel.",
           "properties": {
             "type": {
               "const": "carousel"
@@ -3720,8 +3720,7 @@
                   ]
                 },
                 "limit": {
-                  "description": "The most rows it draws.",
-                  "maximum": 100,
+                  "description": "The most rows it draws at once, the rest a More link away. Left out: every row.",
                   "minimum": 1,
                   "type": "integer"
                 },
@@ -3753,8 +3752,7 @@
                 }
               },
               "required": [
-                "collection",
-                "limit"
+                "collection"
               ],
               "type": "object"
             }
@@ -4804,8 +4802,8 @@
           "const": "setCanaryDays"
         },
         "days": {
-          "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, 1 to 365.",
-          "maximum": 365,
+          "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, at least 1.",
+          "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         }

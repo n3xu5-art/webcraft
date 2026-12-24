@@ -226,8 +226,7 @@ fn collapse(text: &str) -> Option<String> {
 }
 
 fn excerpt(text: &str) -> String {
-    let t = collapse(text).unwrap_or_default();
-    if t.chars().count() > 30 { format!("{}…", t.chars().take(30).collect::<String>()) } else { t }
+    collapse(text).unwrap_or_default()
 }
 
 fn describe(k: &Kept<'_>) -> String {

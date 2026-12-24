@@ -1831,7 +1831,7 @@ impl Project<'_> {
             }
         }
         if !collections.is_empty() {
-            let listed: Vec<String> = collections.into_iter().take(8).collect();
+            let listed: Vec<String> = collections.into_iter().collect();
             self.report.add(
                 "",
                 &[],

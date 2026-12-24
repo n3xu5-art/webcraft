@@ -51,7 +51,9 @@ fn stem_of(name: &str) -> String {
             out.push('-');
         }
     }
-    let out: String = out.trim_end_matches('-').chars().take(40).collect();
+    // 200 characters: room in a file name's 255 bytes (POSIX NAME_MAX on common file systems) for the extension and a number that
+    // keeps it apart from another. It was 40, for taste.
+    let out: String = out.trim_end_matches('-').chars().take(200).collect();
     let out = out.trim_end_matches('-').to_owned();
     if out.is_empty() { "picture".to_owned() } else { out }
 }

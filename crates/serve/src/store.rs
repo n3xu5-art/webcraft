@@ -83,14 +83,15 @@ pub struct Db {
 ///   the rows after the cursor. A cursor that names no row gives none.
 /// - **Filter:** the rows whose field equals the value; the value is a bind.
 /// - **Between** (a month grid, #206f): the rows whose field, as stored text, is at least the first value and below the second; both are
-///   binds. With it a query reads up to [`GRID_BATCH`] rows at a time; a month grid goes on from the last row read until the month is done.
+///   binds. A month grid reads [`GRID_BATCH`] rows at a time, going on from the last row read until the month is done.
 pub struct RowQuery<'a> {
     pub collection: &'a str,
     pub filter: Option<(&'a str, &'a Value)>,
     pub between: Option<(&'a str, &'a str, &'a str)>,
     pub order: Option<(&'a str, bool)>,
     pub after: Option<&'a str>,
-    pub limit: u32,
+    /// The most rows read; `None` reads every row.
+    pub limit: Option<u32>,
 }
 
 /// How many rows a month grid reads at a time. It is not a limit: the grid reads batch after batch until its month is done, so only the
@@ -431,13 +432,16 @@ impl Db {
             };
             wheres.push(after);
         }
-        let most = if q.between.is_some() { GRID_BATCH } else { webcraft_model::MAX_REPEAT_LIMIT };
-        let limit = i64::from(q.limit.clamp(1, most));
-        let n = at(Bind::Int(limit.saturating_add(1)), &mut binds);
+        // One more row than asked for says whether there are more. No limit reads every row: only the machine bounds it.
+        let limit = q.limit.map(|l| i64::from(l.max(1)));
+        let tail = match limit {
+            Some(l) => format!(" LIMIT ?{}", at(Bind::Int(l.saturating_add(1)), &mut binds)),
+            None => String::new(),
+        };
         let filter = if wheres.is_empty() { String::new() } else { format!(" WHERE {}", wheres.join(" AND ")) };
-        let sql = format!("SELECT {columns} FROM {t}{filter} ORDER BY {order} LIMIT ?{n}");
+        let sql = format!("SELECT {columns} FROM {t}{filter} ORDER BY {order}{tail}");
         let rows = prepared(&sql, binds).fetch_all(&self.reader).await.map_err(|e| fault(&e))?;
-        let wanted = usize::try_from(limit).unwrap_or(1);
+        let wanted = limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(usize::MAX);
         let more = rows.len() > wanted;
         let mut out = Vec::with_capacity(rows.len().min(wanted));
         for row in rows.iter().take(wanted) {

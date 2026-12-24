@@ -12,8 +12,8 @@
 //! attribute but `href` and `src`: the model's content rules already see to that, and the writer refuses the page if a tree ever asked
 //! otherwise ([`crate::ExportError::Fill`]).
 //!
-//! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes (the rows left out are one "More" link away) and has at most
-//! [`MAX_REPEATS`] repeats; the caller keeps each repeat to [`webcraft_model::MAX_REPEAT_LIMIT`] rows.
+//! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes (the rows left out are one "More" link away). It may have any number of
+//! repeats, and a repeat any number of rows, unless the designer or the operator sets a limit.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -26,8 +26,6 @@ use crate::ir::{ElementIr, SiteIr};
 
 /// The most bytes of a filled page written before it is cut short (1 MiB).
 pub const MAX_OUTPUT: usize = 1024 * 1024;
-/// The most repeats of one page that are filled; later ones draw nothing.
-pub const MAX_REPEATS: usize = 16;
 /// The words a page ends with when it was cut short.
 pub const CUT_SHORT: &str = "This page is longer than the site shows at once, so it was cut short. Use the More link to see the rest.";
 /// The words of the link to the next rows.
@@ -285,7 +283,6 @@ pub(crate) struct Filling<'a> {
     pub judge: &'a dyn Judge,
     /// The row being drawn, inside a repeat.
     pub row: Option<&'a Row>,
-    pub repeats_seen: usize,
     pub cut: bool,
     pub refused: usize,
     /// The tag of the element being written, to refuse a hole where it may not stand.
@@ -294,7 +291,7 @@ pub(crate) struct Filling<'a> {
 
 impl<'a> Filling<'a> {
     pub fn new(fill: &'a PageFill, judge: &'a dyn Judge) -> Self {
-        Self { fill, judge, row: None, repeats_seen: 0, cut: false, refused: 0, raw_text: false }
+        Self { fill, judge, row: None, cut: false, refused: 0, raw_text: false }
     }
 
     /// The value a hole of this name reads here: the row being drawn, else the page.

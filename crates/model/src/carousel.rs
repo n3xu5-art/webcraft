@@ -7,8 +7,6 @@ use crate::{Element, Site, Tag};
 
 /// The fewest slides a carousel has: one slide is a box, not a carousel.
 pub const MIN_SLIDES: usize = 2;
-/// The most slides a carousel has: past this, a list or a page of its own serves readers better.
-pub const MAX_SLIDES: usize = 30;
 /// The longest a carousel's label may be, in characters.
 pub const MAX_CAROUSEL_LABEL_CHARS: usize = 200;
 
@@ -33,9 +31,6 @@ pub fn carousel_error(el: &Element) -> Option<String> {
     let n = el.children.len();
     if n < MIN_SLIDES {
         return Some(format!("a carousel has at least {MIN_SLIDES} slides; with fewer, remove the carousel and keep what it held"));
-    }
-    if n > MAX_SLIDES {
-        return Some(format!("a carousel has at most {MAX_SLIDES} slides; past that, a list or a page of its own serves readers better"));
     }
     None
 }

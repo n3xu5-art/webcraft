@@ -136,13 +136,15 @@ fn pages_lists_every_page_with_kinds_words_and_what_may_change() {
 }
 
 #[test]
-fn pages_is_bounded_on_a_huge_site() {
+fn pages_lists_every_element_of_a_huge_site() {
     let mut site = handed_over();
     let many: Vec<Element> = (0..3000).map(|i| Element::new(Tag::P, format!("P{i}")).with_text("x")).collect();
     site.pages[1].body = vec![Element::new(Tag::Main, "").with_children(many)];
     let (mut harness, _log) = open_with(site);
     let out = ok(&mut harness, "pages", json!({}));
-    assert_eq!(out["truncated"], true);
+    // Every element (it stopped at 2000, for taste: Nova, 2026-12-23).
+    assert_eq!(out["truncated"], false);
+    assert_eq!(out["pages"][1]["elements"][0]["children"].as_array().map(Vec::len), Some(3000));
 }
 
 #[test]
@@ -171,12 +173,12 @@ fn find_looks_on_every_page_ignoring_case_and_says_what_may_change() {
 }
 
 #[test]
-fn find_lists_at_most_a_hundred_and_counts_the_rest() {
+fn find_lists_every_place() {
     let mut site = handed_over();
     site.pages[1].body = vec![Element::new(Tag::Main, "").with_children((0..250).map(|_| Element::new(Tag::P, "").with_text("needle")).collect())];
     let (mut harness, _log) = open_with(site);
     let out = ok(&mut harness, "find", json!({"text": "needle"}));
-    assert_eq!((out["count"].as_u64(), out["found"].as_array().map(Vec::len), out["truncated"].as_bool()), (Some(250), Some(100), Some(true)));
+    assert_eq!((out["count"].as_u64(), out["found"].as_array().map(Vec::len), out["truncated"].as_bool()), (Some(250), Some(250), Some(false)));
 }
 
 // ---- change_text ------------------------------------------------------------------------------------------------

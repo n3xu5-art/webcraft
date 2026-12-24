@@ -21,10 +21,6 @@ use crate::listbox::{Event, ListBox};
 use crate::tips::Tip;
 use crate::{App, tags, tr};
 
-/// The most notes `review_notes` lists in one answer.
-const MAX_LISTED: usize = 500;
-/// The most characters of a note's words `review_notes` gives for one note.
-const MAX_WORDS: usize = 2000;
 /// How many of the files a person opened that were left out are told one by one.
 const SHOWN_SKIPPED: usize = 3;
 
@@ -68,14 +64,6 @@ fn size_text(bytes: usize) -> String {
         format!("{} {}", bytes / 1000, tr("KB"))
     } else {
         format!("{bytes} {}", tr("bytes"))
-    }
-}
-
-/// `text` cut to at most `max` characters, with whether it was cut.
-fn clip(text: &str, max: usize) -> (String, bool) {
-    match text.char_indices().nth(max) {
-        Some((at, _)) => (format!("{}…", text.get(..at).unwrap_or_default()), true),
-        None => (text.to_owned(), false),
     }
 }
 
@@ -321,7 +309,7 @@ impl App {
             parts.push(format!("{} {}", tr("From"), item.sender));
         }
         if !item.words.trim().is_empty() {
-            parts.push(clip(&item.words, MAX_WORDS).0);
+            parts.push(item.words.clone());
         }
         if let State::Unplaced(why) = &item.state {
             parts.push(why.clone());
@@ -499,9 +487,9 @@ impl App {
         let site = self.doc.site();
         let notes: Vec<NoteOut> = items
             .iter()
-            .take(MAX_LISTED)
             .map(|item| {
-                let (words, cut) = clip(&item.words, MAX_WORDS);
+                // Every note, all of its words: no limit of taste on what an agent is told (Nova, 2026-12-23).
+                let (words, cut) = (item.words.clone(), false);
                 let (state, why) = match &item.state {
                     State::Open => ("open", None),
                     State::Gone => ("gone", Some(tr("It is no longer on the page.").to_owned())),
@@ -531,7 +519,7 @@ impl App {
         } else {
             format!("{} {}", items.len(), if items.len() == 1 { tr("note is open.") } else { tr("notes are open.") })
         };
-        serde_json::to_value(NotesOut { count: items.len(), truncated: items.len() > MAX_LISTED, said, notes }).map_err(|why| why.to_string())
+        serde_json::to_value(NotesOut { count: items.len(), truncated: false, said, notes }).map_err(|why| why.to_string())
     }
 
     /// `accept_note`.

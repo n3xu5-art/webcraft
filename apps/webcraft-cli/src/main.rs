@@ -316,6 +316,10 @@ enum Command {
         /// Serve this mirror of the site instead of the site itself: the id of one of its mirrors. Each version is a server of its own; give two the same --data to share their rows (and their risks), or a folder each to keep them apart
         #[arg(long, value_name = "ID")]
         mirror: Option<String>,
+        /// The most rows one list (a repeat) or month grid reads for a request; a list's other rows are a More link away, and a month grid
+        /// past it says so in the log. Left out, there is no limit but the machine's: set one if visitors could make a page read too much
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        max_rows: Option<u32>,
         /// Send one "test alert from <site name>" through each channel set up in --data/alerts.toml (an ntfy topic, the mail folder), say what came of each, and start nothing. Exits with 1 if any failed
         #[arg(long)]
         alerts_test: bool,
@@ -408,13 +412,26 @@ fn main() -> ExitCode {
             peer,
             private_network,
             mirror,
+            max_rows,
             alerts_test,
         } => match print_torrc {
             Some(dir) => run::print_torrc(&dir, listen),
             None if alerts_test => run::alerts_test(&site, &data, onion, mirror.as_deref()),
-            None => {
-                run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network, mirror.as_deref())
-            }
+            None => run::serve(
+                &site,
+                listen,
+                &data,
+                status,
+                status_public,
+                public_url,
+                &owner,
+                onion,
+                service,
+                &peer,
+                private_network,
+                mirror.as_deref(),
+                max_rows,
+            ),
         },
         Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),

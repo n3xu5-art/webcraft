@@ -25,7 +25,7 @@ fn hole(name: &str) -> Element {
 }
 
 fn repeat(collection: &str, children: Vec<Element>) -> Element {
-    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: 20, group: None }, "Rows").with_children(children)
+    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: Some(20), group: None }, "Rows").with_children(children)
 }
 
 fn page(slug: &str, access: Access, body: Vec<Element>) -> Page {
@@ -344,13 +344,13 @@ fn a_hole_in_an_address_or_a_picture_source_must_resolve_too() {
 
 // ---- repeats ----------------------------------------------------------------------------------------------------------------
 
-fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&str, bool)>, limit: u32) -> Element {
+fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&str, bool)>, limit: impl Into<Option<u32>>) -> Element {
     el(
         Tag::Repeat {
             collection: collection.into(),
             filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), value: value.into() }),
             order: order.map(|(field, desc)| RepeatOrder { field: field.into(), desc }),
-            limit,
+            limit: limit.into(),
             group: None,
         },
         "Rows",
@@ -367,14 +367,13 @@ fn repeating(row: Element, inputs: Vec<Field>) -> Site {
 #[test]
 fn a_repeat_names_a_collection_a_filter_an_order_and_a_limit_that_make_sense() {
     backend_ok(&repeating(repeat_tag("posts", None, None, 1), vec![])).expect("the smallest limit");
-    backend_ok(&repeating(repeat_tag("posts", None, Some(("title", true)), 100), vec![])).expect("the largest limit, and an order");
+    backend_ok(&repeating(repeat_tag("posts", None, Some(("title", true)), u32::MAX), vec![])).expect("any limit the number holds, and an order");
+    backend_ok(&repeating(repeat_tag("posts", None, None, None), vec![])).expect("no limit: every row");
     backend_ok(&repeating(repeat_tag("posts", Some(("title", "wanted")), None, 10), vec![Field::new("wanted", text(200))])).expect("a filter");
     let why = refused(&repeating(repeat_tag("ghosts", None, None, 5), vec![]));
     assert!(why.contains("\"ghosts\"") && why.contains("doesn't have"), "{why}");
-    for limit in [0, 101] {
-        let why = refused(&repeating(repeat_tag("posts", None, None, limit), vec![]));
-        assert!(why.contains("1 to 100 rows") && why.contains(&limit.to_string()), "{why}");
-    }
+    let why = refused(&repeating(repeat_tag("posts", None, None, 0), vec![]));
+    assert!(why.contains("at least 1 row"), "{why}");
     let why = refused(&repeating(repeat_tag("posts", Some(("colour", "wanted")), None, 5), vec![Field::new("wanted", text(200))]));
     assert!(why.contains("\"colour\"") && why.contains("isn't a field"), "{why}");
     let why = refused(&repeating(repeat_tag("posts", Some(("title", "nothing")), None, 5), vec![]));
@@ -388,7 +387,8 @@ fn a_repeat_names_a_collection_a_filter_an_order_and_a_limit_that_make_sense() {
 #[test]
 fn no_repeat_stands_inside_another() {
     let inner = repeat_tag("posts", None, None, 5);
-    let outer = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 5, group: None }, "Outer").with_children(vec![inner]);
+    let outer =
+        el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(5), group: None }, "Outer").with_children(vec![inner]);
     let why = refused(&repeating(outer, vec![]));
     assert!(why.contains("inside another repeat"), "{why}");
 }

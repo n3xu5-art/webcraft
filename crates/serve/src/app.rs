@@ -78,7 +78,8 @@ impl Outbox {
     /// any message.
     pub(crate) fn write_alert(&self, site: &str, text: &str) -> Result<String, &'static str> {
         let now = Utc::now();
-        let subject: String = format!("{site}: {text}").chars().filter(|c| !c.is_control()).take(120).collect();
+        // 989 characters: a mail line is at most 998 (RFC 5322 §2.1.1), less "Subject: ". It was 120, for taste.
+        let subject: String = format!("{site}: {text}").chars().filter(|c| !c.is_control()).take(989).collect();
         self.write_text(&format!("Subject: {subject}\nDate: {}\nAlert: {site}\n\n{text}\n", now.to_rfc3339()))
     }
 

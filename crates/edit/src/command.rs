@@ -281,7 +281,7 @@ pub enum Command {
         profile: Profile,
     },
     /// Sets after how many days the operator's signed canary is called stale in `serve`'s status (WC-25c, `docs/design.md` §21.1):
-    /// 1 to 365 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
+    /// at least 1 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
     SetCanaryDays {
         days: u16,
     },

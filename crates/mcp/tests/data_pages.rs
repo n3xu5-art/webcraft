@@ -56,12 +56,13 @@ fn the_new_commands_and_tags_match_the_schema() {
         json!({"command": "setPageItem", "index": 0, "item": null}),
         json!({"command": "setTag", "path": [0], "tag": {"type": "hole", "value": {"name": "title"}}}),
         json!({"command": "setTag", "path": [0], "tag": {"type": "repeat", "value": {"collection": "posts", "limit": 10}}}),
+        json!({"command": "setTag", "path": [0], "tag": {"type": "repeat", "value": {"collection": "posts", "limit": 100_000}}}),
+        json!({"command": "setTag", "path": [0], "tag": {"type": "repeat", "value": {"collection": "posts"}}}),
         json!({"command": "setTag", "path": [0], "tag": {"type": "a", "value": {"href": {"type": "hole", "value": "path"}}}}),
     ] {
         validate(&schema, &sent).unwrap_or_else(|e| panic!("{sent}: {e}"));
     }
     for bad in [
-        json!({"command": "setTag", "path": [0], "tag": {"type": "repeat", "value": {"collection": "posts", "limit": 101}}}),
         json!({"command": "setTag", "path": [0], "tag": {"type": "repeat", "value": {"collection": "posts", "limit": 0}}}),
         json!({"command": "setPageInputs", "index": 0, "inputs": (0..17).map(|i| json!({"name": format!("v{i}"), "kind": {"type": "bool"}})).collect::<Vec<_>>()}),
     ] {

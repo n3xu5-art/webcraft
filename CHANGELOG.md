@@ -5,6 +5,15 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased: 0.1.0-alpha.1
 
+**Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:
+
+- A list of rows (a repeat) draws every row unless you set a limit.
+- A page may hold any number of lists, and a carousel any number of slides.
+- The canary may be called stale after any number of days.
+- A month grid shows every event.
+- `webcraft-cli serve --max-rows N` lets whoever runs the site limit the rows one list or calendar reads for a request.
+- Dialogs, reports, the handover guide and the agent tools list everything and quote text whole, instead of stopping at a count.
+
 The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:
 
 - **The editor:**

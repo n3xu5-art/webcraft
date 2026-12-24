@@ -25,9 +25,6 @@ use crate::{App, canvas, tags, tr};
 /// The most commands one `apply` takes. A longer list is refused whole.
 pub const MAX_COMMANDS: usize = 500;
 
-/// The most elements `outline` lists; a bigger page says it was cut short.
-const MAX_ELEMENTS: usize = 5000;
-
 /// The tools the window answers, in the order the README lists them. The three of the rated catalogue (WC-17b) come last.
 /// Of the ones before them, the last eleven speak in the client's terms
 /// (`docs/design.md` §14.6, WC-16e). None of them sets `designer`, hands over or takes back, sets a role, goes live, puts a
@@ -62,9 +59,6 @@ pub const TOOLS: [&str; 26] = [
     "site_rating",
 ];
 
-/// The most elements `pages` lists in all, and the most matches `find` lists.
-const MAX_PARTS: usize = 2000;
-const MAX_FOUND: usize = 100;
 /// The longest text `change_text` takes, and the longest `find` looks for.
 const MAX_TEXT_CHARS: usize = 20_000;
 const MAX_QUERY_CHARS: usize = 200;
@@ -542,7 +536,8 @@ impl App {
         let PageArgs { page } = arguments(params)?;
         let index = page_index(&self.doc, page)?;
         let site = self.doc.site();
-        let mut left = MAX_ELEMENTS;
+        // Every element: there is no limit of taste on what an agent is told (Nova, 2026-12-23), so `truncated` stays false.
+        let mut left = usize::MAX;
         let elements = site.pages.get(index).map(|p| nodes(&p.body, &mut Vec::new(), &mut left, 0)).unwrap_or_default();
         json(Outline {
             site: SiteInfo { name: site.name.clone(), lang: site.lang.clone() },
@@ -801,7 +796,8 @@ impl App {
 
     fn tool_pages(&mut self) -> Result<Value, String> {
         let site = self.doc.site();
-        let mut left = MAX_PARTS;
+        // Every element, as `outline` (no limit of taste, Nova, 2026-12-23).
+        let mut left = usize::MAX;
         let pages: Vec<PageParts> = site
             .pages
             .iter()
@@ -838,9 +834,7 @@ impl App {
                 let hit = element.text.as_deref().is_some_and(|t| t.to_lowercase().contains(&wanted));
                 if hit {
                     count += 1;
-                    if found.len() < MAX_FOUND {
-                        found.push(Found { page: index, slug: page.slug.clone(), part: part_of(site, element, path, Vec::new()) });
-                    }
+                    found.push(Found { page: index, slug: page.slug.clone(), part: part_of(site, element, path, Vec::new()) });
                 }
             }
         }
@@ -849,7 +843,7 @@ impl App {
             1 => tr("Found it in 1 place.").to_owned(),
             n => format!("{} {n} {}", tr("Found it in"), tr("places.")),
         };
-        json(FindOut { count, found, truncated: count > MAX_FOUND, said })
+        json(FindOut { count, found, truncated: false, said })
     }
 
     fn tool_change_text(&mut self, params: &Value) -> Result<Value, String> {

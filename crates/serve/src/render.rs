@@ -24,7 +24,7 @@ use chrono::{Datelike, Months, NaiveDate};
 use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
-use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
+use webcraft_model::{Element, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
 
 use crate::ServeError;
 use crate::app::{AppState, error, respond};
@@ -42,7 +42,8 @@ struct Repeat {
     collection: String,
     filter: Option<RepeatFilter>,
     order: Option<RepeatOrder>,
-    limit: u32,
+    /// The designer's limit, if they set one.
+    limit: Option<u32>,
     /// The query parameter that carries this repeat's cursor: `after` for the first repeat of a page, `after2` for the second, and so on.
     param: String,
     /// How its rows are grouped by month (#206e), if they are.
@@ -93,6 +94,9 @@ pub struct DataPages {
     plans: HashMap<String, Plan>,
     /// The site's time zone and month names, for repeats grouped by month.
     months: SiteMonths,
+    /// The operator's own limit on the rows one repeat or month grid reads for a request (`--max-rows`); `None`, the default, is no
+    /// limit but the machine's.
+    max_rows: Option<u32>,
 }
 
 /// Every element of a page with its path, in document order, with an explicit stack.
@@ -121,7 +125,13 @@ pub fn id_ok(id: &str) -> bool {
 }
 
 impl DataPages {
-    /// The pages of `site` that show data, and the tree to fill them from. Refuses a page with more repeats than a page may have.
+    /// The operator's limit on the rows a repeat or a month grid reads for one request (`--max-rows`): a repeat reads the smaller of it
+    /// and its own limit, the rest a "More" link away; a month grid stops there and logs that it did.
+    pub fn set_max_rows(&mut self, most: Option<u32>) {
+        self.max_rows = most.map(|m| m.max(1));
+    }
+
+    /// The pages of `site` that show data, and the tree to fill them from.
     pub fn new(site: &Site) -> Result<Self, ServeError> {
         let mut plans = HashMap::new();
         for (index, page) in site.pages.iter().enumerate().filter(|(_, p)| page_has_data(p)) {
@@ -144,25 +154,17 @@ impl DataPages {
                         collection: collection.clone(),
                         filter: filter.clone(),
                         order: order.clone(),
-                        limit: (*limit).clamp(1, MAX_REPEAT_LIMIT),
+                        limit: *limit,
                         param,
                         group: group.clone(),
                     });
                 }
             }
-            if repeats.len() > fill::MAX_REPEATS {
-                return Err(ServeError::new(format!(
-                    "the page {:?} has {} repeats: a page that shows data has at most {}",
-                    page.slug,
-                    repeats.len(),
-                    fill::MAX_REPEATS
-                )));
-            }
             plans.insert(page.slug.clone(), Plan { index, repeats, grid });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_fill(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
-        Ok(Self { ir, plans, months })
+        Ok(Self { ir, plans, months, max_rows: None })
     }
 
     /// Whether the site's language has no month names of its own, so month headings are in English: said once at start.
@@ -327,7 +329,10 @@ async fn gather(
                     between: None,
                     order: repeat.read_order(),
                     after: after.as_deref(),
-                    limit: repeat.limit,
+                    limit: match (repeat.limit, st.data.max_rows) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    },
                 })
                 .await?;
             rows.more = set.more;
@@ -383,7 +388,10 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
     let below = next.checked_add_days(spill).unwrap_or(next).format("%Y-%m-%d").to_string();
     // Every row of the month, a batch at a time, each batch going on from the last row of the one before (by field, then id).
     let mut rows = Vec::new();
+    let most = st.data.max_rows.map_or(usize::MAX, |m| usize::try_from(m).unwrap_or(usize::MAX));
     loop {
+        let left = most.saturating_sub(rows.len());
+        let batch = u32::try_from(left).unwrap_or(u32::MAX).min(crate::store::GRID_BATCH);
         let after = rows.last().map(|(id, _): &(String, _)| id.clone());
         let set = db
             .read_rows(&RowQuery {
@@ -392,12 +400,19 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
                 between: Some((&g.field, &from, &below)),
                 order: Some((&g.field, false)),
                 after: after.as_deref(),
-                limit: crate::store::GRID_BATCH,
+                limit: Some(batch),
             })
             .await?;
         let read = set.rows.len();
         rows.extend(set.rows);
         if !set.more || read == 0 {
+            break;
+        }
+        if rows.len() >= most {
+            st.log(&format!(
+                "a month grid of {:?}: the month has more rows than the operator's --max-rows; the rest aren't on the grid",
+                g.collection
+            ));
             break;
         }
     }
@@ -556,16 +571,18 @@ mod tests {
     }
 
     #[test]
-    fn more_than_sixteen_repeats_refuse_the_start() {
+    fn a_page_may_have_any_number_of_repeats() {
         let mut site = site();
         let index = site.pages.iter().position(|p| p.slug == "index").expect("a page");
         let main = &mut site.pages[index].body[0];
         let repeat = main.children.iter().find(|e| matches!(e.tag, Tag::Repeat { .. })).expect("a repeat").clone();
-        for _ in 0..16 {
+        // Sixteen was the most, a ceiling of taste (Nova, 2026-12-23); forty is fine, each with a cursor of its own.
+        for _ in 0..40 {
             main.children.push(repeat.clone());
         }
-        let err = DataPages::new(&site).err().expect("refused");
-        assert!(err.to_string().contains("\"index\"") && err.to_string().contains("at most 16"), "{err}");
+        let data = DataPages::new(&site).expect("starts");
+        assert_eq!(data.plans.get("index").map(|p| p.repeats.len()), Some(41));
+        assert_eq!(data.plans.get("index").and_then(|p| p.repeats.last()).map(|r| r.param.as_str()), Some("after41"));
     }
 
     #[test]

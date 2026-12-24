@@ -315,7 +315,8 @@ fn worker_name(site: &str) -> String {
             out.push('-');
         }
     }
-    let out: String = out.trim_end_matches('-').chars().take(40).collect();
+    // 63 characters: one DNS label (RFC 1035 §2.3.4), which a host may make of the name. It was 40, for taste.
+    let out: String = out.trim_end_matches('-').chars().take(63).collect();
     let out = out.trim_end_matches('-').to_owned();
     if out.is_empty() { "my-site".to_owned() } else { out }
 }
@@ -687,9 +688,8 @@ impl App {
         };
         let files = &mut self.files;
         webcraft_publish::assets_of(site, |rel| files.site_asset_read(&dir, rel)).map_err(|problems| {
-            let mut lines: Vec<String> = problems
+            let lines: Vec<String> = problems
                 .iter()
-                .take(5)
                 .map(|problem| {
                     let title = match problem {
                         webcraft_export::Problem::FileUnusable { page, .. } => site
@@ -703,9 +703,6 @@ impl App {
                     crate::problems::sentence(&title, problem)
                 })
                 .collect();
-            if problems.len() > 5 {
-                lines.push(format!("{} {}", problems.len() - 5, tr("more.")));
-            }
             lines.join("\n")
         })
     }

@@ -91,6 +91,11 @@ fn data_dir(name: &str) -> PathBuf {
 }
 
 async fn launch(name: &str, site: Site) -> Server {
+    launch_with(name, site, |_| {}).await
+}
+
+/// As [`launch`], with the options changed by `change` first.
+async fn launch_with(name: &str, site: Site, change: impl FnOnce(&mut Options)) -> Server {
     let data = data_dir(name);
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = log.clone();
@@ -101,6 +106,7 @@ async fn launch(name: &str, site: Site) -> Server {
             l.push(line.to_owned());
         }
     });
+    change(&mut options);
     let running = start(site, options).await.expect("starts");
     let addr = running.addr();
     Server { running, addr, data, log }
@@ -192,7 +198,7 @@ fn paged(limit: u32) -> Site {
     let mut site = blog();
     let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
     for el in &mut index.body[0].children {
-        if let Tag::Repeat { limit: l, .. } = &mut el.tag {
+        if let Tag::Repeat { limit: Some(l), .. } = &mut el.tag {
             *l = limit;
         }
     }
@@ -246,7 +252,7 @@ fn filtered() -> Site {
             collection: "orders".into(),
             filter: Some(RepeatFilter { field: "item".into(), value: "wanted".into() }),
             order: None,
-            limit: 10,
+            limit: Some(10),
             group: None,
         },
         text: None,
@@ -524,7 +530,8 @@ async fn a_page_past_a_megabyte_is_cut_short_and_says_so() {
 }
 
 #[tokio::test]
-async fn a_repeat_draws_at_most_its_limit_and_a_page_has_at_most_sixteen_repeats() {
+async fn a_repeat_draws_its_limit_or_every_row_and_the_operator_may_set_a_limit_of_their_own() {
+    // The designer's limit.
     let s = launch("limit", paged(3)).await;
     let pool = s.db(None).await;
     for n in 1..=10 {
@@ -534,14 +541,38 @@ async fn a_repeat_draws_at_most_its_limit_and_a_page_has_at_most_sixteen_repeats
     pool.close().await;
     s.running.stop().await;
 
+    // No limit: every row (Nova, 2026-12-23: the only limits are the machine's). And any number of repeats on a page.
     let mut site = blog();
     let main = &mut site.pages.iter_mut().find(|p| p.slug == "index").expect("a page").body[0];
+    for el in &mut main.children {
+        if let Tag::Repeat { limit, .. } = &mut el.tag {
+            *limit = None;
+        }
+    }
     let repeat = main.children.iter().find(|e| matches!(e.tag, Tag::Repeat { .. })).expect("a repeat").clone();
-    for _ in 0..16 {
+    for _ in 0..19 {
         main.children.push(repeat.clone());
     }
-    let err = start(site, Options::new("127.0.0.1:0".parse().expect("an address"), data_dir("sixteen"))).await.err().expect("refused");
-    assert!(err.to_string().contains("\"index\"") && err.to_string().contains("at most 16"), "{err}");
+    let s = launch("no-limit", site.clone()).await;
+    let pool = s.db(None).await;
+    for n in 1..=150 {
+        add_post(&pool, n, &format!("Post {n}"), "", "/").await;
+    }
+    let text = get(&s, "/").await.text();
+    assert_eq!(text.matches("<article>").count(), 150 * 20, "twenty repeats, every row in each");
+    assert!(!text.contains(">More<"), "nothing left over");
+    pool.close().await;
+    s.running.stop().await;
+
+    // The operator's limit (`--max-rows`): the rest are a More link away.
+    let s = launch_with("max-rows", site, |o| o.max_rows = Some(4)).await;
+    let pool = s.db(None).await;
+    for n in 1..=10 {
+        add_post(&pool, n, &format!("Post {n}"), "", "/").await;
+    }
+    let text = get(&s, "/").await.text();
+    assert_eq!(text.matches("<article>").count(), 4 * 20, "four rows in each repeat");
+    assert!(text.contains(">More<"), "the rest are a More link away");
 }
 
 /// The blog with a required `when` (a date and time) on its posts, its index's repeat grouped by the month of it, in `zone`.
@@ -621,7 +652,7 @@ async fn month_headings_are_in_the_site_language_and_a_month_continues_after_mor
     let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
     for el in &mut index.body[0].children {
         if let Tag::Repeat { limit, order, .. } = &mut el.tag {
-            *limit = 2;
+            *limit = Some(2);
             // Latest first: an order by the grouped field may say desc.
             *order = Some(webcraft_model::RepeatOrder { field: "when".into(), desc: true });
         }
@@ -681,6 +712,29 @@ async fn launch_grid(name: &str, zone: Option<&str>, now: i64) -> Server {
 
 /// 2026-12-10T12:00:00Z.
 const DEC_10: i64 = 1_796_904_000;
+
+#[tokio::test]
+async fn the_operators_max_rows_bounds_a_month_grid_and_says_so() {
+    let mut s = launch_grid("grid-max", Some("UTC"), DEC_10).await;
+    s.running.stop().await;
+    let mut site = by_month("en", Some("UTC"));
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    let grid = Element::new(Tag::MonthGrid { collection: "posts".into(), field: "when".into(), title: "title".into() }, "Calendar");
+    index.body[0].children.insert(1, grid);
+    s = launch_with("grid-max", site, |o| {
+        o.max_rows = Some(3);
+        o.clock = Arc::new(|| DEC_10);
+    })
+    .await;
+    let pool = s.db(None).await;
+    for n in 1..=5 {
+        add_event(&pool, n, &format!("Talk {n}"), "2026-12-12T10:00:00Z").await;
+    }
+    let text = get(&s, "/").await.text();
+    let grid = text.split("<table>").nth(1).unwrap_or_default();
+    assert_eq!(grid.split("</table>").next().unwrap_or_default().matches("<a href=\"/post/").count(), 3, "{text}");
+    assert!(s.log.lock().expect("log").iter().any(|l| l.contains("--max-rows")), "the log says the operator's limit was reached");
+}
 
 #[tokio::test]
 async fn a_month_grid_shows_every_event_of_a_busy_month_past_one_batch() {
@@ -787,7 +841,7 @@ fn shop_with_a_list() -> Site {
     let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
     let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
     let repeat = Element {
-        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: 10, group: None },
+        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: Some(10), group: None },
         text: None,
         children: vec![line],
         ..template

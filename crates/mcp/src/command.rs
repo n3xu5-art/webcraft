@@ -143,7 +143,7 @@ pub fn command_schema() -> Value {
         ),
         command(
             "setCanaryDays",
-            json!({"days": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, 1 to 365."})}),
+            json!({"days": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, at least 1."})}),
             &["days"],
             "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
         ),

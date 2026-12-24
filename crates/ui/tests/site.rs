@@ -413,15 +413,15 @@ fn the_canary_age_is_a_number_field_with_or_without_the_onion_profile() {
     harness.get_by_label("Changed when the canary is called stale.");
 
     // A refusal goes under the field and changes nothing; so does a word.
-    replace_text(&mut harness, "Canary is stale after (days)", "400");
+    replace_text(&mut harness, "Canary is stale after (days)", "0");
     press(&mut harness, Key::Enter);
     assert_eq!(harness.state().document().site().canary_days, 30);
     // Said under the field and, with "Couldn't change the site:" first, in the status line.
-    assert_eq!(harness.query_all_by_label_contains("1 to 365 days, not 400").count(), 2);
+    assert_eq!(harness.query_all_by_label_contains("at least 1 day, not 0").count(), 2);
     replace_text(&mut harness, "Canary is stale after (days)", "soon");
     press(&mut harness, Key::Enter);
     assert_eq!(harness.state().document().site().canary_days, 30);
-    harness.get_by_label("A number of days, from 1 to 365.");
+    harness.get_by_label("A whole number of days, at least 1.");
 
     // Under the onion profile the field is still there, beside the profile's rules.
     harness.state_mut().document_mut().apply(webcraft_edit::Command::SetProfile { profile: webcraft_model::Profile::Onion }).expect("applies");

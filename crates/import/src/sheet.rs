@@ -360,9 +360,7 @@ fn excluded_at_rule(item: &str) -> bool {
 }
 
 fn first_line(item: &str) -> String {
-    let line = item.trim().lines().next().unwrap_or("").trim();
-    let shown: String = line.chars().take(80).collect();
-    if line.chars().count() > 80 { format!("{shown}…") } else { shown }
+    item.trim().lines().next().unwrap_or("").trim().to_owned()
 }
 
 /// `widths` smallest first without repeats, and at most [`MAX_BREAKPOINTS`] of them (the rest are said
