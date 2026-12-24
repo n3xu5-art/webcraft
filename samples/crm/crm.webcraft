@@ -881,6 +881,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -1023,7 +1076,8 @@
                   "type": "repeat",
                   "value": {
                     "collection": "leads",
-                    "limit": 50
+                    "limit": 50,
+                    "empty": "No requests yet."
                   }
                 },
                 "name": "Rows",
@@ -1156,7 +1210,8 @@
                             "tag": {
                               "type": "hole",
                               "value": {
-                                "name": "company"
+                                "name": "company",
+                                "needed": true
                               }
                             },
                             "name": "",
@@ -1206,7 +1261,8 @@
                             "tag": {
                               "type": "hole",
                               "value": {
-                                "name": "email"
+                                "name": "email",
+                                "needed": true
                               }
                             },
                             "name": "",
@@ -1657,6 +1713,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -1824,7 +1933,8 @@
                     "tag": {
                       "type": "hole",
                       "value": {
-                        "name": "email"
+                        "name": "email",
+                        "needed": true
                       }
                     },
                     "name": "",
@@ -1874,7 +1984,8 @@
                     "tag": {
                       "type": "hole",
                       "value": {
-                        "name": "company"
+                        "name": "company",
+                        "needed": true
                       }
                     },
                     "name": "",
@@ -2384,6 +2495,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -2565,7 +2729,8 @@
                         "order": {
                           "field": "name"
                         },
-                        "limit": 100
+                        "limit": 100,
+                        "empty": "Nobody yet. Add someone below."
                       }
                     },
                     "name": "Rows",
@@ -2730,7 +2895,8 @@
                                 "tag": {
                                   "type": "hole",
                                   "value": {
-                                    "name": "company"
+                                    "name": "company",
+                                    "needed": true
                                   }
                                 },
                                 "name": "",
@@ -3441,6 +3607,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -3667,7 +3886,8 @@
                         "tag": {
                           "type": "hole",
                           "value": {
-                            "name": "company"
+                            "name": "company",
+                            "needed": true
                           }
                         },
                         "name": "",
@@ -3717,7 +3937,8 @@
                         "tag": {
                           "type": "hole",
                           "value": {
-                            "name": "email"
+                            "name": "email",
+                            "needed": true
                           }
                         },
                         "name": "",
@@ -3767,7 +3988,8 @@
                         "tag": {
                           "type": "hole",
                           "value": {
-                            "name": "phone"
+                            "name": "phone",
+                            "needed": true
                           }
                         },
                         "name": "",
@@ -4431,7 +4653,8 @@
                         "order": {
                           "field": "day",
                           "desc": true
-                        }
+                        },
+                        "empty": "Nothing is written down yet."
                       }
                     },
                     "name": "Rows",
@@ -4754,6 +4977,61 @@
                   },
                   {
                     "tag": {
+                      "type": "p"
+                    },
+                    "name": "Worth together",
+                    "text": "Worth together: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "total",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "contact",
+                              "value": "id"
+                            },
+                            "sum": "amount"
+                          }
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
                       "type": "repeat",
                       "value": {
                         "collection": "deals",
@@ -4763,7 +5041,8 @@
                         },
                         "order": {
                           "field": "expected"
-                        }
+                        },
+                        "empty": "No deals yet."
                       }
                     },
                     "name": "Rows",
@@ -5902,6 +6181,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -6751,6 +7083,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -6918,7 +7303,8 @@
                     "tag": {
                       "type": "hole",
                       "value": {
-                        "name": "company"
+                        "name": "company",
+                        "needed": true
                       }
                     },
                     "name": "",
@@ -6968,7 +7354,8 @@
                     "tag": {
                       "type": "hole",
                       "value": {
-                        "name": "email"
+                        "name": "email",
+                        "needed": true
                       }
                     },
                     "name": "",
@@ -7018,7 +7405,8 @@
                     "tag": {
                       "type": "hole",
                       "value": {
-                        "name": "phone"
+                        "name": "phone",
+                        "needed": true
                       }
                     },
                     "name": "",
@@ -7112,7 +7500,8 @@
                         },
                         "order": {
                           "field": "expected"
-                        }
+                        },
+                        "empty": "None."
                       }
                     },
                     "name": "Rows",
@@ -7271,7 +7660,8 @@
                         "order": {
                           "field": "day",
                           "desc": true
-                        }
+                        },
+                        "empty": "Nothing."
                       }
                     },
                     "name": "Rows",
@@ -7821,6 +8211,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -7995,7 +8438,8 @@
                     "group": {
                       "field": "expected",
                       "by": "month"
-                    }
+                    },
+                    "empty": "No deals yet."
                   }
                 },
                 "name": "Rows",
@@ -8380,6 +8824,3069 @@
         }
       },
       {
+        "slug": "board",
+        "title": "Board",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "row",
+                "gap": 16.0,
+                "wrap": true,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "spaceBetween",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "ul"
+                    },
+                    "name": "Links",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 28.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "center"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "leads"
+                                }
+                              }
+                            },
+                            "name": "Requests link",
+                            "text": "Requests",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "contacts"
+                                }
+                              }
+                            },
+                            "name": "Contacts link",
+                            "text": "Contacts",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "deals"
+                                }
+                              }
+                            },
+                            "name": "Deals link",
+                            "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "calendar"
+                                }
+                              }
+                            },
+                            "name": "Calendar link",
+                            "text": "Calendar",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "signOut"
+                },
+                "name": "Sign out button",
+                "text": "Sign out",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 24.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  24.0,
+                  24.0,
+                  24.0
+                ],
+                "main": "start",
+                "cross": "stretch"
+              }
+            },
+            "width": {
+              "type": "max",
+              "value": 1100.0
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Board",
+                "text": "Board",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Text",
+                "text": "Every deal by its stage, the soonest answer first. To move one, open it and change its stage.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Stages",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 24.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "New",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "px",
+                      "value": 184.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "New",
+                        "text": "New",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Deals",
+                        "text": "Deals: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "New"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Worth",
+                        "text": "Worth: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "New"
+                                },
+                                "sum": "amount"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "stage",
+                              "is": "New"
+                            },
+                            "order": {
+                              "field": "expected"
+                            },
+                            "empty": "None."
+                          }
+                        },
+                        "name": "Rows",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Deal",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "deal"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Deal link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Contact",
+                                "text": "Contact: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "contact",
+                                            "row": "contact"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Contact link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "contact.name"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Amount",
+                                "text": "Amount: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Expected",
+                                "text": "Expected: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "expected"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Talking",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "px",
+                      "value": 184.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Talking",
+                        "text": "Talking",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Deals",
+                        "text": "Deals: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Talking"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Worth",
+                        "text": "Worth: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Talking"
+                                },
+                                "sum": "amount"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "stage",
+                              "is": "Talking"
+                            },
+                            "order": {
+                              "field": "expected"
+                            },
+                            "empty": "None."
+                          }
+                        },
+                        "name": "Rows",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Deal",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "deal"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Deal link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Contact",
+                                "text": "Contact: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "contact",
+                                            "row": "contact"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Contact link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "contact.name"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Amount",
+                                "text": "Amount: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Expected",
+                                "text": "Expected: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "expected"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Quoted",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "px",
+                      "value": 184.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Quoted",
+                        "text": "Quoted",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Deals",
+                        "text": "Deals: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Quoted"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Worth",
+                        "text": "Worth: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Quoted"
+                                },
+                                "sum": "amount"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "stage",
+                              "is": "Quoted"
+                            },
+                            "order": {
+                              "field": "expected"
+                            },
+                            "empty": "None."
+                          }
+                        },
+                        "name": "Rows",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Deal",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "deal"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Deal link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Contact",
+                                "text": "Contact: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "contact",
+                                            "row": "contact"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Contact link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "contact.name"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Amount",
+                                "text": "Amount: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Expected",
+                                "text": "Expected: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "expected"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Won",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "px",
+                      "value": 184.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Won",
+                        "text": "Won",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Deals",
+                        "text": "Deals: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Won"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Worth",
+                        "text": "Worth: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Won"
+                                },
+                                "sum": "amount"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "stage",
+                              "is": "Won"
+                            },
+                            "order": {
+                              "field": "expected"
+                            },
+                            "empty": "None."
+                          }
+                        },
+                        "name": "Rows",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Deal",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "deal"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Deal link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Contact",
+                                "text": "Contact: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "contact",
+                                            "row": "contact"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Contact link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "contact.name"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Amount",
+                                "text": "Amount: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Expected",
+                                "text": "Expected: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "expected"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Lost",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "px",
+                      "value": 184.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Lost",
+                        "text": "Lost",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Deals",
+                        "text": "Deals: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Lost"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Worth",
+                        "text": "Worth: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "total",
+                              "value": {
+                                "collection": "deals",
+                                "filter": {
+                                  "field": "stage",
+                                  "is": "Lost"
+                                },
+                                "sum": "amount"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "deals",
+                            "filter": {
+                              "field": "stage",
+                              "is": "Lost"
+                            },
+                            "order": {
+                              "field": "expected"
+                            },
+                            "empty": "None."
+                          }
+                        },
+                        "name": "Rows",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Deal",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "deal"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Deal link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Contact",
+                                "text": "Contact: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "contact",
+                                            "row": "contact"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Contact link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "contact.name"
+                                          }
+                                        },
+                                        "name": "",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Amount",
+                                "text": "Amount: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "amount"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Expected",
+                                "text": "Expected: ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "expected"
+                                      }
+                                    },
+                                    "name": "",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "sales"
+        }
+      },
+      {
         "slug": "deal-add",
         "title": "Add a deal",
         "body": [
@@ -8615,6 +12122,59 @@
                             },
                             "name": "Deals link",
                             "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
                             "layout": {
                               "type": "flow"
                             },
@@ -9708,6 +13268,59 @@
                               "value": {
                                 "href": {
                                   "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
                                   "value": "calendar"
                                 }
                               }
@@ -10117,6 +13730,59 @@
                             },
                             "name": "Deals link",
                             "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
                             "layout": {
                               "type": "flow"
                             },
@@ -10922,6 +14588,59 @@
                             },
                             "name": "Deals link",
                             "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
                             "layout": {
                               "type": "flow"
                             },
@@ -11976,6 +15695,59 @@
                             },
                             "name": "Deals link",
                             "text": "Deals",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "Item",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "board"
+                                }
+                              }
+                            },
+                            "name": "Board link",
+                            "text": "Board",
                             "layout": {
                               "type": "flow"
                             },

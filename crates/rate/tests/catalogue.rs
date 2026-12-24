@@ -118,15 +118,18 @@ fn drive_field(name: &str, role: &str) -> Vec<String> {
 
 /// An events calendar: a section with its heading, the month grid of the sample `events`, and the same events listed by month.
 fn events_calendar() -> Element {
-    let hole = |name: &str| el(Tag::Hole { name: name.into() }, "");
+    let hole = |name: &str| el(Tag::Hole { name: name.into(), needed: false }, "");
     let event = el(Tag::Article, "Event").with_children(vec![
         el(Tag::Heading(4), "Event title").with_children(vec![hole("title")]),
         el(Tag::P, "Event start").with_children(vec![hole("start")]),
         el(Tag::P, "Event place").with_children(vec![hole("place")]),
     ]);
     let group = webcraft_model::RepeatGroup { field: "start".into(), by: webcraft_model::GroupBy::Month, level: 3 };
-    let list = el(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: Some(20), group: Some(group) }, "Events by month")
-        .with_children(vec![event]);
+    let list = el(
+        Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: Some(20), group: Some(group), empty: None },
+        "Events by month",
+    )
+    .with_children(vec![event]);
     let grid = el(Tag::MonthGrid { collection: "events".into(), field: "start".into(), title: "title".into() }, "Calendar");
     el(Tag::Section, "Events").with_children(vec![text(Tag::Heading(2), "Events heading", "Events"), grid, list])
 }

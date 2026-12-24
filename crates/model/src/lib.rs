@@ -105,7 +105,7 @@ pub use video::{
 };
 
 pub use data::{
-    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
+    FilterBy, GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
     collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, site_needs_version_3, time_zone_ok,
 };
 
@@ -559,9 +559,22 @@ pub enum Tag {
     /// nothing and has no text. Where it names its value is judged by [`data_pages_ok`]; a static export leaves it empty.
     Hole {
         name: String,
+        /// Whether the element that holds it is left out when there is no value (WC-38e): "Phone:" with no number after it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        needed: bool,
+    },
+    /// How many rows of `collection` there are, or with `sum` what that number field of theirs comes to (WC-38e, `docs/design.md` §39.7), as
+    /// text where a hole may stand, but not inside a repeat. `filter` keeps the rows a repeat's would. `webcraft-cli serve` works it out as it
+    /// draws the page; a static export leaves it empty.
+    Total {
+        collection: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<RepeatFilter>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sum: Option<String>,
     },
     /// A container drawn once for each row of `collection`, newest first unless `order` says otherwise (WC-28a). It holds what a
-    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input; `limit`, when
+    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input or a value of its own; `limit`, when
     /// the designer sets one, is the most rows drawn at once (at least 1); left out, every row is drawn. A static export draws its children once, with the holes empty.
     Repeat {
         collection: String,
@@ -577,6 +590,9 @@ pub enum Tag {
         /// §36.4). Judged by [`data_pages_ok`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         group: Option<RepeatGroup>,
+        /// The words drawn as a paragraph when there are no rows (WC-38e), on one line.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        empty: Option<String>,
     },
     /// A month of a collection's rows as a calendar (#206f, `docs/design.md` §36.4): a table whose caption is the month, a column
     /// for each weekday, a row for each week, and in each day's cell a link to each row whose `field` falls on it, named by its

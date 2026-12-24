@@ -98,6 +98,7 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::MonthGrid { .. } => "month grid",
         Tag::Island { .. } => "piece of code",
         Tag::Hole { .. } => "value from the site's data",
+        Tag::Total { .. } => "total",
         Tag::Repeat { .. } => "repeated section",
     }
 }

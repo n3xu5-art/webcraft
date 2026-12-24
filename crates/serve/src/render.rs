@@ -25,13 +25,14 @@ use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{
-    Element, Field, FieldKind, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag, collections_shown, followed,
-    hole_in, page_has_data,
+    Element, Field, FieldKind, FilterBy, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag, collections_shown,
+    followed, hole_in, page_has_data,
 };
 
 use crate::ServeError;
 use crate::app::{AppState, error, respond};
 use crate::files::Files;
+use crate::flow::literal;
 use crate::months::Months as SiteMonths;
 use crate::store::{Db, DbFault, RowQuery};
 use crate::value::Value;
@@ -54,6 +55,8 @@ struct Repeat {
     param: String,
     /// How its rows are grouped by month (#206e), if they are.
     group: Option<RepeatGroup>,
+    /// The words for no rows, if it has any.
+    empty: Option<String>,
     follows: Follows,
 }
 
@@ -66,6 +69,14 @@ impl Repeat {
             (None, order) => order.as_ref().map(|o| (o.field.as_str(), o.desc)),
         }
     }
+}
+
+/// A total of a page (WC-38e): where it is, the rows it is of, and the field it adds up; without one it counts them.
+struct Total {
+    path: Vec<usize>,
+    collection: String,
+    filter: Option<RepeatFilter>,
+    sum: Option<String>,
 }
 
 /// The month grid of a page (#206f): where it is, what it shows, and the item page its links lead to.
@@ -89,6 +100,7 @@ struct Plan {
     follows: Follows,
     /// The choice lists that offer rows (WC-38d), and which.
     choices: Vec<(Vec<usize>, SelectRows)>,
+    totals: Vec<Total>,
 }
 
 /// What a path asks for.
@@ -150,6 +162,7 @@ impl DataPages {
             let mut grid = None;
             let mut follows = Follows::new();
             let mut choices = Vec::new();
+            let mut totals = Vec::new();
             for (path, el) in elements(page) {
                 if let Some((by, field)) = hole_in(el).and_then(followed) {
                     // Document order: an element is in the last repeat met or in none.
@@ -158,6 +171,9 @@ impl DataPages {
                 }
                 if let Tag::Select { rows: Some(rows), .. } = &el.tag {
                     choices.push((path.clone(), rows.clone()));
+                }
+                if let Tag::Total { collection, filter, sum } = &el.tag {
+                    totals.push(Total { path: path.clone(), collection: collection.clone(), filter: filter.clone(), sum: sum.clone() });
                 }
                 if let Tag::MonthGrid { collection, field, title } = &el.tag
                     && grid.is_none()
@@ -168,7 +184,7 @@ impl DataPages {
                     grid =
                         Some(GridPlan { path: path.clone(), collection: collection.clone(), field: field.clone(), title: title.clone(), item_page });
                 }
-                if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
+                if let Tag::Repeat { collection, filter, order, limit, group, empty } = &el.tag {
                     let param = param_of(repeats.len());
                     repeats.push(Repeat {
                         path,
@@ -178,11 +194,12 @@ impl DataPages {
                         limit: *limit,
                         param,
                         group: group.clone(),
+                        empty: empty.clone(),
                         follows: Follows::new(),
                     });
                 }
             }
-            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices });
+            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices, totals });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
@@ -360,6 +377,17 @@ async fn follow<'a>(
     Ok(())
 }
 
+/// What a filter asks for here: `Some(None)` for every row, and `None` for no row at all, when it asks for an input the page wasn't given or a
+/// value its row doesn't have. So the rows are never all of them by mistake.
+fn wanted<'a>(filter: Option<&'a RepeatFilter>, given: &BTreeMap<String, Value>) -> Option<Option<(&'a str, Value)>> {
+    let Some(f) = filter else { return Some(None) };
+    let value = match &f.by {
+        FilterBy::Value(name) => given.get(name)?.clone(),
+        FilterBy::Is(value) => literal(value),
+    };
+    Some(Some((f.field.as_str(), value)))
+}
+
 /// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.
 async fn gather(
     st: &AppState,
@@ -392,18 +420,13 @@ async fn gather(
         }
     }
     for repeat in &plan.repeats {
-        let mut rows = Rows { param: repeat.param.clone(), ..Rows::default() };
-        // A filter by an input the page wasn't given matches nothing: the rows are never all of them by mistake.
-        let wanted = match &repeat.filter {
-            Some(f) => given.get(&f.value).map(|v| (f.field.as_str(), v)),
-            None => None,
-        };
-        if repeat.filter.is_none() || wanted.is_some() {
+        let mut rows = Rows { param: repeat.param.clone(), empty: repeat.empty.clone(), ..Rows::default() };
+        if let Some(wanted) = wanted(repeat.filter.as_ref(), given) {
             let after = cursor(query, &repeat.param);
             let set = db_of(st, &repeat.collection)?
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
-                    filter: wanted,
+                    filter: wanted.as_ref().map(|(field, value)| (*field, value)),
                     between: None,
                     order: repeat.read_order(),
                     after: after.as_deref(),
@@ -425,6 +448,13 @@ async fn gather(
             follow(st, fields_of(site, &repeat.collection), &repeat.follows, read).await?;
         }
         fill.repeats.insert(repeat.path.clone(), rows);
+    }
+    for Total { path, collection, filter, sum } in &plan.totals {
+        let total = match wanted(filter.as_ref(), given) {
+            Some(wanted) => db_of(st, collection)?.read_total(collection, wanted.as_ref().map(|(f, v)| (*f, v)), sum.as_deref()).await?,
+            None => 0.0,
+        };
+        fill.totals.insert(path.clone(), fill::show_number(total));
     }
     for (path, SelectRows { collection, label }) in &plan.choices {
         let query = RowQuery { collection, filter: None, between: None, order: None, after: None, limit: st.data.max_rows };

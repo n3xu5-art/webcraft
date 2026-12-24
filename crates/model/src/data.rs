@@ -31,10 +31,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
-use crate::backend::{BackendError, fields_ok};
+use crate::backend::{BackendError, fields_ok, literal_ok};
 use crate::{
-    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, NodeKind, Page, Response, SelectRows, Site, Tag, assignable, inputs_of,
-    kind_word,
+    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, Literal, NodeKind, Page, Response, SelectRows, Site, Tag, assignable,
+    inputs_of, kind_word,
 };
 
 /// The most inputs a page declares.
@@ -42,14 +42,24 @@ pub const MAX_PAGE_INPUTS: usize = 16;
 /// What an image's `src` starts with when it names a hole: `hole:title`.
 pub const HOLE_SRC_PREFIX: &str = "hole:";
 
-/// The rows a repeat draws: those whose `field` equals the page input `value`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The rows a repeat draws or a total counts: those whose `field` equals this.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepeatFilter {
     /// A field of the repeat's collection.
     pub field: String,
+    #[serde(flatten)]
+    pub by: FilterBy,
+}
+
+/// What a [`RepeatFilter`]'s field must equal: `"value": "wanted"` or `"is": "Quoted"` beside its `field`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterBy {
     /// An input of the page; on an item page, a field of its row, or `id`.
-    pub value: String,
+    Value(String),
+    /// This value, whatever the page (WC-38e).
+    Is(Literal),
 }
 
 /// The feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by `date`,
@@ -153,7 +163,9 @@ pub fn hole_of_src(src: &str) -> Option<&str> {
 /// Whether the element is itself a hole, a repeat, or has a hole in its address or source: what makes a page need `serve`.
 fn is_data_element(el: &Element) -> bool {
     match &el.tag {
-        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Row { .. } } | Tag::Select { rows: Some(_), .. } => true,
+        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::Total { .. } | Tag::A { href: Href::Row { .. } } | Tag::Select { rows: Some(_), .. } => {
+            true
+        }
         _ => hole_in(el).is_some(),
     }
 }
@@ -161,7 +173,7 @@ fn is_data_element(el: &Element) -> bool {
 /// The name an element reads a value by, when it does: a hole's own, or the one its address, source or starting value comes from.
 pub fn hole_in(el: &Element) -> Option<&str> {
     match &el.tag {
-        Tag::Hole { name } | Tag::A { href: Href::Hole(name) } | Tag::Input { from: Some(name), .. } => Some(name),
+        Tag::Hole { name, .. } | Tag::A { href: Href::Hole(name) } | Tag::Input { from: Some(name), .. } => Some(name),
         Tag::Textarea { from: Some(name), .. } | Tag::Select { from: Some(name), .. } => Some(name),
         Tag::Img { src, .. } => hole_of_src(src),
         _ => None,
@@ -192,16 +204,19 @@ pub fn site_has_data(site: &Site) -> bool {
         || site.pages.iter().any(|p| !p.inputs.is_empty() || page_has_data(p))
 }
 
-/// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows, or a collection's field is unique (WC-38d).
+/// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
+/// a repeat has words for no rows or a hole is needed (WC-38e).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
-    let visible = |el: &Element| match &el.tag {
+    let new = |el: &Element| match &el.tag {
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
         Tag::Textarea { from, .. } => from.is_some(),
+        Tag::Repeat { empty, .. } => empty.is_some(),
+        Tag::Hole { needed, .. } => *needed,
         Tag::Select { from, rows, .. } => from.is_some() || rows.is_some(),
         _ => false,
     };
-    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique) || site.pages.iter().any(|p| walk(&p.body).any(visible))
+    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique) || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.
@@ -303,7 +318,7 @@ fn scoped<'a>(backend: &'a Backend, page: &'a Page) -> impl Iterator<Item = (&'a
     })
 }
 
-/// The collections a page shows values of: an item page's, each repeat's, month grid's and choice list's, and each a hole reaches by a reference. A
+/// The collections a page shows values of: an item page's, each repeat's, total's, month grid's and choice list's, and each a hole reaches by a reference. A
 /// name may come more than once. The page is at least as strict as every one's `shown_to`; `serve` asks it again when it draws a page.
 pub fn collections_shown<'a>(site: &'a Site, page: &'a Page) -> Vec<&'a str> {
     let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
@@ -312,7 +327,7 @@ pub fn collections_shown<'a>(site: &'a Site, page: &'a Page) -> Vec<&'a str> {
             shown.push(&rows.collection);
         }
         match &el.tag {
-            Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } => shown.push(collection),
+            Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } | Tag::Total { collection, .. } => shown.push(collection),
             _ => {
                 let far = hole_in(el).and_then(|name| resolve(&site.backend, &scope, name).ok()?.1);
                 shown.extend(far.map(|c| c.name.as_str()));
@@ -397,7 +412,25 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             grids = grids.saturating_add(1);
             month_grid_ok(site, page, &place, (collection, field, title), in_repeat, grids)?;
         }
-        if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
+        if let Tag::Total { collection, filter, sum } = &el.tag {
+            if in_repeat {
+                return fail(place, "a total stands inside a repeat, and it is worked out once for the page: put it before or after the rows");
+            }
+            total_ok(page, &place, &scope, backend.collection(collection), collection, filter.as_ref(), sum.as_deref())?;
+        }
+        if let Some(child) = el.children.iter().find(|c| matches!(c.tag, Tag::Hole { needed: true, .. })) {
+            // Left out, each of these would take more with it than one line, or break what it is a part of.
+            if matches!(el.tag, Tag::Repeat { .. } | Tag::Main | Tag::Td | Tag::Th { .. } | Tag::Summary | Tag::Label { .. }) {
+                let name = hole_in(child).unwrap_or_default();
+                return fail(
+                    place,
+                    format!(
+                        "the hole {name:?} leaves out what holds it when it has no value, so it stands in a line of its own, such as a paragraph"
+                    ),
+                );
+            }
+        }
+        if let Tag::Repeat { collection, filter, order, limit, group, empty } = &el.tag {
             if in_repeat {
                 return fail(place, "a repeat stands inside another repeat; in this release a repeat holds no repeat");
             }
@@ -407,28 +440,13 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             if *limit == Some(0) {
                 return fail(place, "a repeat's limit is at least 1 row; leave it out to draw every row");
             }
+            if let Some(words) = empty
+                && (words.trim().is_empty() || words.trim() != words || words.chars().any(char::is_control))
+            {
+                return fail(place, format!("the words of the repeat of {collection:?} for no rows are one line with no space at either end"));
+            }
             if let Some(f) = filter {
-                let Some(field) = c.field(&f.field) else {
-                    return fail(place, format!("the repeat of {collection:?} filters by {:?}, which isn't a field of it", f.field));
-                };
-                let (what, given) = match &page.item {
-                    Some(item) => (format!("its row's {:?}", f.value), format!("which isn't id or a field of {item:?}")),
-                    None => (format!("the page input {:?}", f.value), "which the page doesn't declare".to_owned()),
-                };
-                let Ok(Field { kind, .. }) = direct(&scope, &f.value) else {
-                    return fail(place, format!("the repeat of {collection:?} filters by {what}, {given}"));
-                };
-                if !assignable(&kind, &field.kind) {
-                    return fail(
-                        place,
-                        format!(
-                            "the repeat of {collection:?} filters {} {:?} by {what}, which is {}",
-                            kind_word(&field.kind),
-                            f.field,
-                            kind_word(&kind)
-                        ),
-                    );
-                }
+                filter_ok(page, &place, &scope, c, f, "repeat")?;
             }
             let by = filter.iter().map(|f| &f.field).chain(order.iter().map(|o| &o.field));
             if let Some(name) = by.into_iter().find(|n| c.field(n).is_some_and(|f| f.kind == crate::FieldKind::Sealed)) {
@@ -502,6 +520,59 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
         _ => return Ok(()),
     };
     if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
+}
+
+/// The filter of a repeat or total (`what`) of `c`: a field of it, and a value that can equal one.
+fn filter_ok(page: &Page, place: &str, scope: &Scope<'_>, c: &Collection, f: &RepeatFilter, what: &str) -> Result<(), BackendError> {
+    let of = format!("the {what} of {:?}", c.name);
+    let Some(field) = c.field(&f.field) else {
+        return fail(place, format!("{of} filters by {:?}, which isn't a field of it", f.field));
+    };
+    if field.kind == FieldKind::Sealed {
+        return fail(place, format!("the field {:?} of {:?} is sealed, so the {what} can't find or order rows by it", f.field, c.name));
+    }
+    let value = match &f.by {
+        FilterBy::Is(value) => {
+            return literal_ok(&field.kind, value)
+                .or_else(|why| fail(place, format!("{of} keeps the rows whose {:?} is a value it can't have: {why}", f.field)));
+        }
+        FilterBy::Value(value) => value,
+    };
+    let (by, given) = match &page.item {
+        Some(item) => (format!("its row's {value:?}"), format!("which isn't id or a field of {item:?}")),
+        None => (format!("the page input {value:?}"), "which the page doesn't declare".to_owned()),
+    };
+    let Ok(Field { kind, .. }) = direct(scope, value) else {
+        return fail(place, format!("{of} filters by {by}, {given}"));
+    };
+    if !assignable(&kind, &field.kind) {
+        return fail(place, format!("{of} filters {} {:?} by {by}, which is {}", kind_word(&field.kind), f.field, kind_word(&kind)));
+    }
+    Ok(())
+}
+
+/// A total (WC-38e): of a collection the page may show, over rows its filter can find, of a number.
+fn total_ok(
+    page: &Page,
+    place: &str,
+    scope: &Scope<'_>,
+    c: Option<&Collection>,
+    name: &str,
+    filter: Option<&RepeatFilter>,
+    sum: Option<&str>,
+) -> Result<(), BackendError> {
+    let Some(c) = c else {
+        return fail(place, format!("a total is of the collection {name:?}, which the site doesn't have"));
+    };
+    if let Some(f) = filter {
+        filter_ok(page, place, scope, c, f, "total")?;
+    }
+    if let Some(sum) = sum
+        && !c.field(sum).is_some_and(|f| matches!(f.kind, FieldKind::Number { .. }))
+    {
+        return fail(place, format!("the total of {name:?} adds up {sum:?}, which isn't a number field of it"));
+    }
+    shown_to_page(place, page, c)
 }
 
 /// A choice list of rows (WC-38d): the collection is one the page may show, each option gets words from a field that every row fills in, and

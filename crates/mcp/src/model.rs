@@ -192,6 +192,21 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         ("alt", one_of(vec![variant("text", string("What the image shows.")), bare("decorative")])),
         ("scope", one_of_strings(&["col", "row"], "Which cells a header cell heads.")),
         (
+            "rowFilter",
+            one_of(vec![
+                obj(
+                    json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page; on an item page, id or a field of its row.")}),
+                    &["field", "value"],
+                    "Keeps the rows whose field equals that value.",
+                ),
+                obj(
+                    json!({"field": backend_name("A field of the collection."), "is": def("literal")}),
+                    &["field", "is"],
+                    "Keeps the rows whose field is this, whatever the page: a value the field can hold.",
+                ),
+            ]),
+        ),
+        (
             "islandSyntax",
             one_of_strings(
                 &["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja", "html"],
@@ -366,9 +381,21 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "hole",
                     obj(
-                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to.")}),
+                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to."), "needed": boolean("Leaves out the element that holds this hole when there is no value, so a paragraph \"Phone:\" isn't drawn with no number after it. Not directly in a repeat, main, table cell, summary or label.")}),
                         &["name"],
                         "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
+                    ),
+                ),
+                variant(
+                    "total",
+                    obj(
+                        json!({
+                            "collection": backend_name("The collection whose rows are counted; the page must be at least as strict as its shownTo."),
+                            "filter": nullable(def("rowFilter")),
+                            "sum": nullable(backend_name("A number field of the collection to add up. Left out: how many rows there are.")),
+                        }),
+                        &["collection"],
+                        "How many rows there are, or what a number field of theirs comes to, as text where a hole may stand, but not inside a repeat. webcraft-cli serve works it out for each visit; a static export leaves it empty.",
                     ),
                 ),
                 variant(
@@ -376,11 +403,8 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "collection": backend_name("The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict."),
-                            "filter": nullable(obj(
-                                json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page; on an item page, id or a field of its row.")}),
-                                &["field", "value"],
-                                "Keeps the rows whose field equals that value.",
-                            )),
+                            "filter": nullable(def("rowFilter")),
+                            "empty": nullable(string("The words drawn as a paragraph when there are no rows: one line, no space at either end.")),
                             "order": nullable(obj(
                                 json!({"field": backend_name("A field of the collection."), "desc": boolean("Largest first.")}),
                                 &["field"],

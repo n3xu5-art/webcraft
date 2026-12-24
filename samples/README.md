@@ -13,7 +13,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add, change and remove nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
-| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar |
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
 
@@ -149,6 +149,7 @@ responsible for the people whose details you put in it: read where the details a
 5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal. Adding someone else with the same email is refused.
 6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal"
    in Deals adds one for any contact, chosen by name.
+   Board has a column for each stage, with how many deals it holds and what they are worth.
 7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 
@@ -156,4 +157,4 @@ responsible for the people whose details you put in it: read where the details a
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
 mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** search, total the deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** search, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

@@ -533,6 +533,29 @@ impl Db {
         Ok(out)
     }
 
+    /// How many rows of `collection` there are, or what their number field `sum` comes to; only of those whose `filter` field equals its value,
+    /// when one is set. Read on the read-only connection.
+    pub async fn read_total(&self, collection: &str, filter: Option<(&str, &Value)>, sum: Option<&str>) -> Result<f64, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        // As in `read_rows`: a name is one of the table's own and quoted, and a value is a bind.
+        let known = |name: &str| table.fields.iter().find(|(n, _)| n == name).map(|(_, k)| k).ok_or(DbFault::Other);
+        let quote = |what: &str, name: &str| quoted(what, name).map_err(|_| DbFault::Other);
+        let what = match sum {
+            Some(field) => known(field).and_then(|_| Ok(format!("TOTAL({})", quote("field name", field)?)))?,
+            None => "CAST(COUNT(*) AS REAL)".to_owned(),
+        };
+        let mut sql = format!("SELECT {what} FROM {}", quote("collection name", collection)?);
+        let mut binds = Vec::new();
+        if let Some((field, value)) = filter {
+            binds.push(to_bind(known(field)?, Some(value)));
+            sql.push_str(&format!(" WHERE {} = ?1", quote("field name", field)?));
+        }
+        let row = prepared(&sql, binds).fetch_one(&self.reader).await.map_err(|e| fault(&e))?;
+        let total: f64 = row.try_get_unchecked(0).map_err(|e| fault(&e))?;
+        // Tenths and cents have no exact number in binary, so a long sum ends in stray digits: 15 are what a number is good for.
+        Ok(format!("{total:.14e}").parse().unwrap_or(total))
+    }
+
     /// The rows a repeat of a page draws (WC-28b), read on the read-only connection: see [`RowQuery`] for the order and the cursor.
     pub async fn read_rows(&self, q: &RowQuery<'_>) -> Result<RowSet, DbFault> {
         let table = self.tables.get(q.collection).ok_or(DbFault::Other)?;
