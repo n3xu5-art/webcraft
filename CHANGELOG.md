@@ -18,8 +18,9 @@ as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft sa
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
 
-**Fixed:** a number field took whole numbers only in a browser, so an amount such as 120.50 couldn't be sent. It takes any number between
-its smallest and largest now; a Validate node still says when only whole numbers will do.
+- In a dark window, the menu names and the lists in Properties are drawn for a dark window. They were almost black on almost black.
+- On Windows, `webcraft.exe` has WebCraft's icon and says its version in its Properties. The download's name now ends in
+  `-portable.zip`, the name ArtCraft Launcher looks for.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
