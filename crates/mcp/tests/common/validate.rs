@@ -37,6 +37,8 @@ const COMPONENT_FILE_PATTERN: &str = "^components/[a-z][a-z0-9_]{0,31}\\.wasm$";
 const ORIGIN_PATTERN: &str = "^https://[^/?#@\\s\\\\]+$";
 // An `openId` provider's issuer (`webcraft_model::issuer_ok`, its shape; the model judges the host), and a person's opaque id.
 const ISSUER_PATTERN: &str = "^https://[^@?#\\s\\\\]+$";
+// A host's or a mirror's public address (`webcraft_model::public_address_ok`, its shape; the model judges the rest).
+const PUBLIC_ADDRESS_PATTERN: &str = "^https?://[^@?#\\s\\\\]+$";
 const PERSON_PATTERN: &str = "^[A-Za-z0-9_-]+$";
 // An element's `entry.hash`: a SHA-256 in lowercase hex.
 const HASH_PATTERN: &str = "^[0-9a-f]{64}$";
@@ -155,6 +157,15 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                 });
                 if !ok {
                     return Err(format!("{at}: not an issuer address"));
+                }
+            }
+            "pattern" if rule == PUBLIC_ADDRESS_PATTERN => {
+                let ok = v.as_str().is_some_and(|s| {
+                    let rest = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://"));
+                    rest.is_some_and(|r| !r.is_empty()) && !s.chars().any(|c| c.is_whitespace() || "@?#\\".contains(c))
+                });
+                if !ok {
+                    return Err(format!("{at}: not a public address"));
                 }
             }
             "pattern" if rule == COMPONENT_FILE_PATTERN => {

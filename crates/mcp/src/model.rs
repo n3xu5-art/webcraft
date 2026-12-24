@@ -648,6 +648,15 @@ fn host_id() -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$", "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected."})
 }
 
+/// A mirror's address (#203e): judged as a host's public address is.
+fn mirror_address() -> Value {
+    let mut address = public_address();
+    address["description"] = json!(
+        "Where people see this version, written as a host's public address is: what the addresses in its sitemap start with. Left out: none, and no sitemap is written for it."
+    );
+    address
+}
+
 /// A host's public address (WC-22b2): where people see the live site.
 fn public_address() -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^https?://[^@?#\\s\\\\]+$", "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings)."})
@@ -847,7 +856,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "name": json!({"type": ["string", "null"], "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_NAME_CHARS, "description": "This version's name, when it isn't the site's."}),
                     "profile": def("profile"),
                     "signIn": json!({"type": ["array", "null"], "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's."}),
-                    "address": json!({"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^https?://[^@?#\\s\\\\]+$", "description": "Where people see this version, as a host's public address is written: what the addresses in its sitemap start with. Left out: none, and no sitemap is written for it."}),
+                    "address": mirror_address(),
                 }),
                 &["id"],
                 "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
