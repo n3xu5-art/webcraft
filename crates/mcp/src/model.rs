@@ -628,6 +628,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
                     "styleIsland": json!({"type": "string", "maxLength": webcraft_model::MAX_STYLE_ISLAND_BYTES, "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched."}),
                     "timeZone": json!({"type": "string", "maxLength": webcraft_model::MAX_TIME_ZONE_CHARS, "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z][A-Za-z0-9_+-]*)*$", "description": "The IANA time zone the site's dates and times are shown in, such as America/New_York. Left out: UTC."}),
+                    "sitemap": boolean("Whether export writes sitemap.xml when the version has a public address. Left out: true."),
                     "mirrors": json!({"type": "array", "items": def("mirror"), "maxItems": webcraft_model::MAX_MIRRORS, "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
@@ -645,6 +646,15 @@ pub(crate) fn version_id() -> Value {
 /// The id of a host: names its keychain entries.
 fn host_id() -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$", "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected."})
+}
+
+/// A mirror's address (#203e): judged as a host's public address is.
+fn mirror_address() -> Value {
+    let mut address = public_address();
+    address["description"] = json!(
+        "Where people see this version, written as a host's public address is: what the addresses in its sitemap start with. Left out: none, and no sitemap is written for it."
+    );
+    address
 }
 
 /// A host's public address (WC-22b2): where people see the live site.
@@ -846,6 +856,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "name": json!({"type": ["string", "null"], "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_NAME_CHARS, "description": "This version's name, when it isn't the site's."}),
                     "profile": def("profile"),
                     "signIn": json!({"type": ["array", "null"], "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's."}),
+                    "address": mirror_address(),
                 }),
                 &["id"],
                 "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",

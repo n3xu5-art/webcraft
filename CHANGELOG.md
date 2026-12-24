@@ -21,6 +21,10 @@ a minor version can change the site file or the command line, and when it does, 
   readers' notes may be.
 - Dialogs, reports, the handover guide and the agent tools list everything and quote text whole, instead of stopping at a count.
 
+**A sitemap.** When the site has a public address (Host details), export writes `sitemap.xml`, listing every page anyone may see,
+for every format, and `webcraft-cli serve` answers it. A mirror has its own address, and writes its own sitemap at it. Site settings
+› Sitemap turns it off. The site file keeps a mirror's `address`, and `"sitemap": false` when it is off.
+
 The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:
 
 - **The editor:**

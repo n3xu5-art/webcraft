@@ -400,6 +400,8 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::SetShownOn { path, .. } => format!("{} {}", tr("Changed which mirrors show"), of(path)),
         Command::SetCanaryDays { .. } => tr("Changed when the canary is called stale.").to_owned(),
         Command::SetIslandScripts { .. } => tr("Changed whether island scripts may run when served.").to_owned(),
+        Command::SetSitemap { on: true } => tr("The site writes a sitemap.").to_owned(),
+        Command::SetSitemap { on: false } => tr("The site writes no sitemap.").to_owned(),
         // Review marks and who may change what have no panel in the editor yet (WC-16); until they do,
         // an agent's change to one is only named.
         Command::SetReviewMark { path, .. } => format!("{} {}", tr("Changed the review mark of"), of(path)),

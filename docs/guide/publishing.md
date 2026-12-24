@@ -19,7 +19,9 @@ the person who will look after it.
 
 <!-- screenshot: the Publish area with a host connected -->
 
-Host details… shows and changes the public address, which is where people see the site. Disconnect removes the host's password and
+Host details… shows and changes the public address, which is where people see the site. With one, export writes `sitemap.xml`, which
+lists every page anyone may see so that search engines find them. Pages behind sign-in and item pages aren't listed. Site settings ›
+Sitemap turns it off. Disconnect removes the host's password and
 token from the keychain. What is published stays where it is.
 
 ## Drafts and going live

@@ -38,6 +38,8 @@ pub fn blank_site() -> Site {
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -89,6 +91,7 @@ enum Field {
     Profile,
     /// Whether island scripts may run when the site is served.
     IslandScripts,
+    Sitemap,
     /// The number of days after which the canary is called stale.
     Canary,
     /// The stylesheet code.
@@ -98,6 +101,7 @@ enum Field {
     /// The chosen mirror's id, name, profile, sign-in or Remove.
     MirrorId,
     MirrorName,
+    MirrorAddress,
     MirrorProfile,
     MirrorSignIn,
     RemoveMirror,
@@ -178,6 +182,8 @@ pub struct SiteDialog {
     typed_for: Option<String>,
     mirror_id: String,
     mirror_name: String,
+    /// What is typed in the chosen mirror's Address field.
+    mirror_address: String,
     /// What is typed in each of the chosen mirror's sign-in labels, by provider id.
     provider_labels: HashMap<String, String>,
 }
@@ -204,6 +210,7 @@ impl App {
             typed_for: None,
             mirror_id: String::new(),
             mirror_name: String::new(),
+            mirror_address: String::new(),
             provider_labels: HashMap::new(),
         });
     }
@@ -292,6 +299,8 @@ impl App {
             self.profile_section(ui, &mut commits, &dialog.error);
             ui.add_space(6.0);
             self.island_scripts_section(ui, &mut commits, &dialog.error);
+            ui.add_space(6.0);
+            self.sitemap_section(ui, &mut commits, &dialog.error);
             ui.add_space(6.0);
             self.mirrors_section(ui, &mut dialog, &mut commits);
 
@@ -552,6 +561,10 @@ impl App {
                 let done = tr("Changed whether island scripts may run when served.");
                 self.site_change(dialog, Field::IslandScripts, None, Command::SetIslandScripts { scripts }, done);
             }
+            Commit::Sitemap(on) => {
+                let done = if on { tr("The site writes a sitemap.") } else { tr("The site writes no sitemap.") };
+                self.site_change(dialog, Field::Sitemap, None, Command::SetSitemap { on }, done);
+            }
             Commit::AddMirror => self.add_mirror(dialog),
             Commit::ChooseMirror(id) => {
                 self.status = format!("{} {}", tr("Showing the mirror"), id);
@@ -678,6 +691,34 @@ impl App {
         }
     }
 
+    /// Whether the site writes `sitemap.xml` (#203e, `docs/design.md` §37.4), and the sentence that says at which address, or why none
+    /// is written.
+    fn sitemap_section(&mut self, ui: &mut Ui, commits: &mut Vec<Commit>, error: &Option<(Field, String)>) {
+        let site = self.doc.site();
+        let mut on = site.sitemap;
+        let address = site.published().public_address();
+        ui.heading(tr("Sitemap"));
+        if ui
+            .checkbox(&mut on, tr("Write a sitemap"))
+            .tip(tr("Writes sitemap.xml, which lists every page anyone may see, so search engines find them."))
+            .changed()
+        {
+            commits.push(Commit::Sitemap(on));
+        }
+        under(ui, error, &Field::Sitemap);
+        match address {
+            Some(address) if on => {
+                ui.label(format!("{} {}", tr("It lists every page anyone may see, at"), address));
+            }
+            Some(_) => {
+                ui.label(tr("No sitemap is written."));
+            }
+            None => {
+                ui.label(tr("No sitemap is written yet: the site has no public address. Give one where it is published."));
+            }
+        }
+    }
+
     /// Applies a change to one field of a colour as its own command (a new id rewrites every use).
     fn commit_colour(&mut self, dialog: &mut SiteDialog, id: String, col: Col, text: &str) {
         let Some(old) = self.doc.site().tokens.iter().find(|t| t.id == id).cloned() else { return };
@@ -783,6 +824,7 @@ impl App {
             dialog.typed_for = Some(mirror.id.clone());
             dialog.mirror_id.clone_from(&mirror.id);
             dialog.mirror_name = mirror.name.clone().unwrap_or_default();
+            dialog.mirror_address = mirror.address.clone().unwrap_or_default();
             dialog.provider_labels.clear();
         }
         let edit = |commits: &mut Vec<Commit>, new: Mirror, done: &'static str, field: Field| {
@@ -811,6 +853,19 @@ impl App {
         }
         ui.label(tr("Empty: it goes by the site's own name."));
         under(ui, &dialog.error, &Field::MirrorName);
+
+        let label = ui.label(tr("Mirror address"));
+        let field = ui
+            .add(TextEdit::singleline(&mut dialog.mirror_address).desired_width(320.0))
+            .labelled_by(label.id)
+            .tip(tr("Where people see this version, such as its onion address. Its sitemap's addresses start with it."));
+        let typed = dialog.mirror_address.trim();
+        let address = (!typed.is_empty()).then(|| typed.to_owned());
+        if field.lost_focus() && address != mirror.address {
+            edit(commits, Mirror { address, ..mirror.clone() }, tr("Changed the mirror's address."), Field::MirrorAddress);
+        }
+        ui.label(tr("Empty: this version has no address, and no sitemap is written for it."));
+        under(ui, &dialog.error, &Field::MirrorAddress);
 
         ui.horizontal_wrapped(|ui| {
             let group = tr("Mirror profile choice");
@@ -934,7 +989,7 @@ impl App {
         let site = self.doc.site();
         let taken = |id: &str| id == webcraft_model::MAIN || site.mirrors.iter().any(|m| m.id == id);
         let id = first_free(NEW_MIRROR_ID, taken);
-        let mirror = Mirror { id: id.clone(), name: None, profile: Profile::None, sign_in: None };
+        let mirror = Mirror { id: id.clone(), name: None, profile: Profile::None, sign_in: None, address: None };
         if self.site_change(dialog, Field::AddMirror, None, Command::AddMirror { mirror }, tr("Added a mirror.")) {
             dialog.mirror = Some(id);
         }
@@ -979,6 +1034,8 @@ enum Commit {
     Profile(Profile),
     /// Whether island scripts may run when the site is served (#85c).
     IslandScripts(IslandScripts),
+    /// Whether the site writes a sitemap (#203e).
+    Sitemap(bool),
     /// What was typed in the Canary field.
     Canary(String),
     /// The stylesheet code field.

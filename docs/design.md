@@ -3540,8 +3540,9 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **craft-markdown has no math syntax.** §34 planned MultiMarkdown's math, written as MathML, as its third step.
 - **craft-xml** reads and writes bounded, hostile-safe XML. WebCraft already depends on it.
 - **The `math` generic font family** is already allowed (§13).
-- **`webcraft-cli check` reads a site's sitemap** (`crates/check`) but nothing writes one. **The site holds no address of its own:**
-  its host is a folder or a service, so nothing can write the absolute addresses that a sitemap and a feed need.
+- **`webcraft-cli check` reads a site's sitemap** (`crates/check`) but nothing writes one. **The site's host holds its public
+  address** (WC-22b2, `HostRef::public_address`: typed under Host details, or worked out for GitHub and Codeberg Pages), but a mirror
+  has none, and nothing writes the absolute addresses that a sitemap and a feed need.
 
 ### 37.2 Decided: math
 
@@ -3574,11 +3575,20 @@ hundreds of languages; this section takes the ones that do something for a websi
 
 ### 37.4 Decided: an address, and a sitemap
 
-- **`Site.address`**: the site's public address, `https://` only, or `http://` for a `.onion` address. Each mirror (§26) may have its
-  own. Without one, the files below aren't written, and the site's settings say why in one sentence.
-- **`sitemap.xml`** (sitemaps.org 0.9), written by export with craft-xml. It lists every page anyone may see: pages behind sign-in
-  aren't listed, and neither are data item pages. It is on whenever an address is set, with a setting to turn it off. `robots.txt`
-  points to it when the site writes one.
+- **The address is the host's public address** for the site itself, and **`Mirror.address`** for each mirror (§26).
+  `Site::public_address` gives a version's: the host's for the main version, the mirror's for a mirror, which never takes the main
+  version's address. Both are judged by the one rule a host's public address already has (`public_address_ok`).
+  - *Changed when built (#203e, 2026-12-24):* this first said `Site.address`, `https://` only, or `http://` for `.onion`. The
+    host already keeps the public address, so a second field would be a second way to say where the site is (one way to do each
+    thing). The host's rule allows plain `http://` too. A sitemap at an `http://` address gives nothing away that the site doesn't.
+  - Without an address, the files below aren't written, and Site settings says why in one sentence.
+- **`sitemap.xml`** (sitemaps.org 0.9), written by export with craft-xml beside the stylesheet, so every target puts it at the top of
+  the site, and `serve` answers it. It lists every page anyone may see, at the address its target serves it from: `/` for the home
+  page, `/about.html` for the others, and `/about/` under Zola. Pages behind sign-in aren't listed, and neither are data item pages,
+  a review draft or an edit build. It is on whenever an address is set, with a setting to turn it off (`Site.sitemap`, the
+  `setSitemap` command, Site settings › Sitemap).
+  - WebCraft writes no `robots.txt`, so there is no `Sitemap:` line to write yet. `webcraft-cli check` finds `/sitemap.xml`
+    without one.
 
 ### 37.5 Decided: feeds and OPML
 
@@ -3607,8 +3617,8 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **#203b, math in the editor and on opening:** Insert, Properties, the canvas chip, and MathML read back.
 - **#203c, `$…$` in Markdown:** the craft-markdown change offered upstream (Nova's yes first), then adopted, as §34.4 does.
 - **#203d, LaTeX pages:** File › Open a LaTeX file as a page, with its report; tests on documents with each mapped part.
-- **#203e, the address and the sitemap:** `Site.address`, per-mirror addresses, `sitemap.xml`, and the `robots.txt` line.
-  `webcraft-cli check` reads the result back in a test.
+- **#203e, the address and the sitemap (built 2026-12-24):** the host's address and per-mirror addresses, and `sitemap.xml`.
+  `webcraft-cli check`'s reader reads the result back in a test, for every target.
 - **#203f, OPML:** opening and writing outlines. A good first slice.
 - **#203g, Atom feeds:** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
   test.

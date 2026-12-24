@@ -291,6 +291,11 @@ pub enum Command {
     SetIslandScripts {
         scripts: IslandScripts,
     },
+    /// Sets whether export writes `sitemap.xml` when the version has a public address (#203e, `docs/design.md` §37.4): on (the
+    /// default, left out of the file) or off. Open to agents; while the site is handed over it is the designer's.
+    SetSitemap {
+        on: bool,
+    },
     /// Adds a mirror, another version of the site published from the same design (WC-34, `docs/design.md` §26). Open to agents; while the site
     /// is handed over it is the designer's, as the profile is, and so are the next three.
     AddMirror {

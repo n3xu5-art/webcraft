@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::model::{agent_model_defs, component_file, component_sha256, version_id};
-use crate::parts::{DIALECT, array, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
+use crate::parts::{DIALECT, array, boolean, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
 
 /// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
 fn command(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
@@ -185,6 +185,12 @@ pub fn command_schema() -> Value {
             json!({"scripts": json!({"type": "string", "enum": webcraft_model::IslandScripts::ALL.map(webcraft_model::IslandScripts::word), "description": "blocked: island scripts don't run under `webcraft-cli serve` (the default). hashed: each page's policy allows the inline scripts its HTML islands hold, by their exact text."})}),
             &["scripts"],
             "Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it. Each script is allowed by its exact text; a changed script is blocked until the site is served again. Refused while the site is handed over.",
+        ),
+        command(
+            "setSitemap",
+            json!({"on": boolean("true: export writes sitemap.xml when the version has a public address (the default). false: it writes none.")}),
+            &["on"],
+            "Sets whether export writes sitemap.xml, listing every page anyone may see, when the version has a public address. Refused while the site is handed over.",
         ),
         command(
             "editSite",

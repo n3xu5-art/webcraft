@@ -133,7 +133,7 @@ fn what_breaks_the_mirrors_profile_is_a_problem_there_and_the_site_still_exports
 #[test]
 fn a_mirrors_container_serves_that_mirror() {
     let mut site = from_json(SHOP).expect("opens");
-    site.mirrors = vec![Mirror { id: "second".into(), name: None, profile: Profile::None, sign_in: None }];
+    site.mirrors = vec![Mirror { id: "second".into(), name: None, profile: Profile::None, sign_in: None, address: None }];
     let container = |s: &Site| export(s).expect("exports").into_iter().find(|f| f.path.ends_with("Containerfile")).expect("written").contents;
     assert!(container(&site.version("second").expect("there")).contains("\"0.0.0.0:8080\", \"--mirror\", \"second\"]"));
     assert!(!container(&site).contains("--mirror"));

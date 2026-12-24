@@ -70,6 +70,8 @@ fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
     let site = Site {
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: Some("a:hover { color: red; }\n".into()),
@@ -112,6 +114,8 @@ fn an_exported_site_reads_back_with_no_stylesheet_island() {
     let site = Site {
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: None,

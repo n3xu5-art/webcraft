@@ -36,6 +36,7 @@ pub mod island_scripts;
 pub mod markdown;
 pub mod media;
 mod review;
+pub mod sitemap;
 mod status;
 pub mod tailwind;
 pub mod targets;
@@ -390,6 +391,7 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
         video_js: video::script(site),
         carousel_js: carousel::script(site),
         backend_files: backend::files(site),
+        sitemap: sitemap::of(site, build),
     })
 }
 

@@ -78,6 +78,9 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
             copied.push(name);
         }
     }
+    if ir.sitemap.is_some() {
+        copied.push(crate::sitemap::SITEMAP);
+    }
     if !ir.backend_files.is_empty() {
         // The backend's description of itself is data to Eleventy, not a page: copy it through as it is.
         copied.extend([crate::backend::OPENAPI, crate::backend::SCHEMAS, "migrations"]);

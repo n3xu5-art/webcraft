@@ -281,6 +281,8 @@ fn textarea_site() -> Site {
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,

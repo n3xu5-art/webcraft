@@ -14,7 +14,7 @@ use webcraft_model::{Mirror, Profile, ProviderKind, Site};
 use webcraft_ui::App;
 
 fn onion() -> Mirror {
-    Mirror { id: "onion".to_owned(), name: Some("Onion".to_owned()), profile: Default::default(), sign_in: None }
+    Mirror { id: "onion".to_owned(), name: Some("Onion".to_owned()), profile: Default::default(), sign_in: None, address: None }
 }
 
 /// The slice site, with `mirrors`, and its first element selected.

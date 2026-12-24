@@ -14,6 +14,8 @@ craft-html = { workspace = true }
 craft-atomic = { workspace = true }
 craft-markdown = { workspace = true }
 craft-flow = { workspace = true }
+# `sitemap.xml` (#203e): the one XML writer, as `webcraft-check` reads sitemaps with it.
+craft-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -25,6 +27,8 @@ base64 = { workspace = true }
 libc = { workspace = true }
 
 [dev-dependencies]
+# Reading the sitemap back as `webcraft-cli check` reads a live site's (#203e).
+webcraft-check = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

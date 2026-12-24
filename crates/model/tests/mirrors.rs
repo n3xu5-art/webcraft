@@ -10,7 +10,7 @@ fn ledger() -> Site {
 }
 
 fn mirror(id: &str) -> Mirror {
-    Mirror { id: id.into(), name: None, profile: Profile::None, sign_in: None }
+    Mirror { id: id.into(), name: None, profile: Profile::None, sign_in: None, address: None }
 }
 
 fn texts(site: &Site) -> String {

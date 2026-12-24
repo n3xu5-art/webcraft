@@ -488,6 +488,9 @@ pub(crate) fn script_files(ir: &SiteIr, style_path: &str) -> Vec<OutFile> {
     if !ir.carousel_js.is_empty() {
         out.push(file(beside(crate::carousel::CAROUSEL_JS), ir.carousel_js.clone()));
     }
+    if let Some(sitemap) = &ir.sitemap {
+        out.push(file(beside(crate::sitemap::SITEMAP), sitemap.xml()));
+    }
     // The backend's description of itself (`openapi.json`, its schemas and its migration) goes beside the stylesheet too.
     out.extend(ir.backend_files.iter().map(|f| file(beside(&f.path), f.contents.clone())));
     out
