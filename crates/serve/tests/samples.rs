@@ -438,3 +438,30 @@ async fn removing_asks_first_and_takes_what_belongs_to_the_contact_and_nothing_e
     assert_eq!((s.count("leads").await, s.count("contacts").await), (0, 1));
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn a_message_to_the_repair_shop_is_read_by_the_shop_and_nobody_else() {
+    let s = staffed("cycles", "cycles").await;
+    let sent = [("name", "Bo <i>Reyes</i>"), ("reach", "bo@example.org"), ("about", "A repair"), ("message", "The chain slips.\nCan you look?")];
+    let thanks = s.post("/contact", "", &sent).await;
+    assert!(thanks.status == 200 && thanks.text().contains("Your message is with us"), "{}", thanks.text());
+
+    // A field left empty, and a choice the form doesn't offer, are refused and nothing is kept.
+    for (field, value) in [("reach", ""), ("about", "A lawsuit")] {
+        let spoiled: Vec<(&str, &str)> = sent.iter().map(|(n, v)| (*n, if *n == field { value } else { *v })).collect();
+        let refused = s.post("/contact", "", &spoiled).await;
+        assert!((400..500).contains(&refused.status), "{field}: {}", refused.status);
+    }
+    assert_eq!(s.count("messages").await, 1);
+
+    assert_eq!(s.get("/messages.html", "").await.status, 303);
+    let member = s.sign_up("sam").await;
+    assert_eq!(s.get("/messages.html", &member).await.status, 403);
+    let read = s.get("/messages.html", &s.staff("kit", "shop").await).await.text();
+    for shown in ["Bo &lt;i&gt;Reyes&lt;/i&gt;", "bo@example.org", "A repair", "The chain slips.<br>Can you look?"] {
+        assert!(read.contains(shown), "{shown} in {read}");
+    }
+    let mail = s.only_mail();
+    assert!(!mail.contains("Reyes") && !mail.contains("example.org") && !mail.contains("chain"), "{mail}");
+    s.running.stop().await;
+}
