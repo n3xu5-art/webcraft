@@ -70,8 +70,12 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 ### Start every session here
 
 1. Read `docs/design.md` (what the MVP is) and `docs/gaps.md` (the ranked work, as briefs).
-2. Run `cargo xtask ci` (or `just check`, the same thing) before and after a change. It runs
-   `cargo fmt --check`, `cargo clippy -D warnings` and every test.
+2. The gate is `cargo xtask ci` (or `just check`, the same thing): `cargo fmt --check`, `cargo clippy -D warnings` and every
+   test. **Its run on GitHub is the gate for a branch:** push it, open the pull request (a draft while it is unfinished), and
+   take the result of `gate` on the head commit. Run the gate on your own machine only for what CI can't do, such as the desktop
+   window, a real publish, or a build tool CI doesn't have, and say in the PR what you ran there. Push seldom: each push reruns
+   CI, so check your work as far as you can without building and push it whole. (Nova, 2026-12-24: the machine the work is done
+   on may be serving other things.)
 3. Unless you're given a task, take the first brief in `docs/gaps.md`.
 4. Read `docs/cycle.md` and this week's record, `docs/cycle/weeks/<the coming Wednesday>.md`. The
    day's focus (Thursday to Saturday build, Sunday critique and cut duplicates, Monday outside use
@@ -140,7 +144,7 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 - **Merging:** only when every check on the PR's current head commit has passed (`docs/hygiene.md`).
   `scripts/ci-wait.sh <PR>` waits for that and prints the SHA to merge; exit 2 means still running,
   so run it again rather than stopping the task.
-- **Checks to run:** `cargo xtask ci` (or `just check`). CI also checks that the shared block at the
+- **Checks to run:** `cargo xtask ci` (or `just check`), on GitHub by default (Start every session here, step 2). CI also checks that the shared block at the
   top of this file is an unchanged copy of `standards/app-agents.md` (`house-rules` in
   `.github/workflows/check.yml`). Refresh it with `python3 actions/house-rules/house_rules.py
   write-agents --directory . --source <craft-contrib checkout>` from `storytold/craft-common-actions`.
