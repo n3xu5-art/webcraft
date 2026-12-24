@@ -229,6 +229,12 @@ impl Sftp {
 
     /// Runs `sftp` with `script` on its standard input, from a private folder holding `staged` (local name, bytes).
     fn run(&self, script: &str, staged: &[(String, &[u8])], files: usize) -> Result<Run, PublishError> {
+        // A Flatpak's sandbox hides `~/.ssh` unless the person allows it, and `sftp` would then fail as if they had never met the server.
+        if std::path::Path::new("/.flatpak-info").exists() && !std::env::home_dir().is_some_and(|h| h.join(".ssh").is_dir()) {
+            return Err(PublishError::new(
+                "The Flatpak of WebCraft can't see your SSH keys, which SFTP needs. Use the AppImage or the .tar.gz for this host, or let the Flatpak read them: flatpak override --user --filesystem=~/.ssh:ro art.n3xu5.webcraft",
+            ));
+        }
         let scratch = Scratch::new()?;
         for (name, bytes) in staged {
             fs::write(scratch.dir.join(name), bytes)

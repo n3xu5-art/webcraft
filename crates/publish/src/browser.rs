@@ -2,8 +2,9 @@
 //!
 //! `craft-update`'s `process::open` does the same job, but it is in a crate that brings `semver`, `tempfile`, `rustix` and more into
 //! the build for one function, so the same openers are run directly: `explorer.exe` on Windows, `open` on macOS, and `xdg-open`
-//! elsewhere (inside a Flatpak it is the runtime's own, which asks the desktop portal, so the sandbox needs no hole). The address is one separate argument; no shell is involved, and only an
-//! `http://` or `https://` address is accepted, so it can never be read as an option or a file.
+//! elsewhere (inside a Flatpak it is the runtime's own, which asks the desktop portal, so the sandbox needs no hole). The address is
+//! one separate argument; no shell is involved, and only an `http://` or `https://` address is accepted, so it can never be read as an
+//! option or a file.
 //!
 //! Only the editor window and a sign-in it started call this. No command-line or agent path does (a test reads the sources).
 

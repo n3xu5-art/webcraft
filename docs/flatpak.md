@@ -25,8 +25,9 @@ A single file doesn't update itself. Updates need a repository to come from: Fla
 
 Everything else is out of reach, the rest of the home folder included. The file dialogs reach
 further through the desktop's portal: **Open a site folder** works anywhere, but a site file opened
-by itself outside Documents comes without its pictures. Publishing over SFTP needs the computer's
-own `sftp` and SSH keys, so use the AppImage for that.
+by itself outside Documents comes without its pictures. Publishing over SFTP signs in with
+your SSH keys, which the sandbox can't see: use the AppImage for that, or let the Flatpak read them
+with `flatpak override --user --filesystem=~/.ssh:ro art.n3xu5.webcraft`.
 
 ## Flathub
 

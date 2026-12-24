@@ -50,7 +50,7 @@ jobs:
       WEBCRAFT_VERSION: ${{ inputs.version }}
       APP: art.n3xu5.webcraft
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Tools
@@ -63,7 +63,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The tarball from this run's Linux job
         if: inputs.tarballs != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.tarballs }}-${{ matrix.arch }}
           path: dist/release
@@ -80,38 +80,16 @@ jobs:
           appstreamcli validate --no-net "$(flatpak info --user --show-location "$APP")/export/share/metainfo/$APP.metainfo.xml"
       - name: The window opens, and the sandbox holds
         run: packaging/linux/flatpak-check.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: flatpak-window-${{ matrix.arch }}
           path: target/flatpak-check
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-flatpak-${{ matrix.arch }}
           path: dist/release/*.flatpak
           if-no-files-found: error
           retention-days: 14
-
-  probe: # temporary: reads the last run's Flatpak and prints what can't be downloaded here
-    runs-on: ubuntu-24.04-arm
-    permissions: { contents: read, actions: read }
-    env: { APP: art.n3xu5.webcraft }
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak xvfb xauth xdotool imagemagick dbus dbus-user-session
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - uses: actions/download-artifact@v4
-        with: { name: release-flatpak-aarch64, run-id: "51518631371", github-token: "${{ github.token }}" }
-      - run: |
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive ./*.flatpak >/dev/null
-          flatpak run --command=sh "$APP" -c 'for p in sftp ssh xdg-open flatpak-spawn; do echo "$p: $(command -v $p || echo none)"; done; ls /run/host/share/icons | head; ls -d ~/.ssh'  || true
-          cat "$(flatpak info --user --show-location "$APP")/export/share/applications/$APP.desktop"
-          packaging/linux/flatpak-check.sh
-          cat target/flatpak-check/portal.txt
-          identify target/flatpak-check/window.png
-          echo PICTURE-START; convert target/flatpak-check/window.png -resize 900x -quality 60 jpg:- | base64 -w 200; echo PICTURE-END
