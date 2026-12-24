@@ -3694,7 +3694,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
 | 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
 | 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to e); §39.6 is the rest |
-| 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38g |
+| 8 | A help desk | A queue, a state that changes, who has what | 3 | Built (`samples/helpdesk`) |
 | 9 | A tipline | The onion profile, sealing, a page for the people who read it, the offline machine | 4 | Built (`samples/tipline`) |
 | 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
@@ -3852,7 +3852,8 @@ Each is one pull request with its tests, and each changes the sample to use what
   - **`and`,** a second filter after the first, as many as are wanted: mine, and still open. An older build would drop it and draw too much, so a
     file with one is version 3.
   - The CRM's deals have who they are with. My deals lists the open ones by stage, and a deal's page has a button to take it over.
-  - **Handing a row to someone else** needs a list of the site's people to choose from, which no page has. It waits until a sample needs it.
+  - **Handing a row to someone else** needs a list of the site's people to choose from, which no page has. The help desk
+    keeps one of its own: each fixer puts themselves on it, and a request is given to someone who is.
   - **Late** is still to build.
 - **WC-38h, starting from a sample:** File › New from a sample in the editor, rows to begin with that a person chooses to load, and samples 3, 4
   and 8. It follows WC-28c, so that what a sample opens with can be changed in the window.
@@ -3884,3 +3885,5 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
+| 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
+| 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |

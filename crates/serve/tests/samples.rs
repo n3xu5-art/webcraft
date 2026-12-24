@@ -856,3 +856,147 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     assert_eq!((s.send(&reader, &ask).await.header("location"), s.count("tips").await), (Some("/desk.html"), 0));
     s.running.stop().await;
 }
+
+const BROKEN: [(&str, &str); 5] = [
+    ("title", "Silence on 98.2"),
+    ("place", "Transmitter"),
+    ("since", "2027-01-05"),
+    ("urgency", "Off air"),
+    ("words", "Nothing since midnight. The fuse is fine."),
+];
+
+impl Server {
+    /// Asks the help desk for something and gives the request's id.
+    async fn ask(&self, cookie: &str, title: &str) -> String {
+        let mut form = BROKEN;
+        form[0].1 = title;
+        let asked = self.post("/requests/ask", cookie, &form).await;
+        assert_eq!(asked.status, 303, "{}", asked.text());
+        asked.header("location").and_then(|l| l.strip_prefix("/request/")).expect("the request's page").to_owned()
+    }
+
+    /// What a reader sees of the page at `path`, with its spaces made one.
+    async fn read(&self, path: &str, cookie: &str) -> String {
+        plain(&self.get(path, cookie).await.text()).split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+}
+
+#[tokio::test]
+async fn a_request_goes_from_nobody_to_a_fixer_to_done_and_back() {
+    let s = staffed("helpdesk", "helpdesk").await;
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "fixer").await, s.staff("ada", "fixer").await);
+    let id = s.ask(&sam, "Silence on 98.2").await;
+    let (theirs, work) = (format!("/request/{id}"), format!("/work/{id}"));
+    let asked = s.read(&theirs, &sam).await;
+    for shown in ["Silence on 98.2", "New", "How bad: Off air", "Where: Transmitter", "Asked by sam", "The fuse is fine."] {
+        assert!(asked.contains(shown), "{shown} in {asked}");
+    }
+    assert!(!asked.contains("With "), "nobody has it, so no line says who: {asked}");
+
+    // Where the desk lists it, as the lists that hold it, and what the page says of who has it.
+    let desk = async |who: &str| {
+        let read = s.read("/desk.html", who).await;
+        let (_, lists) = read.split_once("Yours").expect("the lists");
+        let (mine, rest) = lists.split_once("Nobody has these").expect("the queue");
+        let (queue, all) = rest.split_once("What everyone has").expect("everyone's");
+        [mine, queue, all].map(|part| part.contains("Silence on 98.2"))
+    };
+    let one = [("request", id.as_str())];
+    let press = async |who: &str, to: &str| {
+        let moved = s.post(to, who, &one).await;
+        assert_eq!((moved.status, moved.header("location")), (303, Some(work.as_str())), "{to}: {}", moved.text());
+        s.read(&theirs, &sam).await
+    };
+    assert_eq!(desk(&kit).await, [false, true, false]);
+    let taken = press(&kit, "/work/take").await;
+    assert!(taken.contains("Being fixed") && taken.contains("With kit"), "{taken}");
+    assert_eq!((desk(&kit).await, desk(&ada).await), ([true, false, true], [false, false, true]));
+
+    // Ada can be given it once she is on the list, and she is on it once.
+    assert_eq!(s.post("/fixers/join", &ada, &[]).await.header("location"), Some("/fixers.html"));
+    assert_eq!((s.post("/fixers/join", &ada, &[]).await.status, s.count("fixers").await), (400, 1));
+    let form = s.get(&work, &kit).await.text();
+    let choice = form.split("<option value=\"").find_map(|o| o.split_once('"').filter(|(_, rest)| rest.starts_with(">ada"))).expect("ada");
+    let given = s.post("/work/hand", &kit, &[("request", &id), ("fixer", choice.0)]).await;
+    assert_eq!(given.header("location"), Some(work.as_str()), "{}", given.text());
+    assert!(s.read(&theirs, &sam).await.contains("With ada"));
+    assert_eq!((desk(&kit).await, desk(&ada).await), ([false, false, true], [true, false, true]));
+
+    assert!(press(&ada, "/work/wait").await.contains("Waiting"));
+    assert_eq!(desk(&ada).await, [true, false, true]);
+    // Put back, it is nobody's: the page doesn't say otherwise and no list of anyone's has it.
+    let back = press(&ada, "/work/back").await;
+    assert!(back.contains("New") && !back.contains("With "), "{back}");
+    assert_eq!((desk(&ada).await, desk(&kit).await), ([false, true, false], [false, true, false]));
+
+    assert!(press(&kit, "/work/finish").await.contains("Done"));
+    assert_eq!(desk(&kit).await, [false; 3]);
+    assert!(s.read("/done.html", &kit).await.contains("How many so far: 1") && !s.read("/broken.html", &sam).await.contains("Silence"));
+
+    // Whether it works is for whoever asked to say. A fixer who asked for nothing is refused as well.
+    for path in ["/requests/broken", "/requests/works"] {
+        assert!(plain(&s.post(path, &kit, &one).await.text()).contains("You didn't ask for that one"), "{path}");
+    }
+    assert!(s.read(&theirs, &sam).await.contains("Done"), "what was refused changed nothing");
+    assert_eq!(s.post("/requests/broken", &sam, &one).await.header("location"), Some(theirs.as_str()));
+    let again = s.read(&theirs, &sam).await;
+    assert!(again.contains("New") && !again.contains("With "), "{again}");
+    assert_eq!(desk(&kit).await, [false, true, false]);
+    assert_eq!(s.post("/requests/works", &sam, &one).await.status, 303);
+    assert!(s.read(&theirs, &sam).await.contains("Done"));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn only_fixers_work_on_requests_and_read_their_notes() {
+    let s = staffed("helpdesk", "helpdesk-doors").await;
+    let (sam, kim, kit) = (s.sign_up("sam").await, s.sign_up("kim").await, s.staff("kit", "fixer").await);
+    let id = s.ask(&sam, "Silence on 98.2").await;
+    s.ask(&kim, "A squeaky chair").await;
+    // Each has their own list, and everyone sees all that is broken.
+    let mine = s.read("/help.html", &sam).await;
+    assert!(mine.contains("Silence") && !mine.contains("squeaky"), "{mine}");
+    let all = s.read("/broken.html", &sam).await;
+    assert!(all.contains("Silence") && all.contains("squeaky"), "{all}");
+
+    let words = [("request", id.as_str()), ("words", "Look behind the rack")];
+    assert_eq!(s.post("/requests/say", &sam, &words).await.header("location"), Some(format!("/request/{id}").as_str()));
+    assert_eq!(s.post("/work/answer", &kit, &words).await.header("location"), Some(format!("/work/{id}").as_str()));
+    let note = [("request", id.as_str()), ("words", "The spare is in the blue box")];
+    assert_eq!(s.post("/work/note", &kit, &note).await.status, 303);
+    assert_eq!(s.post("/fixers/join", &kit, &[]).await.status, 303);
+    let read = s.read(&format!("/request/{id}"), &sam).await;
+    assert!(read.matches("Look behind the rack").count() == 2 && !read.contains("blue box"), "{read}");
+    assert!(s.read(&format!("/work/{id}"), &kit).await.contains("blue box"));
+
+    // Every page and flow of the desk, for someone who has only an account, and for a stranger.
+    let site = open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/helpdesk/helpdesk.webcraft"));
+    let fixers = Access::Role { name: "fixer".into() };
+    let paths = site.pages.iter().filter(|p| p.access == fixers);
+    let mut shut = 0;
+    for page in paths {
+        let path = if page.item.is_some() { format!("/{}/{id}", page.slug) } else { format!("/{}.html", page.slug) };
+        assert_eq!((s.get(&path, &sam).await.status, s.get(&path, "").await.status), (403, 303), "{path}");
+        shut += 1;
+    }
+    for path in ["take", "wait", "finish", "back", "hand", "answer", "note", "remove"].map(|p| format!("/work/{p}")) {
+        assert_eq!((s.post(&path, &sam, &note).await.status, s.post(&path, "", &note).await.status), (403, 303), "{path}");
+    }
+    for path in ["/fixers/join", "/fixers/leave"] {
+        assert_eq!((s.post(path, &sam, &[]).await.status, s.post(path, "", &[]).await.status), (403, 303), "{path}");
+    }
+    for path in ["/requests/ask", "/requests/say", "/requests/works", "/requests/broken"] {
+        assert_eq!(s.post(path, "", &note).await.status, 303, "{path}");
+    }
+    let flows = site.backend.flows.iter().filter(|f| f.access == fixers).count();
+    assert_eq!((shut, flows), (6, 10), "a page or flow was added: try it here too");
+    assert!(s.read(&format!("/request/{id}"), &sam).await.contains("New"), "what was refused changed nothing");
+
+    // Removing takes what belongs to the request, and nothing else.
+    let sent = s.post("/work/remove", &kit, &[("request", &id)]).await;
+    assert_eq!(sent.header("location"), Some("/desk.html"), "{}", sent.text());
+    assert_eq!((s.count("requests").await, s.count("replies").await, s.count("notes").await, s.count("fixers").await), (1, 0, 0, 1));
+    let leave = s.opened_from("/fixers.html", &kit, "/off/").await;
+    assert_eq!((s.send(&kit, &leave).await.header("location"), s.count("fixers").await), (Some("/fixers.html"), 0));
+    s.running.stop().await;
+}

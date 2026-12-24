@@ -5,6 +5,12 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
+each other, and mark it done.
+
+**Emptying a field.** An Update node with an empty text for a field takes away what it holds, whatever kind it is. So a button can say that
+nobody has a request any more. A build before this one refuses a site that does this to anything but text.
+
 ## 0.1.0-alpha.2 (2026-12-24)
 
 **Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
