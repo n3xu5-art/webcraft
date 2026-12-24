@@ -2503,6 +2503,101 @@
                                 "children": []
                               }
                             ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Remove",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "row",
+                                      "value": {
+                                        "page": "tip-remove"
+                                      }
+                                    }
+                                  }
+                                },
+                                "name": "Remove link",
+                                "text": "Remove tip ",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      0.0,
+                                      8.0,
+                                      0.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "id"
+                                      }
+                                    },
+                                    "name": "id hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
                           }
                         ]
                       }
@@ -2723,6 +2818,714 @@
           "type": "role",
           "name": "reader"
         }
+      },
+      {
+        "slug": "tip-remove",
+        "title": "Remove a tip: The Back Stair",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "ink"
+              },
+              "color": {
+                "token": "paper"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Back Stair link",
+                    "text": "The Back Stair",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "lamp"
+                      },
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "send"
+                        }
+                      }
+                    },
+                    "name": "Send a tip link",
+                    "text": "Send a tip",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "lamp"
+                      },
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 16.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Question",
+                    "text": "Remove this tip?",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 28.0,
+                      "font": "display",
+                      "lineHeight": 1.2
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "File",
+                    "text": "Its file is named tip-",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "id"
+                          }
+                        },
+                        "name": "id hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "What happens",
+                    "text": "It goes from this server for good. Open your copy on the computer with the key first, and make sure that you can read it.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Text",
+                    "text": "Backups of this server keep it until they are deleted too.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "form",
+                      "value": {
+                        "action": "/tips/remove",
+                        "flow": "remove_tip"
+                      }
+                    },
+                    "name": "Remove form",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "hidden",
+                            "name": "tip",
+                            "from": "id"
+                          }
+                        },
+                        "name": "Tip field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "submit"
+                        },
+                        "name": "Send button",
+                        "text": "Remove for good",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "stop"
+                          },
+                          "color": {
+                            "token": "paper"
+                          },
+                          "fontSize": 16.0,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Way back",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "desk"
+                            }
+                          }
+                        },
+                        "name": "Keep it link",
+                        "text": "Keep it",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "ink"
+              },
+              "color": {
+                "token": "paper"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Footer row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 8.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "The Back Stair is the tip desk of The Kerb, a street paper. Both are made up.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "For readers",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 14.0
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "desk"
+                            }
+                          }
+                        },
+                        "name": "Desk link",
+                        "text": "For the people who read tips",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "lamp"
+                          },
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "reader"
+        },
+        "item": "tips"
       }
     ],
     "breakpoints": [],
@@ -2749,6 +3552,12 @@
         "id": "lamp",
         "name": "Lamp",
         "light": "#f2b84b",
+        "dark": null
+      },
+      {
+        "id": "stop",
+        "name": "Stop",
+        "light": "#9b2c1f",
         "dark": null
       }
     ],
@@ -2876,6 +3685,70 @@
               }
             }
           ]
+        },
+        {
+          "id": "remove_tip",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "tip",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "tips"
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "tip": {
+                  "node": "trigger",
+                  "output": "tip"
+                }
+              },
+              "next": {
+                "next": "remove"
+              }
+            },
+            {
+              "id": "remove",
+              "kind": {
+                "type": "delete",
+                "collection": "tips"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "tip"
+                }
+              },
+              "next": {
+                "next": "list"
+              }
+            },
+            {
+              "id": "list",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/desk.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "reader"
+          }
         }
       ],
       "auth": [

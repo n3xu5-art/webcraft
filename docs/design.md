@@ -3851,3 +3851,4 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
+| 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |

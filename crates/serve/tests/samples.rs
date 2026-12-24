@@ -154,6 +154,14 @@ impl Server {
         (main.split("<form").nth(1).and_then(|f| read(f, "action")).expect("a form"), fields)
     }
 
+    /// The form on the page that the first link starting with `start` on `list` opens.
+    async fn opened_from(&self, list: &str, cookie: &str, start: &str) -> (String, Vec<(String, String)>) {
+        let page = self.get(list, cookie).await.text();
+        let id =
+            page.split_once(&format!("href=\"{start}")).and_then(|(_, rest)| rest.split('"').next()).unwrap_or_else(|| panic!("no {start}: {page}"));
+        self.as_opened(&format!("{start}{id}"), cookie).await
+    }
+
     async fn send(&self, cookie: &str, (path, fields): &(String, Vec<(String, String)>)) -> Reply {
         let pairs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         self.post(path, cookie, &pairs).await
@@ -539,12 +547,17 @@ async fn a_message_to_the_repair_shop_is_read_by_the_shop_and_nobody_else() {
     assert_eq!(s.get("/messages.html", "").await.status, 303);
     let member = s.sign_up("sam").await;
     assert_eq!(s.get("/messages.html", &member).await.status, 403);
-    let read = s.get("/messages.html", &s.staff("kit", "shop").await).await.text();
+    let kit = s.staff("kit", "shop").await;
+    let read = s.get("/messages.html", &kit).await.text();
     for shown in ["Bo &lt;i&gt;Reyes&lt;/i&gt;", "bo@example.org", "A repair", "The chain slips.<br>Can you look?"] {
         assert!(read.contains(shown), "{shown} in {read}");
     }
     let mail = s.only_mail();
     assert!(!mail.contains("Reyes") && !mail.contains("example.org") && !mail.contains("chain"), "{mail}");
+
+    let ask = s.opened_from("/messages.html", &kit, "/message-remove/").await;
+    assert_eq!((s.send("", &ask).await.status, s.send(&member, &ask).await.status, s.count("messages").await), (303, 403, 1));
+    assert_eq!((s.send(&kit, &ask).await.header("location"), s.count("messages").await), (Some("/messages.html"), 0));
     s.running.stop().await;
 }
 
@@ -571,6 +584,21 @@ async fn a_night_the_crew_adds_is_on_the_list_and_the_calendar_for_anyone() {
     let link = month.split_once("href=\"/night/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the night");
     let page = s.get(&format!("/night/{link}"), "").await;
     assert!(page.status == 200 && page.text().contains("The Moth Choir"), "{}", page.text());
+    let address = format!("/night/{link}");
+    assert!(list.contains(&format!("href=\"{address}\"")), "the list opens it too: {list}");
+
+    // Moved to another day by the crew, it keeps its address. Then it is called off.
+    let mut form = s.as_opened(&format!("/night-edit/{link}"), &crew).await;
+    set(&mut form, "day", "2027-04-02");
+    assert_eq!((s.send("", &form).await.status, s.send(&member, &form).await.status), (303, 403));
+    assert_eq!(s.send(&crew, &form).await.header("location"), Some(address.as_str()));
+    assert!(s.get("/calendar.html?month=2027-04", "").await.text().contains(&address) && s.get(&address, "").await.text().contains("2027-04-02"));
+    let ask = s.as_opened(&format!("/night-remove/{link}"), &crew).await;
+    assert_eq!((s.send("", &ask).await.status, s.send(&member, &ask).await.status, s.count("events").await), (303, 403, 2));
+    assert_eq!(
+        (s.send(&crew, &ask).await.header("location"), s.get(&address, "").await.status, s.count("events").await),
+        (Some("/crew.html"), 404, 1)
+    );
     s.running.stop().await;
 }
 
@@ -586,6 +614,10 @@ async fn the_letter_keeps_an_address_once_and_only_the_crew_reads_it() {
     assert!(!s.get("/", "").await.text().contains("ada@example.org"));
     let crew = s.staff("kit", "crew").await;
     assert!(s.get("/crew.html", &crew).await.text().contains("ada@example.org"));
+    // Who asks to leave is taken off.
+    let ask = s.opened_from("/crew.html", &crew, "/address-remove/").await;
+    assert_eq!((s.send("", &ask).await.status, s.count("letter").await), (303, 1));
+    assert_eq!((s.send(&crew, &ask).await.header("location"), s.count("letter").await), (Some("/crew.html"), 0));
     s.running.stop().await;
 }
 
@@ -613,6 +645,44 @@ async fn club_members_read_and_write_the_log_and_only_keepers_post_notices() {
 }
 
 #[tokio::test]
+async fn a_swim_is_changed_only_by_who_wrote_it_and_taken_out_by_a_keeper() {
+    let s = staffed("club", "club-own").await;
+    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("ada").await, s.staff("kit", "keeper").await);
+    for words in ["Flat calm", "One seal"] {
+        assert_eq!(s.post("/log", &sam, &[("day", "2027-01-05"), ("water", "6.5"), ("words", words)]).await.status, 303);
+    }
+    // Everyone may read the page the form is on. The flow asks who wrote the swim that is kept, so it is no use to send another's.
+    let mut form = s.opened_from("/members.html", &sam, "/swim-edit/").await;
+    set(&mut form, "words", "Two seals");
+    let ask = s.opened_from("/members.html", &sam, "/swim-remove/").await;
+    for who in [&ada, &kit] {
+        for sent in [&form, &ask] {
+            assert!(s.send(who, sent).await.text().contains("That swim isn't yours"));
+        }
+    }
+    assert!(!s.get("/members.html", &sam).await.text().contains("Two seals") && s.count("log").await == 2);
+    assert_eq!(s.send(&sam, &form).await.header("location"), Some("/members.html"));
+    let read = s.get("/members.html", &ada).await.text();
+    assert!(read.contains("Two seals") && read.matches("sam").count() == 2, "changed, and still sam's: {read}");
+    assert_eq!((s.send(&sam, &ask).await.header("location"), s.count("log").await), (Some("/members.html"), 1));
+
+    let strike = s.opened_from("/keepers.html", &kit, "/swim-strike/").await;
+    assert_eq!((s.send(&sam, &strike).await.status, s.count("log").await), (403, 1));
+    assert_eq!((s.send(&kit, &strike).await.header("location"), s.count("log").await), (Some("/keepers.html"), 0));
+
+    let notice = [("title", "Steps are icy"), ("day", "2027-01-06"), ("words", "Use the ramp")];
+    assert_eq!(s.post("/notices", &kit, &notice).await.status, 303);
+    let mut form = s.opened_from("/keepers.html", &kit, "/notice-edit/").await;
+    set(&mut form, "title", "Steps are clear");
+    let ask = s.opened_from("/keepers.html", &kit, "/notice-remove/").await;
+    assert_eq!((s.send(&sam, &form).await.status, s.send(&sam, &ask).await.status), (403, 403));
+    assert_eq!(s.send(&kit, &form).await.header("location"), Some("/keepers.html"));
+    assert!(s.get("/members.html", &sam).await.text().contains("Steps are clear"));
+    assert_eq!((s.send(&kit, &ask).await.header("location"), s.count("notices").await), (Some("/keepers.html"), 0));
+    s.running.stop().await;
+}
+
+#[tokio::test]
 async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     let s = staffed("tipline", "tipline").await;
     let tip = [("message", "The bridge money went to a boat"), ("contact", "wren at the ferry steps")];
@@ -629,5 +699,9 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     let link = desk.split_once("href=\"data:").and_then(|(_, rest)| rest.split('"').next()?.split_once(',')).expect("a link that holds the file").1;
     let locked = form_urlencoded::parse(format!("file={link}").as_bytes()).next().expect("a file").1.into_owned();
     assert!(!desk.contains("boat") && unlock(&s.key, &locked).contains("The bridge money went to a boat"), "{locked}");
+
+    let ask = s.opened_from("/desk.html", &reader, "/tip-remove/").await;
+    assert_eq!((s.send("", &ask).await.status, s.send(&passer, &ask).await.status, s.count("tips").await), (303, 403, 1));
+    assert_eq!((s.send(&reader, &ask).await.header("location"), s.count("tips").await), (Some("/desk.html"), 0));
     s.running.stop().await;
 }

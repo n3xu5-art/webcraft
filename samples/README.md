@@ -8,10 +8,10 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`links/`](links/links.webcraft) | A band's page of links | One page: headings, a list of links, colours and a font by name |
 | [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
 | [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
-| [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
+| [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept, read and removed on the site, a price table, a page for the people who work there |
 | [`blog/`](blog/blog.webcraft) | Two people's notes on mending things | A list that opens each post, a feed, drafts nobody else can see, pages to change and remove what is out |
-| [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
-| [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
+| [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add, change and remove nights |
+| [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
@@ -49,9 +49,10 @@ came, and says thank you. The people who work in the shop read the messages on t
 2. Send a message from Contact.
 3. Make a code for yourself: `webcraft-cli people samples/cycles/cycles.webcraft --data cycles-data add kit --role shop`.
 4. Choose "For the shop: read messages" at the foot of a page, and make an account with that name and code.
+5. When a message is dealt with, choose "Remove the message from" under it. The page that opens asks first.
 
-What people send is in `cycles-data/site.db`, on the machine that runs it. A message can't be removed on the site yet, so don't use it with
-real people's details until it can (WC-38c in [`docs/design.md`](../docs/design.md) §39.7).
+What people send is in `cycles-data/site.db`, on the machine that runs it, and in every copy you make of that folder. A message that was
+removed stays in older copies, so delete those too when someone asks you to forget them.
 
 ## The blog
 
@@ -65,7 +66,7 @@ open. Putting it out copies it to where anyone can read it, and takes the draft 
 5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
 
 **The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
-says is `https://second-kettle.example.org`. Change it to yours in Publish, under Host details….
+says is `https://second-kettle.example.org`. Change it to yours: View › Publish, then Host details….
 
 **What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
 ([`docs/design.md`](../docs/design.md) §39.9).
@@ -73,17 +74,17 @@ says is `https://second-kettle.example.org`. Change it to yours in Publish, unde
 ## The venue
 
 What's on, from one collection shown three ways: a list by month, a calendar, and a page for each night. The site opens empty, so add a
-night first.
+night first. The list and the calendar both open a night's own page.
 
 1. Run it: `webcraft-cli serve samples/venue/venue.webcraft --data venue-data`.
 2. Make a code for yourself: `webcraft-cli people samples/venue/venue.webcraft --data venue-data add kit --role crew`.
 3. Choose "For the crew", make an account with that name and code, and add a night. It is on the front page and in the calendar, for anyone.
 4. On the front page, sign up for the letter. The crew see the address on their page. Signing up twice keeps it once and gives the same
    answer, so nobody can use the form to find out who is on the list.
+5. On the crew's page, change or remove a night, and take someone off the letter when they ask. Each removal asks first and is for good.
 
-**What it can't do yet:** leave out nights that have passed, link a night in the list to its page (the calendar does), or change or remove
-a night or an address on the site. So don't collect real people's addresses with it until they can be removed
-([`docs/design.md`](../docs/design.md) §39.7). WebCraft doesn't send the letter: it keeps who asked for it.
+**What it can't do yet:** leave out nights that have passed ([`docs/design.md`](../docs/design.md) §39.9). WebCraft doesn't send the letter:
+it keeps who asked for it, in `venue-data/site.db` and in every copy you make of that folder.
 
 ## The members' club
 
@@ -95,7 +96,11 @@ the name beside each entry comes from their account, never from the form.
 3. Choose "For members", make an account with the code, and write in the log.
 4. To let someone post notices, find them with `people … list`, then give them the role with `people … grant <id> keeper`.
 
-An entry can't be changed or removed on the site yet, and a member who leaves is stopped with `people … forget <id>`, not on a page.
+Members change and remove their own swims and nobody else's: the flow reads who wrote the one that is kept and compares that with who is
+asking, so the form can't talk it round. Everyone sees the links, because a page can't hide one from some of its readers yet. Keepers can take
+any swim out, and change or remove notices.
+
+A member who leaves is stopped with `people … forget <id>`, not on a page. What they wrote stays until a keeper takes it out.
 
 ## The tipline
 
@@ -109,6 +114,8 @@ away. The site has the onion profile: no script, nothing from anywhere else, and
 4. Run it: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion`.
 5. Make a code for yourself: `webcraft-cli people samples/tipline/tipline.webcraft --data tipline-data add kit --role reader`.
 6. Send a tip, open the desk, save the file, and open it with `gpg --decrypt` on the computer with the key.
+
+7. When you can read your copy, choose "Remove tip" on the desk. It goes from the server, and from its backups once those are deleted.
 
 It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing
 can't promise, and have someone who runs such services look at yours.
