@@ -285,7 +285,9 @@ async fn a_flows_answer_page_shows_its_values_and_a_filter_keeps_the_rows_that_m
     let pool = s.db(None).await;
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM orders ORDER BY rowid").fetch_all(&pool).await.expect("rows");
     assert_eq!(ids.len(), 3);
-    assert!(last.text().contains(&ids[2]) && !last.text().contains(&ids[0]), "{}", last.text());
+    // An id is one long word, so it holds a place where it may be broken.
+    let shown = last.text().replace("<wbr>", "");
+    assert!(shown.contains(&ids[2]) && !shown.contains(&ids[0]), "{shown}");
     assert_eq!(last.text().matches("apple").count(), 2, "{}", last.text());
     assert!(!last.text().contains("banana"));
     // Asked for with no answer behind it, the page has no values, so a filter matches nothing.
