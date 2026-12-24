@@ -408,25 +408,6 @@ pub fn drop_message(site: &webcraft_model::Site, data: &Path, who: &str) -> Resu
     runtime()?.block_on(change_message(site, data, who, false, 0))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(id: &str) -> Entry {
-        Entry { id: id.to_owned(), name: None, provider: String::new(), roles: Vec::new() }
-    }
-
-    #[test]
-    fn an_id_is_whole_or_a_prefix_that_names_one_person() {
-        let all = [entry("abcdefgh1111"), entry("abcdefgh2222"), entry("zyxwvuts3333")];
-        assert_eq!(resolve(&all, "zyxwvuts").ok().as_deref(), Some("zyxwvuts3333"));
-        assert_eq!(resolve(&all, "abcdefgh1111").ok().as_deref(), Some("abcdefgh1111"));
-        assert!(resolve(&all, "abcdefgh").is_err(), "two people start with it");
-        assert!(resolve(&all, "zyxwvut").is_err(), "too short");
-        assert!(resolve(&all, "nobodyatall").is_err());
-    }
-}
-
 /// What [`sealed_values`] found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sealed {
@@ -515,4 +496,23 @@ pub fn sealed_values(
         pool.close().await;
         found
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str) -> Entry {
+        Entry { id: id.to_owned(), name: None, provider: String::new(), roles: Vec::new() }
+    }
+
+    #[test]
+    fn an_id_is_whole_or_a_prefix_that_names_one_person() {
+        let all = [entry("abcdefgh1111"), entry("abcdefgh2222"), entry("zyxwvuts3333")];
+        assert_eq!(resolve(&all, "zyxwvuts").ok().as_deref(), Some("zyxwvuts3333"));
+        assert_eq!(resolve(&all, "abcdefgh1111").ok().as_deref(), Some("abcdefgh1111"));
+        assert!(resolve(&all, "abcdefgh").is_err(), "two people start with it");
+        assert!(resolve(&all, "zyxwvut").is_err(), "too short");
+        assert!(resolve(&all, "nobodyatall").is_err());
+    }
 }

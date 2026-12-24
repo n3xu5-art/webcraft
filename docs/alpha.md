@@ -95,8 +95,9 @@ These are small, and a first-time user meets them in the first ten minutes:
 - [x] A release workflow, `.github/workflows/release.yml`. It is our own for now: the suite's shared one can't finish for this app, and
       Nova decided on 2026-12-24 to stop waiting (WC-29 in `docs/gaps.md`). It builds every download, opens each on a machine that
       didn't build it, and, run by hand on `main` with `draft` ticked, puts them in a draft with the words in `docs/releases/`.
-- [ ] **The release itself: asked first.** Publishing a release is one of the things house rule 9 says to stop and ask about. Nova
-      gives the go, and says where it's announced.
+- [x] **The release itself: asked first.** Publishing a release is one of the things house rule 9 says to stop and ask about. Nova
+      gave the go on 2026-12-24, once the sealing review's one finding was fixed (`docs/cycle/critiques/2026-12-20-sealing.md`).
+      Announcing it anywhere is a separate question, and still Nova's.
 
 ## Not in this alpha
 
