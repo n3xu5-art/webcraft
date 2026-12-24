@@ -11,7 +11,7 @@ use common::{Reply, request};
 use webcraft_export::check::{Problem, check};
 use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
-use webcraft_model::{Access, Provider, ProviderKind, SignUp, Site};
+use webcraft_model::{Access, ProviderKind, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
@@ -61,8 +61,9 @@ async fn launch(name: &str, site: Site, file: &Path) -> Server {
 async fn staffed(sample: &str, name: &str) -> Server {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../samples/{sample}/{sample}.webcraft"));
     let mut site = open(&file);
-    let closed = Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Closed }, label: "Sign in".into() };
-    assert_eq!(site.backend.auth, [closed], "a stranger can't make an account");
+    let kinds: Vec<&ProviderKind> = site.backend.auth.iter().map(|p| &p.kind).collect();
+    let by_code = matches!(kinds[..], [ProviderKind::Local { sign_up: SignUp::Closed | SignUp::Invite }]);
+    assert!(by_code, "a stranger can't make an account: {kinds:?}");
     site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
     launch(name, site, &file).await
 }
@@ -352,5 +353,28 @@ async fn the_letter_keeps_an_address_once_and_only_the_crew_reads_it() {
     assert!(!s.get("/", "").await.text().contains("ada@example.org"));
     let crew = s.staff("kit", "crew").await;
     assert!(s.get("/crew.html", &crew).await.text().contains("ada@example.org"));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn club_members_read_and_write_the_log_and_only_keepers_post_notices() {
+    let s = staffed("club", "club").await;
+    let swim = [("day", "2027-01-05"), ("water", "6.5"), ("words", "Flat calm, one seal")];
+    let notice = [("title", "Steps are icy"), ("day", "2027-01-06"), ("words", "Use the ramp")];
+    assert_eq!(s.get("/members.html", "").await.status, 303);
+    assert_eq!(s.post("/log", "", &swim).await.status, 303);
+
+    let sam = s.sign_up("sam").await;
+    assert_eq!(s.post("/log", &sam, &swim).await.header("location"), Some("/members.html"));
+    assert_eq!((s.get("/keepers.html", &sam).await.status, s.post("/notices", &sam, &notice).await.status), (403, 403));
+    let kit = s.staff("kit", "keeper").await;
+    assert_eq!(s.post("/notices", &kit, &notice).await.header("location"), Some("/members.html"));
+    assert_eq!((s.count("log").await, s.count("notices").await), (1, 1), "what was refused is not kept");
+
+    // The name beside a swim is the account's: the form has no field for it.
+    let read = s.get("/members.html", &kit).await.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    for shown in ["Steps are icy", "Flat calm, one seal", "Swimmer: sam"] {
+        assert!(read.contains(shown), "{shown} in {read}");
+    }
     s.running.stop().await;
 }
