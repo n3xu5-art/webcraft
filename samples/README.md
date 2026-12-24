@@ -9,6 +9,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
 | [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
 | [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
+| [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be changed and removed, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -48,6 +49,21 @@ came, and says thank you. The people who work in the shop read the messages on t
 
 What people send is in `cycles-data/site.db`, on the machine that runs it. A message can't be removed on the site yet, so don't use it with
 real people's details until it can (WC-38c in [`docs/design.md`](../docs/design.md) §39.7).
+
+## The venue
+
+What's on, from one collection shown three ways: a list by month, a calendar, and a page for each night. The site opens empty, so add a
+night first.
+
+1. Run it: `webcraft-cli serve samples/venue/venue.webcraft --data venue-data`.
+2. Make a code for yourself: `webcraft-cli people samples/venue/venue.webcraft --data venue-data add kit --role crew`.
+3. Choose "For the crew", make an account with that name and code, and add a night. It is on the front page and in the calendar, for anyone.
+4. On the front page, sign up for the letter. The crew see the address on their page. Signing up twice keeps it once and gives the same
+   answer, so nobody can use the form to find out who is on the list.
+
+**What it can't do yet:** leave out nights that have passed, link a night in the list to its page (the calendar does), or change or remove
+a night or an address on the site. So don't collect real people's addresses with it until they can be removed
+([`docs/design.md`](../docs/design.md) §39.7). WebCraft doesn't send the letter: it keeps who asked for it.
 
 ## The CRM
 

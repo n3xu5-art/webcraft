@@ -477,3 +477,44 @@ async fn a_message_to_the_repair_shop_is_read_by_the_shop_and_nobody_else() {
     assert!(!mail.contains("Reyes") && !mail.contains("example.org") && !mail.contains("chain"), "{mail}");
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn a_night_the_crew_adds_is_on_the_list_and_the_calendar_for_anyone() {
+    let s = staffed("venue", "venue-nights").await;
+    let night = |title: &'static str, day: &'static str| [("title", title), ("day", day), ("doors", "8 PM"), ("price", "$10"), ("about", "")];
+    let member = s.sign_up("sam").await;
+    for (who, refused) in [("", 303), (member.as_str(), 403)] {
+        assert_eq!(s.post("/nights", who, &night("Uninvited", "2027-03-01")).await.status, refused);
+        assert_eq!(s.get("/crew.html", who).await.status, refused);
+    }
+    let crew = s.staff("kit", "crew").await;
+    for (title, day) in [("The Moth Choir", "2027-03-05"), ("Bo Reyes", "2027-02-12")] {
+        assert_eq!(s.post("/nights", &crew, &night(title, day)).await.header("location"), Some("/calendar.html"), "{title}");
+    }
+
+    let list = s.get("/", "").await.text();
+    let places: Vec<Option<usize>> = ["February 2027", "Bo Reyes", "March 2027", "The Moth Choir"].iter().map(|t| list.find(t)).collect();
+    assert!(places.iter().all(Option::is_some) && places.is_sorted(), "by month, soonest first: {list}");
+    assert!(!list.contains("Uninvited"), "{list}");
+
+    let month = s.get("/calendar.html?month=2027-03", "").await.text();
+    let link = month.split_once("href=\"/night/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the night");
+    let page = s.get(&format!("/night/{link}"), "").await;
+    assert!(page.status == 200 && page.text().contains("The Moth Choir"), "{}", page.text());
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn the_letter_keeps_an_address_once_and_only_the_crew_reads_it() {
+    let s = staffed("venue", "venue-letter").await;
+    let ask = [("email", "ada@example.org")];
+    let (first, again) = (s.post("/letter", "", &ask).await, s.post("/letter", "", &ask).await);
+    assert_eq!(first.status, 200);
+    // The answer is the same, so nobody can learn from it whether an address is on the list.
+    assert_eq!((again.status, again.text()), (first.status, first.text()));
+    assert_eq!(s.count("letter").await, 1);
+    assert!(!s.get("/", "").await.text().contains("ada@example.org"));
+    let crew = s.staff("kit", "crew").await;
+    assert!(s.get("/crew.html", &crew).await.text().contains("ada@example.org"));
+    s.running.stop().await;
+}
