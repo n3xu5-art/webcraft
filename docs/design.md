@@ -3819,3 +3819,6 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 4 | Text made from parts in a flow (gap 13 of `docs/dogfood/quiet-ledger.md`) | The repair shop's mail to its owner | The mail says only that a message came. Its words are read on the site, by people with the role `shop` |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 6 | Rows from today on: a repeat that leaves out what has passed (beside §39.6's row 14) | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
+| 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
+| 8 | Room for a day's names in the month grid on a phone | The venue's calendar | At 320 pixels a name breaks after every letter: the list's indent wins over the grid's rule. The fix is one selector, and rates `events-calendar` again |
+| 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
