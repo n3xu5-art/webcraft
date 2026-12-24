@@ -13,6 +13,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add, change and remove nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
+| [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -71,23 +72,6 @@ says is `https://second-kettle.example.org`. Change it to yours: View › Publis
 **What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
 ([`docs/design.md`](../docs/design.md) §39.9).
 
-## The blog
-
-A front page that lists posts and opens each one, and a desk for the people who write. A post starts as a draft, which only writers can
-open. Putting it out copies it to where anyone can read it, and takes the draft away.
-
-1. Run it: `webcraft-cli serve samples/blog/blog.webcraft --data blog-data`.
-2. Make a code for yourself: `webcraft-cli people samples/blog/blog.webcraft --data blog-data add kit --role writer`.
-3. Choose "For the people who write here", and make an account with that name and code.
-4. On the desk, save a draft. Its page shows how it will look. Choose the day, then "Put it out".
-5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
-
-**The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
-says is `https://second-kettle.example.org`. Change it to yours in Publish, under Host details….
-
-**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
-([`docs/design.md`](../docs/design.md) §39.9).
-
 ## The venue
 
 What's on, from one collection shown three ways: a list by month, a calendar, and a page for each night. The site opens empty, so add a
@@ -118,6 +102,26 @@ asking, so the form can't talk it round. Everyone sees the links, because a page
 any swim out, and change or remove notices.
 
 A member who leaves is stopped with `people … forget <id>`, not on a page. What they wrote stays until a keeper takes it out.
+
+## The help desk
+
+Anyone with an account says what is broken. People with the role `fixer` have a desk: what nobody has yet, with the worst first, what is
+theirs, and what everyone else has.
+
+1. Run it: `webcraft-cli serve samples/helpdesk/helpdesk.webcraft --data helpdesk-data`.
+2. Make a code for a fixer: `webcraft-cli people samples/helpdesk/helpdesk.webcraft --data helpdesk-data add kit --role fixer`. For everyone
+   else, make invite codes: `webcraft-cli people samples/helpdesk/helpdesk.webcraft --data helpdesk-data invite`.
+3. Choose "Get help", make an account with a code, and ask for something. Its page says who has it and what was said.
+4. As the fixer, open it from the desk. "I have it" puts your name on it, and "Put it back" takes any name off.
+5. To give requests to each other, each fixer opens "Who is on the desk" and presses "Put me on the list" once.
+
+Everyone with an account can read every request and its replies, so that nobody reports a thing twice. Notes are for fixers alone. Only the
+person who asked can say "It works now" or "It is still broken": the flow compares who is asking with who is stored, as the club's does.
+
+Taking a role away with `people … revoke` doesn't take the name off that list, so do both when someone leaves.
+
+**What it can't do yet:** say when a reply was written, or tell someone that theirs has moved
+([`docs/design.md`](../docs/design.md) §39.6 and §39.9).
 
 ## The tipline
 

@@ -9,6 +9,12 @@ a minor version can change the site file or the command line, and when it does, 
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.
 
+**A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
+each other, and mark it done.
+
+**Emptying a field.** An Update node with an empty text for a field takes away what it holds, whatever kind it is. So a button can say that
+nobody has a request any more. A build before this one refuses a site that does this to anything but text.
+
 ## 0.1.0-alpha.2 (2026-12-24)
 
 **Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
@@ -53,7 +59,7 @@ write the site's own addresses from the root. What `export` writes is unchanged.
 - A long word a visitor sent, such as a web address, breaks where it has to. It made the whole page scroll sideways on a phone.
 
 **Sample sites.** `samples/` has whole sites to open and start from: a page of links, an evening's event, a zine, a repair shop with a
-contact form, a venue with a calendar, a members' club, a tipline, and a CRM.
+contact form, a blog, a venue with a calendar, a members' club, a tipline, and a CRM.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 

@@ -379,10 +379,10 @@ impl<'a> Run<'a> {
                 let Some(Value::Text(row)) = self.input(node, "id") else {
                     return Err(fault(id, "no row id is wired to it"));
                 };
-                // Only what is wired changes. A field that is wired and has no value was left empty, so it is emptied.
+                // Only what is wired changes. A field that is wired and has no value was left empty, so it is emptied, as an empty literal asks.
                 let mut values = BTreeMap::new();
                 for f in table.fields.iter().filter(|f| node.inputs.contains_key(&f.name)) {
-                    match self.input(node, &f.name) {
+                    match self.input(node, &f.name).filter(|v| f.required || *v != Value::Text(String::new())) {
                         Some(v) if !fits(&f.kind, &v) => return Err(fault(id, "a value doesn't fit its field")),
                         None if f.required => return Err(Stop::Refused(Refusal::new(&f.name, "is required"))),
                         value => values.insert(f.name.clone(), value),

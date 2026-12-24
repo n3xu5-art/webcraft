@@ -517,8 +517,8 @@ pub enum NodeKind {
     /// `serve` keeps its data in: the site never says which keys those are. Where the values may go besides is [`crate::seal_faults`]'s.
     Seal { to: String, fields: Vec<Field> },
     /// Changes the row of `collection` whose `id` is wired in (WC-38c, `docs/design.md` §39.7): each field that is wired takes the value it
-    /// is given, or none when there is none, and a field that isn't wired stays as it was. A row that isn't there stops the flow. Its
-    /// output `id` is the row's.
+    /// is given, or none when there is none, and a field that isn't wired stays as it was. An empty text literal empties a field that may be
+    /// empty, whatever its kind. A row that isn't there stops the flow. Its output `id` is the row's.
     Update { collection: String },
     /// Removes the row of `collection` whose `id` is wired in (WC-38c). A row that isn't there stops the flow, and so does one that other
     /// rows refer to, unless `with_referrers`: then those go too, and the rows that refer to them. No outputs.
@@ -1748,6 +1748,12 @@ enum Held {
     Literal(Literal),
 }
 
+/// Whether `kind` changes the field `name` of a row, and that field may have no value.
+fn may_be_emptied(site: &Site, kind: &NodeKind, name: &str) -> bool {
+    let NodeKind::Update { collection } = kind else { return false };
+    site.backend.collection(collection).and_then(|c| c.field(name)).is_some_and(|f| !f.required)
+}
+
 fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
     let sockets = inputs_of(&node.kind, site)?;
     let wired = wires_of(node)?;
@@ -1786,6 +1792,7 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
                     return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
                 }
             }
+            (_, Input::Literal(Literal::Text(t)), _) if t.is_empty() && may_be_emptied(site, &node.kind, name) => {}
             (Want::Kind(want) | Want::Check(want), Input::Literal(value), _) => {
                 literal_ok(want, value).map_err(|why| format!("the input {name:?}: {why}"))?;
             }
