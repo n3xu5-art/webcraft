@@ -93,3 +93,25 @@ jobs:
           path: dist/release/*.flatpak
           if-no-files-found: error
           retention-days: 14
+
+  probe: # temporary: reads the last run's Flatpak and prints what can't be downloaded here
+    runs-on: ubuntu-24.04-arm
+    permissions: { contents: read, actions: read }
+    env: { APP: art.n3xu5.webcraft }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak xvfb xauth xdotool imagemagick dbus dbus-user-session
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: actions/download-artifact@v4
+        with: { name: release-flatpak-aarch64, run-id: "51518631371", github-token: "${{ github.token }}" }
+      - run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive ./*.flatpak >/dev/null
+          flatpak run --command=sh "$APP" -c 'for p in sftp ssh xdg-open flatpak-spawn; do echo "$p: $(command -v $p || echo none)"; done; ls /run/host/share/icons | head; ls -d ~/.ssh'  || true
+          cat "$(flatpak info --user --show-location "$APP")/export/share/applications/$APP.desktop"
+          packaging/linux/flatpak-check.sh
+          cat target/flatpak-check/portal.txt
+          identify target/flatpak-check/window.png
+          echo PICTURE-START; convert target/flatpak-check/window.png -resize 900x -quality 60 jpg:- | base64 -w 200; echo PICTURE-END
