@@ -49,7 +49,7 @@ write the site's own addresses from the root. What `export` writes is unchanged.
 - A long word a visitor sent, such as a web address, breaks where it has to. It made the whole page scroll sideways on a phone.
 
 **Sample sites.** `samples/` has whole sites to open and start from: a page of links, an evening's event, a zine, a repair shop with a
-contact form, a venue with a calendar, a members' club, a tipline, and a CRM.
+contact form, a blog, a venue with a calendar, a members' club, a tipline, and a CRM.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
