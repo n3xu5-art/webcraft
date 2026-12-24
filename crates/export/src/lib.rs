@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use webcraft_model::{
-    Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
+    Align, Alt, Breakpoint, Direction, Element, Href, InputKind, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
 };
 use webcraft_style::{
     Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, cross_align, default_font_size, effective_layout, effective_width, is_replaced, main_align,
@@ -837,6 +837,10 @@ impl PageBuild<'_> {
                     if let Some(v) = attr {
                         attrs.push((word.to_owned(), v.clone()));
                     }
+                }
+                // Without it a browser takes whole numbers only and won't send 6.5, which the field's flow takes.
+                if *kind == InputKind::Number {
+                    attrs.push(("step".to_owned(), "any".to_owned()));
                 }
                 return Ok(("input", attrs));
             }
