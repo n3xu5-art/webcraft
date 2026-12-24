@@ -176,6 +176,14 @@ pub struct Site {
     /// name its time-zone database doesn't have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
+    /// Whether export writes `sitemap.xml` when the site has a public address (#203e, `docs/design.md` §37.4): on unless set, and
+    /// then left out of the file.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub sitemap: bool,
+    /// The public address of the version [`Site::version`] made, when it is a mirror's: that mirror's [`Mirror::address`]. Never in a
+    /// file; [`Site::public_address`] reads it.
+    #[serde(skip)]
+    pub version_address: Option<String>,
     /// Which mirror this site was made as by [`Site::version`]; `None` for a site as it is designed, and for its main version. Never in a
     /// file.
     #[serde(skip)]
@@ -184,6 +192,10 @@ pub struct Site {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// Whether `slug` follows the name rule for pages, breakpoints and tokens: non-empty, and only

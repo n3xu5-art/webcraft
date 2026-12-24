@@ -1648,6 +1648,13 @@
       "additionalProperties": false,
       "description": "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
       "properties": {
+        "address": {
+          "description": "Where people see this version, as a host's public address is written: what the addresses in its sitemap start with. Left out: none, and no sitemap is written for it.",
+          "maxLength": 2048,
+          "minLength": 1,
+          "pattern": "^https?://[^@?#\\s\\\\]+$",
+          "type": "string"
+        },
         "id": {
           "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
           "maxLength": 32,
@@ -2655,6 +2662,10 @@
         },
         "profile": {
           "$ref": "#/$defs/profile"
+        },
+        "sitemap": {
+          "description": "Whether export writes sitemap.xml when the version has a public address. Left out: true.",
+          "type": "boolean"
         },
         "styleIsland": {
           "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched.",

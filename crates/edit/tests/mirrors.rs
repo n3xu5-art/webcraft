@@ -12,7 +12,7 @@ fn doc() -> Document {
 }
 
 fn mirror(id: &str) -> Mirror {
-    Mirror { id: id.into(), name: None, profile: Profile::None, sign_in: None }
+    Mirror { id: id.into(), name: None, profile: Profile::None, sign_in: None, address: None }
 }
 
 #[test]
@@ -56,6 +56,11 @@ fn what_breaks_a_rule_is_refused_and_nothing_is_changed() {
         (Command::EditMirror { id: "nope".into(), mirror: mirror("x") }, "there is no mirror called"),
         (Command::RemoveMirror { id: "nope".into() }, "there is no mirror called"),
         (Command::SetShownOn { path: vec![1], on: vec!["nope".into()] }, "isn't a mirror of the site"),
+        (Command::AddMirror { mirror: Mirror { address: Some("ftp://print.example.org".into()), ..mirror("print") } }, "public address must start"),
+        (
+            Command::AddMirror { mirror: Mirror { address: Some("https://a@print.example.org".into()), ..mirror("print") } },
+            "public address must start",
+        ),
     ] {
         let err = doc.apply(command).expect_err(says);
         assert!(matches!(err, EditError::Mirror(_)) && err.to_string().contains(says), "{err}");
@@ -71,6 +76,7 @@ fn they_are_data_and_the_designers_while_the_site_is_handed_over() {
         json!({"command": "editMirror", "id": "onion", "mirror": {"id": "onion", "name": "Ledger"}}),
         json!({"command": "removeMirror", "id": "onion"}),
         json!({"command": "setShownOn", "path": [1], "on": ["main"]}),
+        json!({"command": "setSitemap", "on": false}),
     ];
     let mut doc = doc();
     doc.apply(Command::SetHandover { on: true, designer: true }).expect("handed over");
@@ -80,4 +86,26 @@ fn they_are_data_and_the_designers_while_the_site_is_handed_over() {
         // Removing one that is still used is refused for that first.
         assert!(matches!(err, EditError::Protected(_)) || value["command"] == "removeMirror", "{err:?}");
     }
+}
+
+#[test]
+fn a_mirrors_address_and_the_sitemap_setting_are_saved_and_undone() {
+    let mut doc = doc();
+    let before = doc.site().clone();
+    let onion = doc.site().mirrors[0].clone();
+    let address = Some("http://ledgerexample.onion".to_owned());
+    doc.apply(Command::EditMirror { id: "onion".into(), mirror: Mirror { address: address.clone(), ..onion } }).expect("applies");
+    doc.apply(Command::SetSitemap { on: false }).expect("applies");
+    assert_eq!((doc.site().mirrors[0].address.clone(), doc.site().sitemap), (address.clone(), false));
+    let saved = webcraft_model::file::to_json(doc.site()).expect("saves");
+    assert!(saved.contains("\"address\": \"http://ledgerexample.onion\"") && saved.contains("\"sitemap\": false"), "{saved}");
+    let again = from_json(&saved).expect("opens");
+    assert_eq!(
+        (again.mirrors[0].address.clone(), again.sitemap, again.version("onion").and_then(|v| v.public_address())),
+        (address.clone(), false, address)
+    );
+    assert!(doc.undo() && doc.undo());
+    assert_eq!(*doc.site(), before);
+    // On is the default, and is left out of the file.
+    assert!(!webcraft_model::file::to_json(doc.site()).expect("saves").contains("\"sitemap\""));
 }

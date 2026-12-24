@@ -293,7 +293,7 @@ fn print_torrc_quotes_what_tor_would_misread_and_refuses_what_it_cannot_write() 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_design_with_an_onion_mirror_is_served_as_both_from_one_data_folder() {
     let mut site: Site = from_json(CONTACT).expect("the example opens");
-    site.mirrors = vec![webcraft_model::Mirror { id: "onion".into(), name: None, profile: Profile::Onion, sign_in: None }];
+    site.mirrors = vec![webcraft_model::Mirror { id: "onion".into(), name: None, profile: Profile::Onion, sign_in: None, address: None }];
     let log = Arc::new(Mutex::new(Vec::new()));
     let onion = options("two-mirrors", &log);
     let mut clear = onion.clone();

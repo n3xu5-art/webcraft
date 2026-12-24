@@ -212,6 +212,8 @@ fn an_exported_site_with_awkward_names_reads_back() {
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,

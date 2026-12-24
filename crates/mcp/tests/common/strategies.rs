@@ -343,8 +343,9 @@ fn mirror() -> impl Strategy<Value = webcraft_model::Mirror> {
         prop::option::of("[A-Za-z ]{1,40}"),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
         prop::option::of(Just(sign_in)),
+        prop::option::of(prop::sample::select(vec!["https://example.org/".to_owned(), "http://abcdefghij.onion".to_owned()])),
     )
-        .prop_map(|(id, name, profile, sign_in)| webcraft_model::Mirror { id, name, profile, sign_in })
+        .prop_map(|(id, name, profile, sign_in, address)| webcraft_model::Mirror { id, name, profile, sign_in, address })
 }
 
 fn island_scripts() -> impl Strategy<Value = webcraft_model::IslandScripts> {
@@ -367,29 +368,34 @@ pub fn site() -> impl Strategy<Value = Site> {
             prop::collection::vec(mirror(), 0..3),
             island_scripts(),
             prop::option::of(prop::sample::select(vec!["UTC".to_owned(), "America/New_York".to_owned(), "Etc/GMT+5".to_owned()])),
+            any::<bool>(),
         ),
     )
         .prop_map(
-            |(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors, island_scripts, time_zone))| Site {
-                style_island: None,
-                fonts: Vec::new(),
-                handover,
-                designer: None,
-                handover_note: None,
-                backend: Default::default(),
-                profile,
-                canary_days,
-                island_scripts,
-                time_zone,
-                mirrors,
-                mirror: None,
-                host,
-                name,
-                lang,
-                pages,
-                breakpoints,
-                tokens,
-                theme,
+            |(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors, island_scripts, time_zone, sitemap))| {
+                Site {
+                    style_island: None,
+                    fonts: Vec::new(),
+                    handover,
+                    designer: None,
+                    handover_note: None,
+                    backend: Default::default(),
+                    profile,
+                    canary_days,
+                    island_scripts,
+                    time_zone,
+                    sitemap,
+                    version_address: None,
+                    mirrors,
+                    mirror: None,
+                    host,
+                    name,
+                    lang,
+                    pages,
+                    breakpoints,
+                    tokens,
+                    theme,
+                }
             },
         )
 }

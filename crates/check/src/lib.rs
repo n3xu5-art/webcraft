@@ -140,6 +140,25 @@ struct Run {
     summary: Summary,
 }
 
+/// What one sitemap file says: whether it is an index of other sitemaps, and each `loc`, trimmed, as it is written. `None` when it
+/// isn't XML that can be read (a DOCTYPE is refused). Nothing is fetched or resolved here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SitemapRead {
+    /// A `sitemapindex`: its addresses are other sitemaps.
+    pub index: bool,
+    /// Every `loc`'s text, in order.
+    pub locs: Vec<String>,
+}
+
+/// Reads a sitemap file's text ([`SitemapRead`]): what [`check`] reads a site's sitemap with.
+pub fn read_sitemap(body: &[u8]) -> Option<SitemapRead> {
+    let options = craft_xml::Options { doctype: craft_xml::Doctype::Reject, ..craft_xml::Options::default() };
+    let root = options.parse(body).ok()?;
+    let index = root.is(craft_xml::Local("sitemapindex"));
+    let locs = root.find_all(craft_xml::Local("loc")).map(|loc| loc.text().trim().to_owned()).collect();
+    Some(SitemapRead { index, locs })
+}
+
 impl Run {
     fn new(options: Options, start: &Url) -> Run {
         Run {
@@ -221,12 +240,10 @@ impl Run {
             if !(200..300).contains(&reply.status) || reply.truncated {
                 continue;
             }
-            let options = craft_xml::Options { doctype: craft_xml::Doctype::Reject, ..craft_xml::Options::default() };
-            let Ok(root) = options.parse(&reply.body) else { continue };
-            let index = root.is(craft_xml::Local("sitemapindex"));
-            for loc in root.find_all(craft_xml::Local("loc")) {
-                let text = loc.text();
-                let Some(mut url) = Url::parse(text.trim()).ok().filter(|u| matches!(u.scheme(), "http" | "https") && origin(u) == self.start_origin)
+            let Some(read) = read_sitemap(&reply.body) else { continue };
+            let index = read.index;
+            for text in read.locs {
+                let Some(mut url) = Url::parse(&text).ok().filter(|u| matches!(u.scheme(), "http" | "https") && origin(u) == self.start_origin)
                 else {
                     continue;
                 };

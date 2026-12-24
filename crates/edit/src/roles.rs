@@ -113,6 +113,9 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         Command::SetIslandScripts { .. } => {
             Err(protected("Whether island scripts may run when the site is served is part of the design; ask the designer to change it.".to_owned()))
         }
+        Command::SetSitemap { .. } => {
+            Err(protected("Whether the site writes a sitemap is part of the design; ask the designer to change it.".to_owned()))
+        }
         Command::SetCanaryDays { .. } => {
             Err(protected("How long the canary may age before it is called stale is part of the design; ask the designer to change it.".to_owned()))
         }

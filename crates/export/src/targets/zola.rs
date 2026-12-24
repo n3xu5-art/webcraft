@@ -121,6 +121,13 @@ fn rebased(ir: &SiteIr) -> SiteIr {
         rebase_nodes(std::slice::from_mut(&mut part.node), &pages);
     }
     ir.head = rebased_markup(&ir.head, &pages);
+    if let Some(sitemap) = &mut ir.sitemap {
+        for path in &mut sitemap.paths {
+            if let Some(file) = path.strip_prefix('/').filter(|f| !f.is_empty()) {
+                *path = address(file, &pages);
+            }
+        }
+    }
     ir
 }
 

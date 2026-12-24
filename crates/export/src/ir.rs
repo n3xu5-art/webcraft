@@ -55,6 +55,9 @@ pub struct SiteIr {
     /// The backend's files (`openapi.json`, `schemas/…`, `migrations/…`), by path from the folder of the stylesheet; none for a
     /// site without a backend (`docs/design.md` §18.5).
     pub backend_files: Vec<crate::OutFile>,
+    /// What `sitemap.xml` lists (#203e, `docs/design.md` §37.4), or `None` when the site writes none. A target writes it beside the
+    /// stylesheet, as it writes `mode.js`.
+    pub sitemap: Option<crate::sitemap::Sitemap>,
 }
 
 /// One class's declarations: a property and a value each, in the order the stylesheet writes them.

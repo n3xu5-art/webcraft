@@ -13,6 +13,8 @@ fn site() -> Site {
     Site {
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: Some(ISLAND.into()),

@@ -15,7 +15,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::providers_ok;
-use crate::{Element, Profile, Provider, Site, valid_slug};
+use crate::{Element, Profile, Provider, Site, public_address_ok, valid_slug};
 
 /// What the site itself is called among its versions. No mirror may have this id.
 pub const MAIN: &str = "main";
@@ -41,6 +41,10 @@ pub struct Mirror {
     /// The ways to sign in to this version, when they aren't the site's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<Vec<Provider>>,
+    /// Where people see this version, when it has an address (#203e, `docs/design.md` §37.4): what its sitemap's addresses start
+    /// with. Judged as a host's public address is ([`public_address_ok`]). A mirror never takes the main version's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
 }
 
 /// Why a site's mirrors can't be used; holds the sentence.
@@ -87,6 +91,11 @@ pub fn mirrors_ok(site: &Site) -> Result<(), MirrorError> {
         }
         if let Some(providers) = &m.sign_in {
             providers_ok(providers).map_err(|e| MirrorError(format!("the mirror {:?}: {e}", m.id)))?;
+        }
+        if let Some(address) = &m.address
+            && !public_address_ok(address)
+        {
+            return fail(format!("the mirror {:?}: {}", m.id, crate::PUBLIC_ADDRESS_SENTENCE));
         }
     }
     for page in &site.pages {
@@ -139,8 +148,18 @@ impl Site {
             if let Some(providers) = &m.sign_in {
                 site.backend.auth.clone_from(providers);
             }
+            site.version_address.clone_from(&m.address);
         }
         Some(site)
+    }
+
+    /// Where people see this version of the site (#203e, `docs/design.md` §37.4): a mirror's own address for a mirror's version
+    /// ([`Site::version`]), and otherwise its host's ([`HostRef::public_address`]). `None` when it has none: nothing is guessed.
+    pub fn public_address(&self) -> Option<String> {
+        if self.mirror.is_some() {
+            return self.version_address.clone();
+        }
+        self.host.as_ref().and_then(crate::HostRef::public_address)
     }
 
     /// The site as its main version is published: itself when it has no mirrors.

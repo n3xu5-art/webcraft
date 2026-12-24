@@ -30,6 +30,8 @@ fn site(days: u16) -> Site {
         canary_days: days,
         island_scripts: Default::default(),
         time_zone: None,
+        sitemap: true,
+        version_address: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,
