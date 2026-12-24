@@ -15,8 +15,6 @@ jobs:
         include:
           - { download: macos, runner: macos-15, run: 51518558164, check: packaging/macos/check.sh }
           - { download: macos, runner: macos-15-intel, run: 51518558164, check: packaging/macos/check.sh }
-          - { download: windows-x64, runner: windows-2025, run: 51518558164, check: packaging/windows/check.ps1 }
-          - { download: windows-arm64, runner: windows-11-arm, run: 51518558164, check: packaging/windows/check.ps1 }
           - { download: web, runner: ubuntu-24.04, run: 51521351812, check: packaging/web/check.sh }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
