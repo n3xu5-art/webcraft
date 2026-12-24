@@ -138,7 +138,7 @@ fn the_plain_export_is_a_form_that_posts_without_script() {
     // The text area's starting text is its content.
     assert!(html.contains(">Hello,\nI would like</textarea>"), "{html}");
     assert!(html.contains("<input type=\"hidden\" name=\"source\" value=\"contact-page\">"), "{html}");
-    assert!(html.contains("<input type=\"number\" name=\"guests\" value=\"2\" min=\"1\" max=\"12\">"), "{html}");
+    assert!(html.contains("<input type=\"number\" name=\"guests\" value=\"2\" min=\"1\" max=\"12\" step=\"any\">"), "{html}");
     assert!(html.contains("required"), "{html}");
     // No script, no handler, no wrapper the designer didn't draw.
     assert!(!html.contains("<script") && !html.contains("onsubmit") && !html.contains("<div"), "{html}");

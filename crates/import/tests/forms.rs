@@ -193,3 +193,13 @@ fn hostile_forms_never_panic_and_always_obey_the_rules() {
         assert!(!site.pages[0].body.is_empty() || html.starts_with("<option>"), "a bad form doesn't empty the page: {html}");
     }
 }
+
+#[test]
+fn a_number_field_that_takes_any_number_comes_back_unreported_and_another_step_is_reported() {
+    let step = |value: &str| {
+        let page =
+            format!("<main><form action=\"/x\" method=\"post\"><label>N <input type=\"number\" name=\"n\" step=\"{value}\"></label></form></main>");
+        mentions(&read(&page).1, "`step`", "attribute")
+    };
+    assert_eq!((step("any"), step("0.5")), (false, true));
+}
