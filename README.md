@@ -31,12 +31,14 @@ Compose files. You can leave WebCraft at any time and keep what you made.
 ### Download
 
 Builds are on the [releases page](https://github.com/n3xu5-art/webcraft/releases); if there are none there yet, build from source (below).
+The ones named "nightly" are the newest code, built every night and tried by no one: read [what that means for your files](docs/nightly.md) first.
 Each release has a `.dmg` for macOS (Apple silicon and Intel in one), a `.AppImage`, a `.flatpak` and a `.tar.gz` for Linux (x86_64 and aarch64), a `.zip`
 for Windows (x64 and arm64), and a `.zip` of the web build, with `SHA256SUMS.txt` beside them. Each desktop download holds the editor,
 `webcraft`, and the command line, `webcraft-cli`.
 
 **The alpha's builds are unsigned.** Your system will warn you the first time, because nobody has vouched for the file with a paid
-certificate. Check the download against `SHA256SUMS.txt`, then:
+certificate. Check the download against `SHA256SUMS.txt`. Releases after 0.1.0-alpha.1 also carry GitHub's proof that this repository's
+release workflow built the file: with [GitHub's command line](https://cli.github.com), run `gh attestation verify <file> -R n3xu5-art/webcraft`. Then:
 
 - **macOS:** drag WebCraft to Applications and open it once. macOS refuses; choose **Done**. Then, in System Settings, Privacy & Security,
   scroll down and choose **Open Anyway**. On macOS 14 or older you can Control-click WebCraft and choose **Open** instead.
