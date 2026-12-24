@@ -441,10 +441,7 @@ impl Writer<'_> {
             return Ok(Some(fill.starting_text(name)));
         }
         let (Some(fill), [Node::Element(only)]) = (self.fill.as_ref(), el.children.as_slice()) else { return Ok(None) };
-        match &only.data {
-            Some(Data::Hole(name)) if fill::is_hole(only) => fill.hole(name).map(Some),
-            _ => Ok(None),
-        }
+        fill.in_place(only).transpose()
     }
 
     /// Writes the children of a repeat once for each of its rows, then the link to the rows after them (WC-28b). Stops at
@@ -460,6 +457,10 @@ impl Writer<'_> {
         let mut cut = false;
         let mut heads = rows.heads.iter().peekable();
         let level = rows.level.clamp(2, 6);
+        if let (true, Some(words)) = (rows.rows.is_empty(), &rows.empty) {
+            let indent = self.indent(inner);
+            self.put(format_args!("{indent}<p>{}</p>", craft_html::escape(words)));
+        }
         for (index, (id, row)) in rows.rows.iter().enumerate() {
             if self.fill.as_ref().is_some_and(|f| self.html.len() >= f.judge.most_bytes()) {
                 cut = true;
@@ -500,11 +501,14 @@ impl Writer<'_> {
         let first = self.lines.saturating_add(1);
         let indent = self.indent(depth);
         // A hole stands for its value alone: no element is written (WC-28b).
-        if let (Some(fill), Some(Data::Hole(name))) = (self.fill.as_ref(), &el.data) {
-            let text = fill.hole(name)?;
+        if let Some(text) = self.fill.as_ref().and_then(|fill| fill.in_place(el)) {
+            let text = text?;
             if !text.is_empty() {
                 self.put(format_args!("{indent}{text}"));
             }
+            return Ok(());
+        }
+        if self.fill.as_ref().is_some_and(|fill| fill.lacks(el)) {
             return Ok(());
         }
         let mut open = format!("<{}", el.tag);

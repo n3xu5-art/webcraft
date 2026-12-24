@@ -59,9 +59,9 @@ pub fn add_sample(site: &mut Site) {
         shown_to: Some(Access::Anyone),
     });
     let mut heading = Element::new(Tag::Heading(1), "Event title");
-    heading.children.push(Element::new(Tag::Hole { name: "title".to_owned() }, ""));
+    heading.children.push(Element::new(Tag::Hole { name: "title".to_owned(), needed: false }, ""));
     let mut place = Element::new(Tag::P, "Event place");
-    place.children.push(Element::new(Tag::Hole { name: "place".to_owned() }, ""));
+    place.children.push(Element::new(Tag::Hole { name: "place".to_owned(), needed: false }, ""));
     let main = Element::new(Tag::Main, "Event").with_children(vec![heading, place]);
     site.pages.push(Page {
         slug: ITEM_PAGE.to_owned(),
@@ -180,7 +180,7 @@ fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
                     Some(g) => (heads(format), g.level),
                     None => (Vec::new(), 2),
                 };
-                out.repeats.insert(path, Rows { rows, more: false, param, heads, level });
+                out.repeats.insert(path, Rows { rows, more: false, param, heads, level, empty: None });
             }
             Tag::MonthGrid { .. } => {
                 if let Some(g) = grid(format) {

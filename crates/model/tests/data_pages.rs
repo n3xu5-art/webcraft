@@ -21,11 +21,12 @@ fn el(tag: Tag, name: &str) -> Element {
 }
 
 fn hole(name: &str) -> Element {
-    el(Tag::Hole { name: name.into() }, "")
+    el(Tag::Hole { name: name.into(), needed: false }, "")
 }
 
 fn repeat(collection: &str, children: Vec<Element>) -> Element {
-    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: Some(20), group: None }, "Rows").with_children(children)
+    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: Some(20), group: None, empty: None }, "Rows")
+        .with_children(children)
 }
 
 fn page(slug: &str, access: Access, body: Vec<Element>) -> Page {
@@ -618,10 +619,11 @@ fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&st
     el(
         Tag::Repeat {
             collection: collection.into(),
-            filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), value: value.into() }),
+            filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), by: webcraft_model::FilterBy::Value(value.into()) }),
             order: order.map(|(field, desc)| RepeatOrder { field: field.into(), desc }),
             limit: limit.into(),
             group: None,
+            empty: None,
         },
         "Rows",
     )
@@ -655,10 +657,96 @@ fn a_repeat_names_a_collection_a_filter_an_order_and_a_limit_that_make_sense() {
 }
 
 #[test]
+fn rows_are_kept_by_a_value_of_the_filters_own_when_their_field_can_hold_it() {
+    use webcraft_model::{FilterBy, Literal};
+    let of = |field: &str, value: Literal| {
+        let mut row = repeat_tag("posts", None, None, None);
+        if let Tag::Repeat { filter, .. } = &mut row.tag {
+            *filter = Some(RepeatFilter { field: field.into(), by: FilterBy::Is(value) });
+        }
+        let mut site = repeating(row, vec![]);
+        site.backend.collections[0].fields.push(Field::new("stage", FieldKind::Choice { options: vec!["New".into()] }));
+        site
+    };
+    let good = of("stage", Literal::Text("New".into()));
+    backend_ok(&good).expect("one of its choices");
+    let text = to_json(&good).expect("saves");
+    assert!(text.split_whitespace().collect::<String>().contains(r#"{"field":"stage","is":"New"}"#), "{text}");
+    assert_eq!(from_json(&text).expect("opens"), good);
+    assert!(refused(&of("stage", Literal::Text("Old".into()))).contains("a value it can't have"));
+    assert!(refused(&of("stage", Literal::Number(1.0))).contains("a value it can't have"));
+    assert!(refused(&of("ghost", Literal::Text("New".into()))).contains("isn't a field of it"));
+}
+
+#[test]
+fn a_total_counts_or_adds_up_what_its_page_may_show_outside_every_repeat() {
+    use webcraft_model::{FilterBy, Literal};
+    let total = |collection: &str, by: Option<FilterBy>, sum: Option<&str>| {
+        let filter = by.map(|by| RepeatFilter { field: "title".into(), by });
+        el(Tag::Total { collection: collection.into(), filter, sum: sum.map(str::to_owned) }, "")
+    };
+    let site = |total: Element| {
+        let mut site = repeating(el(Tag::P, "").with_children(vec![total]), vec![Field::new("wanted", text(200))]);
+        site.backend.collections[0].fields.push(Field::new("price", FieldKind::Number { min: None, max: None, whole: false }));
+        site
+    };
+    let input = |name: &str| Some(FilterBy::Value(name.into()));
+    let good = site(total("posts", None, None));
+    assert!(page_has_data(&good.pages[0]) && webcraft_model::collections_shown(&good, &good.pages[0]).contains(&"posts"));
+    for total in [
+        total("posts", None, None),
+        total("posts", input("wanted"), Some("price")),
+        total("posts", Some(FilterBy::Is(Literal::Text("a".into()))), None),
+    ] {
+        let site = site(total);
+        backend_ok(&site).unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(from_json(&to_json(&site).expect("saves")).expect("opens"), site);
+    }
+    for (total, why) in [
+        (total("ghosts", None, None), "which the site doesn't have"),
+        (total("posts", None, Some("title")), "isn't a number field of it"),
+        (total("posts", None, Some("ghost")), "isn't a number field of it"),
+        (total("posts", input("nothing"), None), "doesn't declare"),
+    ] {
+        assert!(refused(&site(total)).contains(why), "{why}");
+    }
+    let mut private = good;
+    private.backend.collections[0].shown_to = Some(Access::SignedIn);
+    assert!(refused(&private).contains("make the page at least as strict"));
+    let mut rows = repeat_tag("posts", None, None, None);
+    rows.children[0].children.push(total("posts", None, None));
+    assert!(refused(&repeating(rows, vec![])).contains("a total stands inside a repeat"));
+}
+
+#[test]
+fn words_for_no_rows_are_one_line_and_a_needed_hole_takes_one_line_with_it() {
+    let empty = |words: &str| {
+        let mut row = repeat_tag("posts", None, None, None);
+        if let Tag::Repeat { empty, .. } = &mut row.tag {
+            *empty = Some(words.into());
+        }
+        repeating(row, vec![])
+    };
+    backend_ok(&empty("Nothing yet.")).expect("words");
+    assert_eq!(file_version(&empty("Nothing yet.")), 3, "an older build would drop them");
+    for words in ["", " a", "a\nb"] {
+        assert!(refused(&empty(words)).contains("one line"), "{words:?}");
+    }
+    let needed = || el(Tag::Hole { name: "title".into(), needed: true }, "");
+    let mut row = repeat_tag("posts", None, None, None);
+    row.children = vec![el(Tag::P, "").with_text("Title: ").with_children(vec![needed()])];
+    let good = repeating(row.clone(), vec![]);
+    backend_ok(&good).expect("in a paragraph");
+    assert_eq!(file_version(&good), 3);
+    row.children = vec![needed()];
+    assert!(refused(&repeating(row, vec![])).contains("leaves out what holds it"));
+}
+
+#[test]
 fn no_repeat_stands_inside_another() {
     let inner = repeat_tag("posts", None, None, 5);
-    let outer =
-        el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(5), group: None }, "Outer").with_children(vec![inner]);
+    let outer = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(5), group: None, empty: None }, "Outer")
+        .with_children(vec![inner]);
     let why = refused(&repeating(outer, vec![]));
     assert!(why.contains("inside another repeat"), "{why}");
 }

@@ -154,7 +154,8 @@ fn kind(tag: &Tag) -> K {
         Tag::Submit => K::Submit,
         Tag::SignOut => K::SignOut,
         Tag::Island { .. } => K::Island,
-        Tag::Hole { .. } => K::Hole,
+        // A total is text from the data too, and stands where a hole does.
+        Tag::Hole { .. } | Tag::Total { .. } => K::Hole,
         Tag::Repeat { .. } => K::Repeat,
     }
 }

@@ -620,7 +620,8 @@ impl PageBuild<'_> {
         // A hole is filled by `webcraft-cli serve`, and an image whose source is one has nothing to show without it: a static
         // export writes neither (`docs/design.md` §24.1), and `check` says the page needs `serve`.
         if !self.fill
-            && (matches!(&el.tag, Tag::Hole { .. }) || matches!(&el.tag, Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_some()))
+            && (matches!(&el.tag, Tag::Hole { .. } | Tag::Total { .. })
+                || matches!(&el.tag, Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_some()))
         {
             return Ok(None);
         }
@@ -761,7 +762,8 @@ impl PageBuild<'_> {
             return None;
         }
         match &el.tag {
-            Tag::Hole { name } => Some(ir::Data::Hole(name.clone())),
+            Tag::Hole { name, needed } => Some(ir::Data::Hole { name: name.clone(), needed: *needed }),
+            Tag::Total { .. } => Some(ir::Data::Total),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
             Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
@@ -885,7 +887,7 @@ impl PageBuild<'_> {
             Tag::Markdown { .. } => "div",
             Tag::Island { .. } => "code",
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
-            Tag::Hole { .. } => "span",
+            Tag::Hole { .. } | Tag::Total { .. } => "span",
             Tag::Repeat { .. } => "div",
             // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty. Its hook for
             // `MONTH_GRID_RULES` is a data attribute, as the carousel's are, so a designer's own classes stay theirs.
@@ -1492,6 +1494,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Markdown { .. } => "markdown",
         Tag::Island { .. } => "code",
         Tag::Hole { .. } => "hole",
+        Tag::Total { .. } => "total",
         Tag::Repeat { .. } => "repeat",
         Tag::MonthGrid { .. } => "month-grid",
     }

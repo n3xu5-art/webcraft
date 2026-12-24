@@ -2854,6 +2854,50 @@
       ],
       "type": "string"
     },
+    "rowFilter": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Keeps the rows whose field equals that value.",
+          "properties": {
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "value": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page; on an item page, id or a field of its row.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Keeps the rows whose field is this, whatever the page: a value the field can hold.",
+          "properties": {
+            "field": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "is": {
+              "$ref": "#/$defs/literal"
+            }
+          },
+          "required": [
+            "field",
+            "is"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "scope": {
       "description": "Which cells a header cell heads.",
       "enum": [
@@ -3819,10 +3863,64 @@
                 "name": {
                   "description": "What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to.",
                   "type": "string"
+                },
+                "needed": {
+                  "description": "Leaves out the element that holds this hole when there is no value, so a paragraph \"Phone:\" isn't drawn with no number after it. Not directly in a repeat, main, table cell, summary or label.",
+                  "type": "boolean"
                 }
               },
               "required": [
                 "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "total"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "How many rows there are, or what a number field of theirs comes to, as text where a hole may stand, but not inside a repeat. webcraft-cli serve works it out for each visit; a static export leaves it empty.",
+              "properties": {
+                "collection": {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows are counted; the page must be at least as strict as its shownTo.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/rowFilter"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sum": {
+                  "anyOf": [
+                    {
+                      "description": "a-z first, then a-z, 0-9 and _, at most 32. A number field of the collection to add up. Left out: how many rows there are.",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "collection"
               ],
               "type": "object"
             }
@@ -3848,28 +3946,21 @@
                   "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "type": "string"
                 },
+                "empty": {
+                  "anyOf": [
+                    {
+                      "description": "The words drawn as a paragraph when there are no rows: one line, no space at either end.",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "filter": {
                   "anyOf": [
                     {
-                      "additionalProperties": false,
-                      "description": "Keeps the rows whose field equals that value.",
-                      "properties": {
-                        "field": {
-                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
-                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
-                          "type": "string"
-                        },
-                        "value": {
-                          "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page; on an item page, id or a field of its row.",
-                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "field",
-                        "value"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/rowFilter"
                     },
                     {
                       "type": "null"

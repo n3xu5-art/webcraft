@@ -3666,7 +3666,7 @@ hundreds of languages; this section takes the ones that do something for a websi
   test.
 - **#203h, podcasts (built 2026-12-24):** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
 
-## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a to WC-38d built 2026-12-24)
+## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a to WC-38e built 2026-12-24)
 
 Issue #217 asks for a sales tool. Nova's decision (2026-12-24): "Webcraft should be capable of building a CRM, we can spec and start
 building that as one of the sample/example/template/prebuild projects, of which there should be many of various levels of complexity."
@@ -3693,7 +3693,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 4 | A blog with a feed | A list that opens each post, Atom, drafts that go out, a page for the people who write | 2, and 3 for the writers' pages | Built (`samples/blog`) |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
 | 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
-| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to d); §39.6 is the rest |
+| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to e); §39.6 is the rest |
 | 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38g |
 | 9 | A tipline | The onion profile, sealing, a page for the people who read it, the offline machine | 4 | Built (`samples/tipline`) |
 | 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
@@ -3726,7 +3726,7 @@ contacts, writes down each call, and follows deals to an answer.
 | `deals` | contact, title, amount, stage (new, talking, quoted, won, lost), the day an answer is expected | `sales` |
 
 - **Pages:** the public front page and its thanks page; then, for `sales`, Requests, Contacts, one contact with their history and deals,
-  Deals by month, a Calendar, and one deal.
+  Deals by month, a Board by stage (WC-38e), a Calendar, and one deal.
 - **A contact has a page of its own** (WC-38b), opened from the list or from a deal, with an address to keep or send. Its forms, to log a
   call and to add a deal, carry the contact's id in a hidden field, and the flow reads that contact before it stores anything, so a
   form changed on its way stores nothing. (WC-38a found contacts by a code a person typed, since no list could link to a row yet.)
@@ -3755,13 +3755,11 @@ contacts, writes down each call, and follows deals to an answer.
 
 ### 39.6 What is missing for a CRM
 
-In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, and 8
-and 9 were WC-38d's; all three are built.
+In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
+9 were WC-38d's, and 10 and 11 were WC-38e's; all four are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 10 | Rows by a fixed value, counts and sums | No column of quoted deals, and no total | data pages, nodes | WC-38e |
-| 11 | Words for an empty list, and leaving out an empty value | An empty list shows nothing, and "Phone:" shows with no number | data pages | WC-38e |
 | 12 | Searching | None | data pages, SQL | WC-38f |
 | 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
 | 14 | "Mine", and today's date in a flow | No list of my deals, and no reminder that an answer is late (also the Quiet Ledger's gap 22) | nodes, data pages | WC-38g |
@@ -3830,8 +3828,20 @@ Each is one pull request with its tests, and each changes the sample to use what
   - **It tells whoever may use the form that a value is taken.** On a form anyone can send, that says who is in the list, so the guide warns
     of it. The CRM's is on a page for the team.
   - The CRM adds a deal from the deals, for a contact chosen by name, can give a deal to another contact, and keeps one contact for an email.
-- **WC-38e, the board:** a repeat filtered by a fixed value, a count and a sum as values a page can show, words for an empty list, and a line
-  left out when its value is missing. The CRM gets one column for each stage, in reading order, each with its total.
+- **WC-38e, the board (built 2026-12-24):** rows by a fixed value, counts and sums, words for an empty list, and a line left out when its value
+  is missing.
+  - **`RepeatFilter` is by a page's `value`, as before, or `is`,** a value written in the site that the field can hold. A build before this one
+    refuses the second.
+  - **`Total { collection, filter, sum }`,** where a hole may stand: how many rows there are, or what a number field of theirs comes to. SQLite
+    works it out for each visit, over every row, whatever limit the operator set on the rows drawn. A sum is written to 15 digits, so
+    80.1 and 80.2 make 160.3. Not inside a repeat, where each row would ask again.
+  - **`Repeat.empty`,** one line drawn as a paragraph when there are no rows. An empty list with no words is a fault a reader meets, so the CRM's
+    lists all have them.
+  - **`Hole.needed`** leaves out the element that holds the hole when there is no value. It is refused where that would take more than a line or
+    break what it is part of: in a repeat, `main`, a table's cell, a summary or a label.
+  - **File version 3** for the last two, since an older build would open the file and drop them.
+  - The CRM's Board has a column for each stage, in reading order, each with its count and its worth. A stage is changed on the deal's own page:
+    dragging would need a script. A contact's page adds up their deals.
 - **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of
   and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it can't.
 - **WC-38g, mine and late:** a repeat filtered by who is asking (§24.1 left it for later), and today's date as a value in a flow, so a weekly or

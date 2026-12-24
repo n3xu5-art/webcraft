@@ -301,6 +301,7 @@ async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
             "/contacts.html",
             "/deals.html",
             "/deal-add.html",
+            "/board.html",
             "/calendar.html",
             ada.as_str(),
             &format!("/contact-edit/{id}"),
@@ -474,6 +475,42 @@ async fn a_deal_is_added_for_a_contact_chosen_by_name_and_given_to_another() {
     assert_eq!(s.send(&kit, &form).await.header("location"), Some(deal.as_str()));
     assert!(s.get(&deal, &kit).await.text().contains(&format!("<a href=\"{cy}\">Cy Bell</a>")));
     assert!(!s.get(&ada, &kit).await.text().contains("Zine run"), "it moved");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn the_board_has_each_deal_under_its_stage_with_what_the_stage_is_worth() {
+    let s = crm("crm-board").await;
+    let kit = s.seller("kit").await;
+    let board = async || {
+        let page = s.get("/board.html", &kit).await;
+        s.follow_all("/board.html", &page, &kit).await;
+        // What stands under each stage's heading, up to the next one's.
+        let text = page.text().split_whitespace().collect::<Vec<_>>().join(" ");
+        text.split("<h2").skip(1).map(str::to_owned).collect::<Vec<String>>()
+    };
+    let none = board().await;
+    assert_eq!(none.len(), 5);
+    assert!(none.iter().all(|c| c.contains("None.") && c.contains("Deals: 0") && c.contains("Worth: 0")), "{none:?}");
+
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = s.hidden(&ada, &kit, "contact").await;
+    for (title, stage, amount) in [("Spring posters", "Quoted", "120.1"), ("Zine run", "Quoted", "80.2"), ("Stickers", "New", "15")] {
+        let deal = [("contact", id.as_str()), ("title", title), ("amount", amount), ("stage", stage), ("expected", "2027-02-10")];
+        assert_eq!(s.post("/deals/add", &kit, &deal).await.status, 303, "{title}");
+    }
+    let columns = board().await;
+    for (at, stage, count, worth, titles) in [(0, "New", 1, "15", vec!["Stickers"]), (2, "Quoted", 2, "200.3", vec!["Spring posters", "Zine run"])] {
+        let column = &columns[at];
+        for piece in [stage, &format!("Deals: {count}"), &format!("Worth: {worth}"), "Ada Park"].into_iter().chain(titles) {
+            assert!(column.contains(piece), "{piece} in {column}");
+        }
+        assert!(!column.contains("None."), "{column}");
+    }
+    assert!(columns[1].contains("None.") && !columns[2].contains("Stickers"), "{columns:?}");
+    // Ada's own page adds up hers, and has no line for a phone nobody wrote down.
+    let page = s.get(&ada, &kit).await.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(page.contains("Worth together: 215.3") && page.contains("Company:") && !page.contains("Phone:"), "{page}");
     s.running.stop().await;
 }
 

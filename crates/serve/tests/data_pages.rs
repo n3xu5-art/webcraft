@@ -245,15 +245,16 @@ fn filtered() -> Site {
     let thanks = site.pages.iter_mut().find(|p| p.slug == "thanks").expect("a page");
     thanks.inputs.push(webcraft_model::Field::new("wanted", FieldKind::Text { max: 100 }));
     let template = thanks.body[0].children[0].clone();
-    let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
+    let hole = Element { tag: Tag::Hole { name: "item".into(), needed: false }, text: None, children: vec![], ..template.clone() };
     let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
     let repeat = Element {
         tag: Tag::Repeat {
             collection: "orders".into(),
-            filter: Some(RepeatFilter { field: "item".into(), value: "wanted".into() }),
+            filter: Some(RepeatFilter { field: "item".into(), by: webcraft_model::FilterBy::Value("wanted".into()) }),
             order: None,
             limit: Some(10),
             group: None,
+            empty: None,
         },
         text: None,
         children: vec![line],
@@ -840,10 +841,10 @@ fn shop_with_a_list() -> Site {
     page.slug = "list".into();
     page.title = "list".into();
     let template = page.body[0].children[0].clone();
-    let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
+    let hole = Element { tag: Tag::Hole { name: "item".into(), needed: false }, text: None, children: vec![], ..template.clone() };
     let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
     let repeat = Element {
-        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: Some(10), group: None },
+        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: Some(10), group: None, empty: None },
         text: None,
         children: vec![line],
         ..template

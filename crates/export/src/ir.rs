@@ -191,7 +191,13 @@ pub struct ElementIr {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Data {
     /// A hole: the element is replaced by the value of this name, as text.
-    Hole(String),
+    Hole {
+        name: String,
+        /// The element that holds it is left out when there is no value.
+        needed: bool,
+    },
+    /// A total: the element is replaced by the number its path is given (see [`crate::fill::PageFill::totals`]).
+    Total,
     /// A repeat: the element's children are written once for each row its path is given (see [`crate::fill::PageFill`]).
     Repeat,
     /// A month grid (#206f): the element is replaced by the table its path is given (see [`crate::fill::PageFill::grids`]).

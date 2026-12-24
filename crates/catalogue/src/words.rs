@@ -218,6 +218,7 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::MonthGrid { .. } => tr("month grid"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
+        Tag::Total { .. } => tr("total"),
         Tag::Repeat { .. } => tr("repeat"),
     }
 }
