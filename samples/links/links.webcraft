@@ -1,0 +1,877 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Moth & Marrow",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Moth & Marrow: songs, shows and letters",
+        "body": [
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 40.0,
+                "wrap": false,
+                "padding": [
+                  48.0,
+                  20.0,
+                  48.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 32.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 480.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "header"
+                    },
+                    "name": "Who we are",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 1
+                        },
+                        "name": "Moth & Marrow",
+                        "text": "Moth & Marrow",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 44.0,
+                          "font": "display",
+                          "weight": 600,
+                          "lineHeight": 1.05
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "Two people, one broken organ, and songs about the last bus home.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "soft"
+                          },
+                          "fontSize": 18.0
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "nav"
+                    },
+                    "name": "Links",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "ul"
+                        },
+                        "name": "Our links",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              4.0,
+                              0.0,
+                              4.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "url",
+                                      "value": "https://example.org/moth-and-marrow/record"
+                                    }
+                                  }
+                                },
+                                "name": "Link",
+                                "text": "Hear the new record",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      20.0,
+                                      16.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "lamp"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "url",
+                                      "value": "https://example.org/moth-and-marrow/shows"
+                                    }
+                                  }
+                                },
+                                "name": "Link",
+                                "text": "See where we play next",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      20.0,
+                                      16.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "petal"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "url",
+                                      "value": "https://example.org/moth-and-marrow/shop"
+                                    }
+                                  }
+                                },
+                                "name": "Link",
+                                "text": "Buy a tape or a shirt",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      20.0,
+                                      16.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "petal"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "url",
+                                      "value": "https://example.org/moth-and-marrow/words"
+                                    }
+                                  }
+                                },
+                                "name": "Link",
+                                "text": "Read the words to every song",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      20.0,
+                                      16.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "petal"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "a",
+                                  "value": {
+                                    "href": {
+                                      "type": "url",
+                                      "value": "https://example.org/moth-and-marrow/letters"
+                                    }
+                                  }
+                                },
+                                "name": "Link",
+                                "text": "Get a letter from us each month",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      20.0,
+                                      16.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "petal"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": null,
+                                  "weight": 600
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Write to us",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 8.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Write to us",
+                        "text": "Write to us",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 20.0,
+                          "font": "display",
+                          "weight": 600
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Address",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "mailto:hello@example.org"
+                                }
+                              }
+                            },
+                            "name": "Mail link",
+                            "text": "hello@example.org",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "footer"
+                },
+                "name": "Footer",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 480.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Note",
+                    "text": "Moth & Marrow is a made-up band. Change the words, the colours and the addresses, and this page is yours.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "soft"
+                      },
+                      "fontSize": 14.0,
+                      "lineHeight": 1.5
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [
+      {
+        "id": "night",
+        "name": "Night",
+        "light": "#241629",
+        "dark": null
+      },
+      {
+        "id": "petal",
+        "name": "Petal",
+        "light": "#f3dfe6",
+        "dark": null
+      },
+      {
+        "id": "lamp",
+        "name": "Lamp",
+        "light": "#ffcf5c",
+        "dark": null
+      },
+      {
+        "id": "soft",
+        "name": "Soft",
+        "light": "#d9c3d6",
+        "dark": null
+      }
+    ],
+    "fonts": [
+      {
+        "id": "display",
+        "name": "Display",
+        "families": [
+          "Iowan Old Style",
+          "Palatino Linotype",
+          "Palatino",
+          "Georgia"
+        ],
+        "generic": "serif"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "night"
+      },
+      "text": {
+        "token": "petal"
+      },
+      "lineHeight": 1.4
+    }
+  }
+}

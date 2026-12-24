@@ -3685,7 +3685,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 
 | # | Sample | What it teaches | Tier (§17.2) | Can be built |
 |---|---|---|---|---|
-| 1 | One page: an event, or a page of links | Elements, text, colours | 1 | Now |
+| 1 | One page: a page of links, or an event | Elements, text, colours | 1 | Links built (`samples/links`); the event now |
 | 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Now |
 | 3 | A small business, with a contact form | A form, a flow, a collection | 2 | Now |
 | 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now; linking the list to each post needs WC-38b |
