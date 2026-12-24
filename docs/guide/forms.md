@@ -40,7 +40,7 @@ smallest and largest if you set them. A Validate node in the flow can check them
 
 ## Not yet
 
-- A number field can't say "whole numbers" in the form itself. Use a Validate node ([gap 12](../dogfood/quiet-ledger.md)).
+- A number field takes any number, 120.50 included. When only whole numbers will do, say so in a Validate node ([gap 12](../dogfood/quiet-ledger.md)).
 - No node joins text together, such as "A new tip, number 12" ([gap 13](../dogfood/quiet-ledger.md)).
 - A page can't yet show what a flow stored, so a form can collect but a page can't list the answers. That is under way
   ([`docs/alpha.md`](../alpha.md)).

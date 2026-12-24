@@ -840,6 +840,10 @@ impl PageBuild<'_> {
                         attrs.push((word.to_owned(), v.clone()));
                     }
                 }
+                if *kind == webcraft_model::InputKind::Number {
+                    // Without a step a browser takes whole numbers only, and refuses 120.50 before the form is sent.
+                    attrs.push(("step".to_owned(), "any".to_owned()));
+                }
                 return Ok(("input", attrs));
             }
             Tag::Textarea { name, id, required, placeholder, .. } => {

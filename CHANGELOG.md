@@ -17,6 +17,8 @@ as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft sa
 **Fixed:** `webcraft-cli serve` lost the look and the links of a page answered deeper than the front page: one row's own page, such as
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
+**Fixed:** a number field took whole numbers only in a browser, so an amount such as 120.50 couldn't be sent. It takes any number between
+its smallest and largest now; a Validate node still says when only whole numbers will do.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
