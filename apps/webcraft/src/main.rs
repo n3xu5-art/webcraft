@@ -263,6 +263,8 @@ fn main() -> eframe::Result {
     }
     let Args { open, select, width } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
+    // The person's limits against hostile files and hosts (`[limits]`, design §38), kept from here on.
+    webcraft_model::limits::install(prefs.get().limits.clone());
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(tr("WebCraft"))

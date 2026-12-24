@@ -33,8 +33,11 @@ pub const NOT_ALLOWED: &str = "Agents may not use WebCraft: turn on \"Let agents
 pub const HEADLESS: &str = "WebCraft works with agents through its open window for now; working without it waits for the suite's shared \
 folder lock (RFC-0015).";
 
-/// The longest request line the server reads: a few hundred commands with their elements.
-const MAX_LINE: usize = 4 << 20;
+/// The longest request line the server reads, by default a few hundred commands with their elements: `agents.line_bytes` in
+/// `[limits]` (`usize::MAX` for no limit).
+fn max_line() -> usize {
+    webcraft_model::limits::most(webcraft_model::limits::current().agents.line_bytes)
+}
 
 /// A control connection to one open window, shared by the calls of this session.
 type Client = Arc<Mutex<Connection>>;
@@ -205,7 +208,7 @@ impl Tools for WebTools {
 /// # Errors
 /// When reading or writing fails.
 pub fn serve(tools: WebTools, input: impl BufRead, output: impl Write) -> std::io::Result<()> {
-    let info = Info { name: "webcraft", title: "WebCraft", version: env!("CARGO_PKG_VERSION"), max_line: MAX_LINE };
+    let info = Info { name: "webcraft", title: "WebCraft", version: env!("CARGO_PKG_VERSION"), max_line: max_line() };
     let options = Options { tool_errors_as_results: true, ..Options::default() };
     Server::new(info, tools).with_options(options).serve(input, output)
 }

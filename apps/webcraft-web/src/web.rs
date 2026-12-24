@@ -8,7 +8,7 @@ use wasm_bindgen::JsCast as _;
 use webcraft_ui::{App, Prefs};
 
 use crate::browser::Browser;
-use crate::files::{MAX_SITE_BYTES, Shared, WebFiles};
+use crate::files::{Shared, WebFiles, max_site_bytes};
 use crate::prefs::{Blocked, Local, Storage, WebStore};
 
 const CANVAS_ID: &str = "webcraft_canvas";
@@ -67,6 +67,7 @@ pub fn start() {
                         Some(local) => Box::new(local),
                         None => Box::new(Blocked),
                     });
+                    webcraft_model::limits::install(prefs.get().limits.clone());
                     app.set_area_sizes(prefs.get().area_sizes());
                     app.set_simple_mode(prefs.get().simple);
                     // "auto" is the browser's language.
@@ -101,7 +102,7 @@ fn listen(host: &Rc<Host>, state: Shared, ctx: egui::Context) {
         match message {
             Message::Open { name, data } => match data {
                 // A page that sent no usable name still opens the site, under the name a new site file has.
-                FileData::Bytes(array) if f64::from(array.length()) <= MAX_SITE_BYTES as f64 => {
+                FileData::Bytes(array) if f64::from(array.length()) <= max_site_bytes() as f64 => {
                     state.borrow_mut().host_open(name.as_deref().unwrap_or("site.webcraft"), array.to_vec())
                 }
                 FileData::Bytes(_) => {

@@ -21,7 +21,8 @@ use std::time::Duration;
 
 /// The largest body a change may have.
 pub const MAX_BODY: usize = 64 * 1024;
-/// The longest path a change may name, in steps. The editor finds the element itself; this only bounds what is read.
+/// The longest path a change may name, in steps, by default. The editor finds the element itself; this only bounds what is read.
+/// `agents.path_steps` in `[limits]` is the person's own.
 pub const MAX_PATH: usize = 256;
 /// The largest request head read.
 const MAX_HEAD: usize = 8 * 1024;
@@ -254,7 +255,7 @@ fn read_change(body: &[u8]) -> Result<(String, Vec<usize>, u64, String), &'stati
     let path_text = value.get("path").and_then(serde_json::Value::as_str).ok_or("The change names no element.")?;
     let path: Vec<usize> =
         path_text.split('/').map(str::parse).collect::<Result<_, _>>().map_err(|_| "The element's path isn't one WebCraft wrote.")?;
-    if path.is_empty() || path.len() > MAX_PATH {
+    if path.is_empty() || path.len() > webcraft_model::limits::most(webcraft_model::limits::current().agents.path_steps) {
         return Err("The element's path isn't one WebCraft wrote.");
     }
     let version = value.get("version").and_then(serde_json::Value::as_u64).ok_or("The change says no version.")?;

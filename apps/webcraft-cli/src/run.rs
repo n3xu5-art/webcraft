@@ -532,8 +532,10 @@ pub fn schema(which: Which) -> Outcome {
     Ok(ExitCode::SUCCESS)
 }
 
-/// The largest translation file `strings --compare` reads.
-const MAX_CATALOG: u64 = 4 * 1024 * 1024;
+/// The largest translation file `strings --compare` reads: `files.catalog_bytes` in `[limits]` (`u64::MAX` for no limit).
+fn max_catalog() -> u64 {
+    webcraft_model::limits::most_bytes(webcraft_model::limits::current().files.catalog_bytes)
+}
 
 /// `strings [--compare FILE]`: the editor's English as a webcraft.tsv, or how a translation file compares with it.
 pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
@@ -546,8 +548,8 @@ pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
     use std::io::Read as _;
     let mut bytes = Vec::new();
     let opened = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    opened.take(MAX_CATALOG.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
-    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_CATALOG) {
+    opened.take(max_catalog().saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > max_catalog()) {
         return Err(format!("{}: the file is too big to be a translation file", file.display()));
     }
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: the file isn't UTF-8 text", file.display()))?;

@@ -37,6 +37,9 @@ pub struct Prefs {
     /// The editor's language (issue #17): `"auto"` for the system's (the browser's in the web build), else a language's code. One
     /// that isn't offered shows English.
     pub language: String,
+    /// The limits WebCraft keeps on this machine against hostile files and hosts (`[limits]`, design §38): today's values by
+    /// default, 0 for no limit. The desktop app, the web build and `webcraft-cli` read them at start.
+    pub limits: webcraft_model::limits::AppLimits,
 }
 
 /// WebCraft's agent settings before the person chooses: agents off (craft-control's own default lets them in; WebCraft asks
@@ -60,6 +63,7 @@ impl Default for Prefs {
             tour_offered: false,
             tour_step: 0,
             language: crate::i18n::AUTO.to_owned(),
+            limits: webcraft_model::limits::AppLimits::default(),
         }
     }
 }

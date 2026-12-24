@@ -9080,6 +9080,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "getrandom 0.3.4",
  "serde_json",
+ "webcraft-model",
 ]
 
 [[package]]

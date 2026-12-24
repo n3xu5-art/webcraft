@@ -8,7 +8,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::JsFuture;
 
-use crate::files::{MAX_SITE_BYTES, Shared, Surface};
+use crate::files::{Shared, Surface, max_site_bytes};
 
 pub struct Browser {
     /// The host page's bridge; `None` when nobody hosts the editor.
@@ -76,7 +76,7 @@ fn pick(state: Shared, ctx: egui::Context) -> Result<(), String> {
         let (state, ctx) = (done_state.clone(), done_ctx.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let name = craft_web_host::file_name(Some(&file.name()), "site.webcraft");
-            if file.size() > MAX_SITE_BYTES as f64 {
+            if file.size() > max_site_bytes() as f64 {
                 state.borrow_mut().pick_cancelled(Some("the file is too big to be a site".to_owned()));
             } else {
                 match JsFuture::from(file.array_buffer()).await {

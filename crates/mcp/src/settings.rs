@@ -81,3 +81,35 @@ pub fn read_agent_settings(dir: &Path) -> AgentSettings {
     let (prefs, errors) = document::deserialize_sections::<AgentPrefs>(&doc);
     if errors.iter().any(|e| e.section == SECTION) { shut } else { prefs.agents }
 }
+
+/// The one section of the settings file that holds the person's limits (`[limits]`, design §38).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct LimitPrefs {
+    pub limits: webcraft_model::limits::AppLimits,
+}
+
+impl Settings for LimitPrefs {
+    const APP_ID: &'static str = APP_ID;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
+/// What the settings file in `dir` says about limits: today's values when there is no file, or one that can't be read, parsed or
+/// understood. The defaults are the guards, so a damaged file keeps them.
+pub fn read_app_limits(dir: &Path) -> webcraft_model::limits::AppLimits {
+    let Ok(file) = std::fs::File::open(dir.join(CONFIG_FILE)) else { return Default::default() };
+    let mut text = String::new();
+    if file.take(MAX_BYTES + 1).read_to_string(&mut text).is_err() || text.len() as u64 > MAX_BYTES {
+        return Default::default();
+    }
+    let Ok(doc) = document::parse(&text) else { return Default::default() };
+    let (prefs, errors) = document::deserialize_sections::<LimitPrefs>(&doc);
+    if errors.iter().any(|e| e.section == "limits") { Default::default() } else { prefs.limits }
+}
+
+/// Reads `[limits]` from the app's settings file, when there is one, and keeps to it from here on.
+pub fn install_app_limits() {
+    if let Some(dir) = settings_dir() {
+        webcraft_model::limits::install(read_app_limits(&dir));
+    }
+}
