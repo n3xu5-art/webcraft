@@ -8,6 +8,10 @@ a minor version can change the site file or the command line, and when it does, 
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
 
+- In a dark window, the menu names and the lists in Properties are drawn for a dark window. They were almost black on almost black.
+- On Windows, `webcraft.exe` has WebCraft's icon and says its version in its Properties. The download's name now ends in
+  `-portable.zip`, the name ArtCraft Launcher looks for.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:
