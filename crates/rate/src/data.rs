@@ -6,8 +6,9 @@
 //!   fixed events in December 2026 and January 2027. The site's time zone is UTC, and no day is today, so the page is the same on every
 //!   run and the record's hash holds.
 //! - **The page** is written by the export's own writer for filled pages ([`webcraft_export::fill::render_filled`]), from the tree
-//!   `serve` builds ([`webcraft_export::site_ir_fill`]), with the rows `serve` would read: the same writer, the same escaping, the same
-//!   month layout ([`webcraft_export::fill::lay_out_month`]). Only the reading of rows from a database is left out.
+//!   `serve` builds ([`webcraft_export::site_ir_fill`], before its addresses start from the root), with the rows `serve` would read: the
+//!   same writer, the same escaping, the same month layout ([`webcraft_export::fill::lay_out_month`]). Only the reading of rows from a
+//!   database is left out.
 //! - **Month and weekday names** come from craft-i18n's CLDR data for the site's language, as `serve`'s do.
 
 use chrono::{DateTime, Datelike, NaiveDate};

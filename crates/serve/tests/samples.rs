@@ -78,6 +78,20 @@ impl Server {
         request(self.addr, "POST", path, &headers, body.as_bytes()).await
     }
 
+    /// Follows every address of the site's own that `page` holds, as a browser that was given the page at `at` would.
+    async fn follow_all(&self, at: &str, page: &Reply, cookie: &str) {
+        let text = page.text();
+        let parts = text.split([' ', '\n']).filter_map(|p| p.strip_prefix("href=\"").or_else(|| p.strip_prefix("src=\"")));
+        let found: Vec<&str> = parts.filter_map(|p| p.split('"').next()).filter(|a| !a.contains(':') && !a.starts_with(['#', '?'])).collect();
+        assert!(found.iter().any(|a| a.ends_with("style.css")), "{at}: {text}");
+        let folder = at.rsplit_once('/').map_or("", |(folder, _)| folder);
+        for address in found {
+            let whole = if address.starts_with('/') { address.to_owned() } else { format!("{folder}/{address}") };
+            let status = self.get(&whole, cookie).await.status;
+            assert_eq!(status, 200, "{address:?} on the page at {at}");
+        }
+    }
+
     async fn count(&self, table: &str) -> i64 {
         let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", self.data.join("site.db").display())).await.expect("opens");
         let sql = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{table}\""));
@@ -201,6 +215,8 @@ async fn a_contact_keeps_its_own_history_and_deals() {
     // A code names one contact, since it is how the forms find one.
     let taken = s.post("/contacts/add", &kit, &add("Another Ada", "ada-park")).await;
     assert!(taken.text().contains("That code is taken"), "{}", taken.text());
+    // The form's address is a folder down from the page that answers it.
+    s.follow_all("/contacts/add", &taken, &kit).await;
     assert_eq!(s.count("contacts").await, 2);
 
     for (code, day, note) in
@@ -253,6 +269,7 @@ async fn a_deal_is_listed_under_its_month_and_on_the_calendar() {
     assert!(month.contains("Spring posters") && !month.contains("Zine run"), "{month}");
     let link = month.split_once("href=\"/deal/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the deal");
     let deal = s.get(&format!("/deal/{link}"), &kit).await;
+    s.follow_all(&format!("/deal/{link}"), &deal, &kit).await;
     assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains("Ada Park"), "{}", deal.text());
     assert_eq!(s.get(&format!("/deal/{link}"), "").await.status, 303, "a deal's own page is for the sales team too");
     s.running.stop().await;
