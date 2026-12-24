@@ -4,6 +4,7 @@
 #   $DIST/webcraft-<version>-linux-<arch>.tar.gz    plain FHS-style tree (bin/, share/)
 #   $DIST/webcraft-<version>-linux-<arch>.AppImage  any distro with glibc >= the build host's
 #   $DIST/webcraft-<version>-linux-<arch>.AppImage.zsync  delta updates (when zsyncmake is installed)
+#   (a nightly's end in -nightly.AppImage and -nightly.AppImage.zsync)
 #
 # webcraft-cli is built and shipped next to webcraft.
 #
@@ -46,6 +47,10 @@ case "$ARCH" in
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
 BASENAME="webcraft-$VERSION-linux-$ARCH"
+# An AppImage updates itself to the newest pre-release that has a file of its own name's shape, so a nightly's
+# has another shape: nobody's alpha turns into a nightly.
+KIND=
+case "$VERSION" in *-nightly.*) KIND=-nightly ;; esac
 
 echo "==> WebCraft $VERSION for Linux $ARCH ($FORMATS; ${BINS[*]})"
 
@@ -128,7 +133,7 @@ if has appimage; then
   fi
   verify_sha256 "$APPIMAGE_RUNTIME_SHA256" "$RUNTIME"
   # Absolute, because appimagetool runs in $DIST below.
-  OUT="$(cd "$DIST" && pwd)/$BASENAME.AppImage"
+  OUT="$(cd "$DIST" && pwd)/$BASENAME$KIND.AppImage"
   APPDIR="$(cd "$APPDIR" && pwd)"
   TOOL="$(cd "$(dirname "$TOOL")" && pwd)/$(basename "$TOOL")"
   RUNTIME="$(cd "$(dirname "$RUNTIME")" && pwd)/$(basename "$RUNTIME")"
@@ -141,7 +146,7 @@ if has appimage; then
   REPO="${GITHUB_REPOSITORY:-n3xu5-art/webcraft}"
   CHANNEL=latest
   case "$VERSION" in *-*) CHANNEL=latest-pre ;; esac
-  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|$CHANNEL|webcraft-*-linux-$ARCH.AppImage.zsync"
+  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|$CHANNEL|webcraft-*-linux-$ARCH$KIND.AppImage.zsync"
   # Extract-and-run: works without FUSE (containers, CI). The output embeds the static runtime, so
   # users don't need libfuse2 either. With zsyncmake on the host appimagetool also writes the
   # .zsync, into its working directory, hence the cd.
