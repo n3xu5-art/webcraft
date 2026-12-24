@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
+let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
+shows late deals, and once a day tells its owner how many there are.
+
 ## 0.1.0-alpha.2 (2026-12-24)
 
 **Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
