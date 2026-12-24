@@ -45,11 +45,10 @@ words() {
 tell application "System Events" to tell process "WebCraft"
   set said to ""
   repeat with part in (get entire contents of window 1)
-    set said to said & (role of part)
+    -- Not every part has a name, and one can go while it is asked.
     try
-      set said to said & " " & (value of part as text)
+      set said to said & (name of part as text) & " | "
     end try
-    set said to said & " | "
   end repeat
   return said
 end tell
