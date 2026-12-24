@@ -412,8 +412,9 @@ What ArtCraft says it is going for, and what that means here:
   VectorCraft's dragon, PhotoCraft's fox, DesignCraft's cat). WebCraft's is a tarantula in that
   direction, on indigo with its web behind it, by Rebolon, who proposed WebCraft on
   storytold/artcraft#3029 (chosen by Nova, 12-23; it replaced the orb-weaver drawn 11-19). It is a
-  bitmap, 512 px at most, with no SVG; see `ATTRIBUTION.md` for its source and licence
-  (`assets/icon/`).
+  bitmap, 512 px at most, used from 48 px up. At 32 and 16 px it is a simplified redraw of the
+  same spider in its tones (SVG sources beside the PNGs), because the full drawing turns to a
+  grey shape there. See `ATTRIBUTION.md` for sources and licence (`assets/icon/`).
 
 ### 11.6 Order
 
