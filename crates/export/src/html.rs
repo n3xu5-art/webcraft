@@ -50,7 +50,7 @@ fn page_head(ir: &SiteIr, page: &PageIr) -> String {
             Syntax::Html.escape(&page.slug)
         );
     }
-    let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &extra);
+    let mut head = document_head_with(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), ir.stylesheet_href, &extra);
     if !page.body_attrs.is_empty() {
         // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
         head.truncate(head.len().saturating_sub("<body>\n".len()));
