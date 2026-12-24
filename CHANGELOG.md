@@ -9,6 +9,10 @@ a minor version can change the site file or the command line, and when it does, 
 to. A row's page can list what refers to it, and hold a form that says which row it is about. A value can come from the row a
 reference names (`contact.name`). A flow can answer with a row's own page. A build before this one refuses a site that uses these.
 
+**Changing and removing what was saved.** Two new nodes: Update changes a row's fields, and Delete removes a row, with what refers to it if
+you say so. A form on a row's page can start with what the row holds. The CRM sample uses them for contacts, deals and requests, and asks
+before it removes. A file with such a form is version 3, which a build before this one refuses.
+
 **Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
 
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published

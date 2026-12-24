@@ -45,7 +45,7 @@ Press Insert (or `/`) in the block or node view to open the library, a list you 
 
 | Group | Nodes |
 |---|---|
-| Data | Validate (check the request's fields), Store (save a row), Get (read one row), List (read rows, at most a number you set), Value (a fixed value or a request field) |
+| Data | Validate (check the request's fields), Store (save a row), Update (change a row), Delete (remove a row, and what refers to it if you say so), Get (read one row), List (read rows, at most a number you set), Value (a fixed value or a request field) |
 | Logic | If (compare two values), For each (go through a list) |
 | Respond | Answer with a page, a redirect or JSON |
 | Notify | Tell the site's owner, with a subject |
