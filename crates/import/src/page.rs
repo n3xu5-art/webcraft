@@ -7,7 +7,8 @@ use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
 use webcraft_htmlread::css::{At, Decl, Declared, Sheet};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode, Tree};
 use webcraft_model::{
-    Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme, island_source_error,
+    Alt, Colour, Element, Href, InputKind, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme,
+    island_source_error,
 };
 use webcraft_style::{Display, Resolved, Size, default_font_size, unresolve};
 
@@ -765,6 +766,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                         || n == NAME_ATTR
                         || allowed.contains(&n.as_str()) && !(n == "type" && matches!(kept.tag, Tag::Button) && v != "button")
                         || (n == "value" && matches!(kept.tag, Tag::Submit) && el.name == "input")
+                        // What export writes on every number field; any other step is the designer's, and is reported.
+                        || (n == "step" && v == "any" && matches!(kept.tag, Tag::Input { kind: InputKind::Number, .. }))
                         || hooks && HOOK_ATTRS.contains(&n.as_str());
                     if n == "style" {
                         report.add(
