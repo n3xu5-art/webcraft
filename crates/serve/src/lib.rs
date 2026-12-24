@@ -399,7 +399,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         None => None,
     };
     let local_ids: Vec<String> = service_ids.iter().filter(|id| options.service.as_ref().is_none_or(|s| s == *id)).cloned().collect();
-    let exported = webcraft_export::export_from_root(&site).map_err(|e| ServeError::new(e.to_string()))?;
+    let exported = webcraft_export::export_served(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let (files, warnings) = Files::new(&site, exported, &backend, options.assets.as_deref());
     for w in &warnings {
