@@ -1,0 +1,4082 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "The Tin Lantern",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "The Tin Lantern: what's on",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Tin Lantern link",
+                    "text": "The Tin Lantern",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "calendar"
+                        }
+                      }
+                    },
+                    "name": "Calendar link",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "crew"
+                        }
+                      }
+                    },
+                    "name": "For the crew link",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 48.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Opening words",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 1
+                        },
+                        "name": "Small room. Loud nights.",
+                        "text": "Small room. Loud nights.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 48.0,
+                          "font": "display",
+                          "lineHeight": 1.05
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "Ninety people, one bar, and a stage the height of a doorstep.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 20.0
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Two columns",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 40.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 3.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 2.0
+                              }
+                            ],
+                            "gap": 48.0,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ]
+                          }
+                        },
+                        "width": null
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "What's on",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "What's on",
+                            "text": "What's on",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "repeat",
+                              "value": {
+                                "collection": "events",
+                                "group": {
+                                  "field": "day",
+                                  "by": "month",
+                                  "level": 3
+                                }
+                              }
+                            },
+                            "name": "Events by month",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "article"
+                                },
+                                "name": "Event",
+                                "text": null,
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      16.0,
+                                      16.0,
+                                      16.0,
+                                      16.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "soot"
+                                  },
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "heading",
+                                      "value": 4
+                                    },
+                                    "name": "Title",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 20.0
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "title hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "p"
+                                    },
+                                    "name": "Day",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": {
+                                        "token": "lamp"
+                                      },
+                                      "fontSize": null,
+                                      "weight": 600
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "day"
+                                          }
+                                        },
+                                        "name": "day hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "p"
+                                    },
+                                    "name": "Doors",
+                                    "text": "Doors: ",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "doors"
+                                          }
+                                        },
+                                        "name": "doors hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "p"
+                                    },
+                                    "name": "Price",
+                                    "text": "Price: ",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "price"
+                                          }
+                                        },
+                                        "name": "price hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "Letter",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "Hear about new nights",
+                            "text": "Hear about new nights",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "One letter at the start of each month, with everything we've booked.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "form",
+                              "value": {
+                                "action": "/letter",
+                                "flow": "join_letter"
+                              }
+                            },
+                            "name": "Letter form",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 16.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "label",
+                                  "value": {}
+                                },
+                                "name": "Your email label",
+                                "text": "Your email",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      0.0,
+                                      0.0,
+                                      0.0,
+                                      0.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "start"
+                                  }
+                                },
+                                "width": {
+                                  "type": "max",
+                                  "value": 480.0
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "input",
+                                      "value": {
+                                        "kind": "email",
+                                        "name": "email",
+                                        "required": true
+                                      }
+                                    },
+                                    "name": "Your email field",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "fill"
+                                    },
+                                    "height": {
+                                      "type": "px",
+                                      "value": 44.0
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 16.0
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "submit"
+                                },
+                                "name": "Send button",
+                                "text": "Send me the letter",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      12.0,
+                                      20.0,
+                                      12.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "lamp"
+                                  },
+                                  "color": {
+                                    "token": "night"
+                                  },
+                                  "fontSize": 16.0,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Who sees this",
+                            "text": "The crew who write the letter can see your address, and nobody else. To leave, answer any letter with the word stop.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 14.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "The Tin Lantern, under the railway arch. It is made up, and so is everyone who plays there.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "calendar",
+        "title": "Calendar: The Tin Lantern",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Tin Lantern link",
+                    "text": "The Tin Lantern",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "calendar"
+                        }
+                      }
+                    },
+                    "name": "Calendar link",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "crew"
+                        }
+                      }
+                    },
+                    "name": "For the crew link",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 16.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Calendar",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 36.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Text",
+                    "text": "Choose a night to read about it.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "monthGrid",
+                      "value": {
+                        "collection": "events",
+                        "field": "day",
+                        "title": "title"
+                      }
+                    },
+                    "name": "Nights by day",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "The Tin Lantern, under the railway arch. It is made up, and so is everyone who plays there.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "night",
+        "title": "A night at The Tin Lantern",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Tin Lantern link",
+                    "text": "The Tin Lantern",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "calendar"
+                        }
+                      }
+                    },
+                    "name": "Calendar link",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "crew"
+                        }
+                      }
+                    },
+                    "name": "For the crew link",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Title",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 36.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "title"
+                          }
+                        },
+                        "name": "title hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Day",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "lamp"
+                      },
+                      "fontSize": 20.0,
+                      "weight": 600
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "day"
+                          }
+                        },
+                        "name": "day hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Doors",
+                    "text": "Doors: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "doors"
+                          }
+                        },
+                        "name": "doors hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Price",
+                    "text": "Price: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "price"
+                          }
+                        },
+                        "name": "price hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "About",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 640.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "lineHeight": 1.6
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "about"
+                          }
+                        },
+                        "name": "about hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Way back",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "calendar"
+                            }
+                          }
+                        },
+                        "name": "Back to the calendar link",
+                        "text": "Back to the calendar",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "The Tin Lantern, under the railway arch. It is made up, and so is everyone who plays there.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ],
+        "item": "events"
+      },
+      {
+        "slug": "letter-thanks",
+        "title": "Thank you: The Tin Lantern",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Tin Lantern link",
+                    "text": "The Tin Lantern",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "calendar"
+                        }
+                      }
+                    },
+                    "name": "Calendar link",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "crew"
+                        }
+                      }
+                    },
+                    "name": "For the crew link",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "You're on the list",
+                    "text": "You're on the list",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 36.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Text",
+                    "text": "The next letter comes at the start of the month.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Way back",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "index"
+                            }
+                          }
+                        },
+                        "name": "Back to what's on link",
+                        "text": "Back to what's on",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "The Tin Lantern, under the railway arch. It is made up, and so is everyone who plays there.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "crew",
+        "title": "For the crew: The Tin Lantern",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  12.0,
+                  20.0,
+                  12.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Main navigation",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "row",
+                    "gap": 20.0,
+                    "wrap": true,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "center"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "index"
+                        }
+                      }
+                    },
+                    "name": "The Tin Lantern link",
+                    "text": "The Tin Lantern",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "calendar"
+                        }
+                      }
+                    },
+                    "name": "Calendar link",
+                    "text": "Calendar",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "page",
+                          "value": "crew"
+                        }
+                      }
+                    },
+                    "name": "For the crew link",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          0.0,
+                          8.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null,
+                      "weight": 700
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 40.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "For the crew",
+                    "text": "For the crew",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 36.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Add a night",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Add a night",
+                        "text": "Add a night",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "form",
+                          "value": {
+                            "action": "/nights",
+                            "flow": "add_night"
+                          }
+                        },
+                        "name": "Night form",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Who is playing label",
+                            "text": "Who is playing",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "text",
+                                    "name": "title",
+                                    "required": true
+                                  }
+                                },
+                                "name": "Who is playing field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Day label",
+                            "text": "Day",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "date",
+                                    "name": "day",
+                                    "required": true
+                                  }
+                                },
+                                "name": "Day field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Doors open at label",
+                            "text": "Doors open at",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "text",
+                                    "name": "doors",
+                                    "required": true
+                                  }
+                                },
+                                "name": "Doors open at field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "Price label",
+                            "text": "Price",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "text",
+                                    "name": "price",
+                                    "required": true
+                                  }
+                                },
+                                "name": "Price field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "About them (leave empty if you like) label",
+                            "text": "About them (leave empty if you like)",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "textarea",
+                                  "value": {
+                                    "name": "about"
+                                  }
+                                },
+                                "name": "About them (leave empty if you like) field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 140.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "submit"
+                            },
+                            "name": "Send button",
+                            "text": "Add this night",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  12.0,
+                                  20.0,
+                                  12.0,
+                                  20.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "lamp"
+                              },
+                              "color": {
+                                "token": "night"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Letter list",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Who gets the letter",
+                        "text": "Who gets the letter",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "letter"
+                          }
+                        },
+                        "name": "Addresses",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Address",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "email"
+                                  }
+                                },
+                                "name": "email hole",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "signOut"
+                    },
+                    "name": "Sign out button",
+                    "text": "Sign out",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "soot"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "The Tin Lantern, under the railway arch. It is made up, and so is everyone who plays there.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "crew"
+        }
+      }
+    ],
+    "breakpoints": [
+      {
+        "id": "wide",
+        "minWidth": 800.0
+      }
+    ],
+    "tokens": [
+      {
+        "id": "night",
+        "name": "Night",
+        "light": "#15131c",
+        "dark": null
+      },
+      {
+        "id": "soot",
+        "name": "Soot",
+        "light": "#26222f",
+        "dark": null
+      },
+      {
+        "id": "bone",
+        "name": "Bone",
+        "light": "#f2ead8",
+        "dark": null
+      },
+      {
+        "id": "lamp",
+        "name": "Lamp",
+        "light": "#ffb84d",
+        "dark": null
+      }
+    ],
+    "fonts": [
+      {
+        "id": "display",
+        "name": "Display",
+        "families": [
+          "Impact",
+          "Haettenschweiler",
+          "Arial Narrow"
+        ],
+        "generic": "sans-serif"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "night"
+      },
+      "text": {
+        "token": "bone"
+      },
+      "lineHeight": 1.5
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "events",
+          "fields": [
+            {
+              "name": "title",
+              "kind": {
+                "type": "text",
+                "max": 120
+              },
+              "required": true
+            },
+            {
+              "name": "day",
+              "kind": {
+                "type": "date"
+              },
+              "required": true
+            },
+            {
+              "name": "doors",
+              "kind": {
+                "type": "text",
+                "max": 60
+              },
+              "required": true
+            },
+            {
+              "name": "price",
+              "kind": {
+                "type": "text",
+                "max": 60
+              },
+              "required": true
+            },
+            {
+              "name": "about",
+              "kind": {
+                "type": "longText",
+                "max": 2000
+              }
+            }
+          ],
+          "shownTo": {
+            "type": "anyone"
+          }
+        },
+        {
+          "name": "letter",
+          "fields": [
+            {
+              "name": "email",
+              "kind": {
+                "type": "email"
+              },
+              "required": true
+            }
+          ],
+          "shownTo": {
+            "type": "role",
+            "name": "crew"
+          }
+        }
+      ],
+      "flows": [
+        {
+          "id": "add_night",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "title",
+                    "kind": {
+                      "type": "text",
+                      "max": 120
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "day",
+                    "kind": {
+                      "type": "date"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "doors",
+                    "kind": {
+                      "type": "text",
+                      "max": 60
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "price",
+                    "kind": {
+                      "type": "text",
+                      "max": 60
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "about",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    }
+                  }
+                ]
+              },
+              "inputs": {
+                "about": {
+                  "node": "trigger",
+                  "output": "about"
+                },
+                "day": {
+                  "node": "trigger",
+                  "output": "day"
+                },
+                "doors": {
+                  "node": "trigger",
+                  "output": "doors"
+                },
+                "price": {
+                  "node": "trigger",
+                  "output": "price"
+                },
+                "title": {
+                  "node": "trigger",
+                  "output": "title"
+                }
+              },
+              "next": {
+                "next": "store"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "events"
+              },
+              "inputs": {
+                "about": {
+                  "node": "check",
+                  "output": "about"
+                },
+                "day": {
+                  "node": "check",
+                  "output": "day"
+                },
+                "doors": {
+                  "node": "check",
+                  "output": "doors"
+                },
+                "price": {
+                  "node": "check",
+                  "output": "price"
+                },
+                "title": {
+                  "node": "check",
+                  "output": "title"
+                }
+              },
+              "next": {
+                "next": "answer"
+              }
+            },
+            {
+              "id": "answer",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/calendar.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "crew"
+          }
+        },
+        {
+          "id": "join_letter",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "email",
+                    "kind": {
+                      "type": "email"
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "email": {
+                  "node": "trigger",
+                  "output": "email"
+                }
+              },
+              "next": {
+                "next": "find"
+              }
+            },
+            {
+              "id": "find",
+              "kind": {
+                "type": "list",
+                "collection": "letter",
+                "filter": "email",
+                "limit": 1
+              },
+              "inputs": {
+                "value": {
+                  "node": "check",
+                  "output": "email"
+                }
+              },
+              "next": {
+                "next": "known"
+              }
+            },
+            {
+              "id": "known",
+              "kind": {
+                "type": "forEach"
+              },
+              "inputs": {
+                "items": {
+                  "node": "find",
+                  "output": "items"
+                }
+              },
+              "next": {
+                "each": "already",
+                "done": "store"
+              }
+            },
+            {
+              "id": "already",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "letter-thanks"
+                }
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "letter"
+              },
+              "inputs": {
+                "email": {
+                  "node": "check",
+                  "output": "email"
+                }
+              },
+              "next": {
+                "next": "thanks"
+              }
+            },
+            {
+              "id": "thanks",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "letter-thanks"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "auth": [
+        {
+          "id": "here",
+          "kind": {
+            "type": "local",
+            "signUp": "closed"
+          },
+          "label": "Sign in"
+        }
+      ],
+      "roles": [
+        "crew"
+      ]
+    },
+    "timeZone": "America/New_York"
+  }
+}

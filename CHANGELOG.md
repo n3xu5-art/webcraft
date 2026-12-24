@@ -5,6 +5,12 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
+a phone. They still take the site's own colours and letters.
+
+**Fixed:** a number field on a page refused `6.5`, and any other number with a part after the point. The browser takes them now, as the
+flow behind the form always did.
+
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
 
