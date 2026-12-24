@@ -142,7 +142,7 @@ impl Server {
         let mut fields: Vec<(String, String)> = Vec::new();
         for tag in main.split('<').filter(|t| ["input ", "select ", "option ", "textarea "].iter().any(|start| t.starts_with(start))) {
             // What a text area starts with stands in it, after a line break that a browser leaves out.
-            let area = || tag.strip_prefix("textarea ").and_then(|t| Some(plain(t.split_once('>')?.1.trim_start_matches('\n'))));
+            let area = || plain(tag.strip_prefix("textarea ")?.split_once('>')?.1).strip_prefix('\n').map(str::to_owned);
             let (name, value) = (read(tag, "name"), read(tag, "value").or_else(area).unwrap_or_default());
             match name {
                 Some(name) => fields.push((name, value)),
@@ -206,7 +206,7 @@ impl Server {
 
 /// An attribute's text as a browser reads it.
 fn plain(text: &str) -> String {
-    [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
+    [("&#10;", "\n"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
         .iter()
         .fold(text.to_owned(), |t, (a, b)| t.replace(a, b))
 }
@@ -498,7 +498,7 @@ async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
     let post = s.send(&kit, &form).await.header("location").expect("the post's page").to_owned();
     assert_eq!((s.count("posts").await, s.count("drafts").await, s.get(&draft, &kit).await.status), (1, 0, 404));
     let page = s.get(&post, "").await;
-    s.follow_all(&post, &page, "").await;
+    s.follow_all(&post, &page, &kit).await;
     let read = page.text().split_whitespace().collect::<Vec<_>>().join(" ");
     for shown in ["A &lt;b&gt;kettle&lt;/b&gt;", "Line one<br><br>Line", "By kit"] {
         assert!(read.contains(shown), "{shown} in {read}");
