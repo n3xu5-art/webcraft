@@ -164,7 +164,7 @@ async fn every_sample_is_served_and_has_nothing_to_mend() {
         let mut paths: Vec<String> = site.pages.iter().filter(open_page).map(|p| format!("/{}.html", p.slug)).collect();
         paths.extend(local_refs(&site).into_iter().map(|r| format!("/{}", r.file)));
         paths.push("/".to_owned());
-        let s = launch(&name, site, &file).await;
+        let s = launch(&format!("open-{name}"), site, &file).await;
         for path in paths {
             assert_eq!(s.get(&path, "").await.status, 200, "{name}: {path}");
         }
