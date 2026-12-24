@@ -11,7 +11,8 @@ failed there. The newest 14 are kept.
 - **Going back can lose work.** A nightly may add something new to the site file. An older build either refuses that file, or opens it,
   leaves out the part it doesn't know and drops it for good when you save, without telling you. Keep a copy from before you moved to a
   nightly, and open only that copy in the older build.
-- **It shares its settings with any other WebCraft on the machine:** recent files, preferences and the answer about AI agents.
+- **It shares its settings with any other WebCraft on the machine:** recent files, preferences and the answer about AI agents. The
+  Flatpak doesn't: it keeps its own.
 - **Don't run a live site on one.**
 
 ## Installing and updating
@@ -21,8 +22,8 @@ A nightly never updates by itself. To move to a newer one, download it and repla
 - **Windows:** unzip the new one, and delete the old folder. Your site files aren't in it unless you put them there.
 - **Mac:** drag it to Applications and choose Replace. It takes the place of the alpha, and macOS asks about it again, as it did the first
   time.
-- **Linux:** replace the AppImage, or let an AppImage update tool fetch only what changed. A Flatpak installs over the one you have, the
-  alpha included.
+- **Linux:** replace the AppImage, or let an AppImage update tool fetch only what changed. The Flatpak is an app of its own,
+  WebCraft Nightly: it installs over the last nightly, and beside the alpha.
 
 Help › About WebCraft says which one you have, as `webcraft-cli --version` does. These builds are unsigned, as the alpha is. `SHA256SUMS.txt` lists each
 file's checksum, and `gh attestation verify <file> -R n3xu5-art/webcraft` shows that this repository built it.
