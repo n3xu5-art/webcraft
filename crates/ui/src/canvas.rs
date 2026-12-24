@@ -388,8 +388,9 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
             Tag::Input { kind: InputKind::Checkbox, .. } => Content::Mark { round: false },
             Tag::Input { kind: InputKind::Radio, .. } => Content::Mark { round: true },
             Tag::Input { placeholder, value, .. } | Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref()),
-            Tag::Select { .. } => {
-                Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
+            Tag::Select { rows, .. } => {
+                let first = element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone());
+                Content::Choice(first.or_else(|| rows.as_ref().map(|r| r.label.clone())))
             }
             Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
             Tag::Carousel => Content::Carousel { slides: element.children.len() },

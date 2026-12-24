@@ -91,7 +91,7 @@ fn a_form_holds_labelled_fields_and_a_submit_button() {
         label(
             "Topic",
             vec![
-                field(Tag::Select { name: "t".into(), id: None, required: false, from: None })
+                field(Tag::Select { name: "t".into(), id: None, required: false, from: None, rows: None })
                     .with_children(vec![Element::new(Tag::SelectOption { value: "a".into() }, "").with_text("A")]),
             ],
         ),
@@ -134,7 +134,7 @@ fn a_form_is_never_inside_a_form() {
 fn an_option_stands_only_in_a_select_and_a_select_holds_only_options() {
     let sentence = why(vec![form(vec![Element::new(Tag::SelectOption { value: "a".into() }, "").with_text("A")])]);
     assert!(sentence.contains("an option goes directly inside a select"), "{sentence}");
-    let select = || field(Tag::Select { name: "t".into(), id: None, required: false, from: None });
+    let select = || field(Tag::Select { name: "t".into(), id: None, required: false, from: None, rows: None });
     let sentence = why(vec![form(vec![label("T", vec![select().with_children(vec![Element::new(Tag::P, "")])])])]);
     assert!(sentence.contains("a select holds only options"), "{sentence}");
 }
@@ -164,7 +164,7 @@ fn fields_and_selects_hold_no_text_and_no_children() {
     for tag in [
         input(InputKind::Text, "a"),
         Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value: None, from: None },
-        Tag::Select { name: "s".into(), id: None, required: false, from: None },
+        Tag::Select { name: "s".into(), id: None, required: false, from: None, rows: None },
     ] {
         assert!(!may_have_text(&tag));
     }
@@ -320,13 +320,21 @@ fn radios_with_one_name_form_a_group_and_nothing_else_shares_a_name() {
 #[test]
 fn an_option_has_a_value_and_words_on_one_line() {
     let select = |option: Element| {
-        form(vec![label("S", vec![field(Tag::Select { name: "s".into(), id: None, required: false, from: None }).with_children(vec![option])])])
+        form(vec![label(
+            "S",
+            vec![field(Tag::Select { name: "s".into(), id: None, required: false, from: None, rows: None }).with_children(vec![option])],
+        )])
     };
     let option = |value: &str| Element::new(Tag::SelectOption { value: value.into() }, "");
     assert_eq!(forms_ok(&site(vec![select(option("a").with_text("A"))])), Ok(()));
     assert!(forms_why(vec![select(option("a"))]).contains("needs the words a reader sees"));
     assert!(forms_why(vec![select(option("a").with_text(" A "))]).contains("needs the words a reader sees"));
-    assert!(forms_why(vec![select(option("").with_text("A"))]).contains("option's value"));
+    assert!(forms_why(vec![select(option("a\nb").with_text("A"))]).contains("option's value"));
+    // An empty value is no choice made, and only the first can be that.
+    assert_eq!(forms_ok(&site(vec![select(option("").with_text("Choose one"))])), Ok(()));
+    let mut late = select(option("a").with_text("A"));
+    late.children[0].children[0].children.push(option("").with_text("None"));
+    assert!(forms_why(vec![late]).contains("stands first"));
 }
 
 #[test]

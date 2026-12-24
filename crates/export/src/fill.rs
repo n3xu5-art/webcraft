@@ -108,6 +108,8 @@ pub struct PageFill {
     pub repeats: BTreeMap<Vec<usize>, Rows>,
     /// The month grid of the page (#206f), by its path. A grid with no entry draws nothing.
     pub grids: BTreeMap<Vec<usize>, Grid>,
+    /// The rows each choice list offers (WC-38d), by its path: each row's id and its words, in order.
+    pub options: BTreeMap<Vec<usize>, Vec<(String, String)>>,
 }
 
 /// The words of the link to the month before.
@@ -268,7 +270,9 @@ pub fn path_on_site(value: &str) -> bool {
 /// `text` as it stands in element content: escaped, and for a long text each line break written as `<br>` (a carriage return alone, or
 /// before a line feed, counts as one).
 fn text_html(shown: &Shown) -> String {
-    let escape = |text: &str| words(text).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
+    // No line of a sealed message is an ordinary word, the short last one included.
+    let whole = if shown.sealed { PART } else { LONG_WORD };
+    let escape = |text: &str| words(text, whole).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
     if !shown.long {
         return escape(&shown.text);
     }
@@ -276,14 +280,14 @@ fn text_html(shown: &Shown) -> String {
     unified.split('\n').map(escape).collect::<Vec<_>>().join("<br>")
 }
 
-/// A word of ASCII longer than this may be broken: a web address, or a line of a sealed message. Ordinary words are shorter.
+/// A word of ASCII longer than this may be broken: a web address, or a row's id. Ordinary words are shorter.
 const LONG_WORD: usize = 30;
-/// The longest part of one, which fits a phone beside its margins.
-const PART: usize = 20;
+/// The longest part of one, which fits a phone beside its margins, even in wide letters.
+const PART: usize = 16;
 
-/// `text` cut where a long word may be broken, so that it can't push the page wider than the screen. Only ASCII is counted: other
+/// `text` cut where a word longer than `whole` may be broken, so that it can't push the page wider than the screen. Only ASCII is counted: other
 /// scripts break by their own rules, and a cut could part a letter from its marks.
-fn words(text: &str) -> Vec<&str> {
+fn words(text: &str, whole: usize) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut from = 0;
     let mut end = 0;
@@ -291,7 +295,7 @@ fn words(text: &str) -> Vec<&str> {
         let start = end;
         end += word.len();
         let letters = word.trim_end_matches(|c: char| !c.is_ascii_graphic()).len();
-        if letters > LONG_WORD {
+        if letters > whole {
             for cut in (PART..letters).step_by(PART) {
                 parts.push(&text[from..start + cut]);
                 from = start + cut;
@@ -356,6 +360,19 @@ impl<'a> Filling<'a> {
         if text.is_empty() { text } else { format!("&#10;{}", escape(&text).replace('\n', "&#10;")) }
     }
 
+    /// The options of the choice list at `path`, one a line, the one that is the value of `from` chosen. A value that is no row's here (it is
+    /// gone, or the operator's limit left it out) stays chosen as itself, so a form sent as it was opened never changes it to another row.
+    pub fn option_lines(&self, path: &[usize], from: Option<&str>) -> Vec<String> {
+        let rows = self.fill.options.get(path).map(Vec::as_slice).unwrap_or_default();
+        let chosen = from.and_then(|name| self.value(name)).map(|v| v.text.as_str()).filter(|id| !id.is_empty());
+        let kept = chosen.filter(|id| !rows.iter().any(|(row, _)| row == id));
+        let line = |id: &str, words: &str| {
+            let selected = if chosen == Some(id) { " selected" } else { "" };
+            format!("<option value=\"{}\"{selected}>{}</option>", escape(id), escape(words))
+        };
+        kept.iter().map(|id| line(id, id)).chain(rows.iter().map(|(id, words)| line(id, words))).collect()
+    }
+
     /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
     /// (counted, so the caller logs it).
     pub fn attr(&mut self, hole: &crate::ir::AttrHole) -> Option<String> {
@@ -414,6 +431,19 @@ mod tests {
 
     const MESSAGE: &str = "-----BEGIN PGP MESSAGE-----\n\nwV4D+abc/1=\n=AbCd\n-----END PGP MESSAGE-----\n";
 
+    #[test]
+    fn the_row_a_choice_list_holds_stays_chosen_and_every_word_is_text() {
+        let mut fill = page(&[("who", "b", false)]);
+        let rows = |ids: &[&str]| ids.iter().map(|id| ((*id).to_owned(), format!("<{id}>"))).collect();
+        fill.options.insert(vec![0], rows(&["a", "b"]));
+        let lines = |fill: &PageFill, from| Filling::new(fill, &Nothing).option_lines(&[0], from);
+        assert_eq!(lines(&fill, Some("who")), ["<option value=\"a\">&lt;a&gt;</option>", "<option value=\"b\" selected>&lt;b&gt;</option>"]);
+        assert!(!lines(&fill, None).concat().contains("selected"));
+        // Its row isn't among them: it is kept, not changed to the first.
+        fill.options.insert(vec![0], rows(&["a"]));
+        assert_eq!(lines(&fill, Some("who"))[0], "<option value=\"b\" selected>b</option>");
+    }
+
     fn page(row: &[(&str, &str, bool)]) -> PageFill {
         let mut fill = PageFill::default();
         for (name, text, sealed) in row {
@@ -457,9 +487,11 @@ mod tests {
             assert_eq!(shown(whole), whole);
         }
         let address = format!("see https://example.org/{} soon", "a".repeat(20));
-        assert_eq!(shown(&address), "see https://example.org/<wbr>aaaaaaaaaaaaaaaaaaaa soon");
+        assert_eq!(shown(&address), "see https://example.<wbr>org/aaaaaaaaaaaa<wbr>aaaaaaaa soon");
+        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true };
+        assert_eq!(text_html(&sealed), format!("{}<wbr>{}", "a".repeat(16), "a".repeat(12)));
         // A cut never lands inside an escaped character.
-        assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(20), "&amp;".repeat(11)));
+        assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(16), "&amp;".repeat(15)));
     }
 
     #[test]

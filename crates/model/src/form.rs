@@ -277,8 +277,8 @@ pub fn select_error(name: &str, id: Option<&str>) -> Option<String> {
 /// The sentence for why an `option`'s fields can't be used, or `None`: the value the form sends, and the words the reader
 /// sees, which are the element's text.
 pub fn option_error(value: &str, text: Option<&str>) -> Option<String> {
-    if value.is_empty() || !one_line(value) || value.chars().count() > MAX_VALUE_CHARS {
-        return Some(format!("an option's value is one line of 1 to {MAX_VALUE_CHARS} characters"));
+    if !one_line(value) || value.chars().count() > MAX_VALUE_CHARS {
+        return Some(format!("an option's value is one line of at most {MAX_VALUE_CHARS} characters"));
     }
     match text {
         Some(t) if !t.trim().is_empty() && one_line(t) && t.trim() == t => None,
@@ -368,6 +368,10 @@ fn field_error(el: &Element) -> Option<String> {
             Some("a text area has a starting text or takes one from the site's data, not both".to_owned())
         }
         Tag::Textarea { name, id, placeholder, value, .. } => textarea_error(name, id.as_deref(), placeholder.as_deref(), value.as_deref()),
+        // A browser chooses the first option, so an empty one anywhere else would never be the start.
+        Tag::Select { .. } if el.children.iter().skip(1).any(|c| matches!(&c.tag, Tag::SelectOption { value } if value.is_empty())) => {
+            Some("a choice list's option with an empty value (no choice made) stands first".to_owned())
+        }
         Tag::Select { name, id, .. } => select_error(name, id.as_deref()),
         Tag::SelectOption { value } => option_error(value, el.text.as_deref()),
         _ => None,

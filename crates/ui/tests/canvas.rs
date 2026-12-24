@@ -1232,7 +1232,7 @@ fn form_controls() -> Document {
     }
     let area =
         Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None, from: None }, "Message area");
-    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false, from: None }, "Colour choice")
+    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false, from: None, rows: None }, "Colour choice")
         .with_children(vec![Element::new(Tag::SelectOption { value: "red".into() }, "Red").with_text("Red")]);
     let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![
         email,

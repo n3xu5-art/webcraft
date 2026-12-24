@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
 use webcraft_model::{
     Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Method, Node, NodeKind, Page, Port, Provider,
-    ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, Site, Tag, Trigger, backend_ok, content_ok, inputs_of, page_has_data,
-    site_has_data,
+    ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok, form_fields, inputs_of,
+    page_has_data, site_has_data,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -462,8 +462,10 @@ fn a_field_starts_from_what_it_can_hold_whole_so_a_form_sent_as_it_was_opened_ch
         Tag::Input { kind, name, id: None, required: false, placeholder: None, value, min: None, max: None, from: Some(from.into()) }
     };
     let area = |from: &str| Tag::Textarea { name: "f".into(), id: None, required: false, placeholder: None, value: None, from: Some(from.into()) };
-    let list = |from: &str| Tag::Select { name: "f".into(), id: None, required: false, from: Some(from.into()) };
-    let choices = |of: &[&str]| -> Vec<Element> { of.iter().map(|v| el(Tag::SelectOption { value: (*v).into() }, "").with_text(*v)).collect() };
+    let list = |from: &str| Tag::Select { name: "f".into(), id: None, required: false, from: Some(from.into()), rows: None };
+    let choices = |of: &[&str]| -> Vec<Element> {
+        of.iter().map(|v| el(Tag::SelectOption { value: (*v).into() }, "").with_text(format!("Is {v}").trim())).collect()
+    };
     let site = |tag: Tag| {
         let of = if matches!(tag, Tag::Select { .. }) { choices(&["New", "Won"]) } else { Vec::new() };
         about_a_post(vec![el(tag, "Field").with_children(of)], |c| {
@@ -502,8 +504,12 @@ fn a_field_starts_from_what_it_can_hold_whole_so_a_form_sent_as_it_was_opened_ch
             }
         }
     }
-    // A list of choices has one chosen always, so it needs a field that is never empty, and every choice the field may hold.
+    // A list of choices has one chosen always, so a field that may be empty needs an empty choice, and any field every choice it may hold.
     assert!(refused(&site(list("maybe"))).contains("which may be empty"));
+    let empty = about_a_post(vec![el(list("maybe"), "Field").with_children([choices(&[""]), choices(&["New"])].concat())], |c| {
+        c.fields.push(Field::new("maybe", FieldKind::Choice { options: vec!["New".into()] }));
+    });
+    backend_ok(&empty).expect("an empty choice for a value left out");
     let short = about_a_post(vec![el(list("stage"), "Field").with_children(choices(&["New"]))], |c| {
         c.fields.push(Field::new("stage", FieldKind::Choice { options: vec!["New".into(), "Won".into()] }).required());
     });
@@ -515,6 +521,56 @@ fn a_field_starts_from_what_it_can_hold_whole_so_a_form_sent_as_it_was_opened_ch
     assert_eq!((file_version(&site), from_json(&text).expect("opens")), (3, site));
     assert_eq!(from_json_up_to(&text, 2), Err(FileError::TooNew(3)));
     assert_eq!(file_version(&about_a_post(vec![el(input(I::Hidden, "id"), "")], |_| {})), 2);
+}
+
+#[test]
+fn a_choice_list_offers_rows_that_its_page_may_show_and_names_them_by_words_every_row_has() {
+    let blank = |value: &str| el(Tag::SelectOption { value: value.into() }, "").with_text("Choose one");
+    let list = |collection: &str, label: &str, from: Option<&str>, own: Vec<Element>| {
+        let rows = Some(SelectRows { collection: collection.into(), label: label.into() });
+        el(Tag::Select { name: "who".into(), id: None, required: false, from: from.map(str::to_owned), rows }, "List").with_children(own)
+    };
+    let site = |list: Element| {
+        let mut site = about_a_post(vec![list], |c| {
+            let people = || FieldKind::Ref { collection: "people".into() };
+            c.fields.extend([Field::new("by", people()).required(), Field::new("with", people())]);
+        });
+        let fields = vec![
+            Field::new("name", text(80)).required(),
+            Field::new("nick", text(80)),
+            Field::new("bio", FieldKind::LongText { max: 100 }).required(),
+        ];
+        site.backend.collections.push(Collection { name: "people".into(), fields, shown_to: Some(Access::Anyone) });
+        site
+    };
+    let good = site(list("people", "name", Some("by"), vec![]));
+    backend_ok(&good).expect("the people, by name");
+    backend_ok(&site(list("people", "name", None, vec![blank("")]))).expect("nobody first");
+    backend_ok(&site(list("people", "name", Some("with"), vec![blank("")]))).expect("maybe somebody");
+    assert!(page_has_data(&good.pages[0]) && webcraft_model::collections_shown(&good, &good.pages[0]).contains(&"people"));
+    for (list, why) in [
+        (list("ghosts", "name", None, vec![]), "which the site doesn't have"),
+        (list("people", "ghost", None, vec![]), "isn't a field of it"),
+        (list("people", "nick", None, vec![]), "must be required"),
+        (list("people", "bio", None, vec![]), "one short value"),
+        (list("people", "name", None, vec![blank("ada")]), "an empty value"),
+        (list("people", "name", Some("with"), vec![]), "which may be empty"),
+        (list("people", "name", Some("title"), vec![]), "starts from a row of \"people\""),
+        (list("people", "name", Some("id"), vec![]), "starts from a row of \"people\""),
+    ] {
+        let said = refused(&site(list));
+        assert!(said.contains(why), "{why}: {said}");
+    }
+    // The rows are shown to whoever sees the page, so it is as strict as they are.
+    let mut staff = good.clone();
+    staff.backend.collections.last_mut().expect("people").shown_to = Some(Access::SignedIn);
+    assert!(refused(&staff).contains("make the page at least as strict"));
+    staff.backend.collections.last_mut().expect("people").shown_to = None;
+    assert!(refused(&staff).contains("isn't shown to anyone"));
+
+    // What it sends is a reference, and an older build is told not to open the file.
+    assert_eq!(form_fields(&good.pages[0].body[0].children[0]).expect("fields")[0].kind, FieldKind::Ref { collection: "people".into() });
+    assert_eq!((file_version(&good), from_json(&to_json(&good).expect("saves")).expect("opens")), (3, good));
 }
 
 #[test]
@@ -922,7 +978,7 @@ fn a_hole_stands_where_text_does_and_holds_nothing_and_a_repeat_stands_where_a_d
     ])
     .expect("in a link in a paragraph");
     // Not where text may not be: a list, a table row, a select.
-    let select = el(Tag::Select { name: "s".into(), id: None, required: false, from: None }, "Parent").with_children(vec![hole("x")]);
+    let select = el(Tag::Select { name: "s".into(), id: None, required: false, from: None, rows: None }, "Parent").with_children(vec![hole("x")]);
     let bodies = [
         vec![el(Tag::Ul, "Parent").with_children(vec![hole("x")])],
         vec![el(Tag::Table, "T").with_children(vec![el(Tag::Tr, "Parent").with_children(vec![hole("x")])])],

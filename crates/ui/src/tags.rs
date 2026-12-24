@@ -53,7 +53,7 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Label"), Tag::Label { control: None }),
         (tr("Field"), field()),
         (tr("Text area"), Tag::Textarea { name: "message".to_owned(), id: None, required: false, placeholder: None, value: None, from: None }),
-        (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false, from: None }),
+        (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false, from: None, rows: None }),
         (tr("Choice"), Tag::SelectOption { value: "choice".to_owned() }),
         (tr("Send button"), Tag::Submit),
         (tr("Sign out button"), Tag::SignOut),

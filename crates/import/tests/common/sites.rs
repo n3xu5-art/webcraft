@@ -294,7 +294,7 @@ fn field_tag(variant: usize, i: usize) -> Tag {
             value: Some("One line\nand a second".into()),
             from: None,
         },
-        _ => Tag::Select { name, id: None, required: false, from: None },
+        _ => Tag::Select { name, id: None, required: false, from: None, rows: None },
     }
 }
 

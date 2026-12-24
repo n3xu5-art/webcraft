@@ -8,9 +8,10 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`links/`](links/links.webcraft) | A band's page of links | One page: headings, a list of links, colours and a font by name |
 | [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
 | [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
-| [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
-| [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
-| [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
+| [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept, read and removed on the site, a price table, a page for the people who work there |
+| [`blog/`](blog/blog.webcraft) | Two people's notes on mending things | A list that opens each post, a feed, drafts nobody else can see, pages to change and remove what is out |
+| [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add, change and remove nights |
+| [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be changed and removed, a list by month, a calendar |
 
@@ -48,24 +49,59 @@ came, and says thank you. The people who work in the shop read the messages on t
 2. Send a message from Contact.
 3. Make a code for yourself: `webcraft-cli people samples/cycles/cycles.webcraft --data cycles-data add kit --role shop`.
 4. Choose "For the shop: read messages" at the foot of a page, and make an account with that name and code.
+5. When a message is dealt with, choose "Remove the message from" under it. The page that opens asks first.
 
-What people send is in `cycles-data/site.db`, on the machine that runs it. A message can't be removed on the site yet, so don't use it with
-real people's details until it can (WC-38c in [`docs/design.md`](../docs/design.md) §39.7).
+What people send is in `cycles-data/site.db`, on the machine that runs it, and in every copy you make of that folder. A message that was
+removed stays in older copies, so delete those too when someone asks you to forget them.
+
+## The blog
+
+A front page that lists posts and opens each one, and a desk for the people who write. A post starts as a draft, which only writers can
+open. Putting it out copies it to where anyone can read it, and takes the draft away.
+
+1. Run it: `webcraft-cli serve samples/blog/blog.webcraft --data blog-data`.
+2. Make a code for yourself: `webcraft-cli people samples/blog/blog.webcraft --data blog-data add kit --role writer`.
+3. Choose "For the people who write here", and make an account with that name and code.
+4. On the desk, save a draft. Its page shows how it will look. Choose the day, then "Put it out".
+5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
+
+**The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
+says is `https://second-kettle.example.org`. Change it to yours: View › Publish, then Host details….
+
+**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
+([`docs/design.md`](../docs/design.md) §39.9).
+
+## The blog
+
+A front page that lists posts and opens each one, and a desk for the people who write. A post starts as a draft, which only writers can
+open. Putting it out copies it to where anyone can read it, and takes the draft away.
+
+1. Run it: `webcraft-cli serve samples/blog/blog.webcraft --data blog-data`.
+2. Make a code for yourself: `webcraft-cli people samples/blog/blog.webcraft --data blog-data add kit --role writer`.
+3. Choose "For the people who write here", and make an account with that name and code.
+4. On the desk, save a draft. Its page shows how it will look. Choose the day, then "Put it out".
+5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
+
+**The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
+says is `https://second-kettle.example.org`. Change it to yours in Publish, under Host details….
+
+**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
+([`docs/design.md`](../docs/design.md) §39.9).
 
 ## The venue
 
 What's on, from one collection shown three ways: a list by month, a calendar, and a page for each night. The site opens empty, so add a
-night first.
+night first. The list and the calendar both open a night's own page.
 
 1. Run it: `webcraft-cli serve samples/venue/venue.webcraft --data venue-data`.
 2. Make a code for yourself: `webcraft-cli people samples/venue/venue.webcraft --data venue-data add kit --role crew`.
 3. Choose "For the crew", make an account with that name and code, and add a night. It is on the front page and in the calendar, for anyone.
 4. On the front page, sign up for the letter. The crew see the address on their page. Signing up twice keeps it once and gives the same
    answer, so nobody can use the form to find out who is on the list.
+5. On the crew's page, change or remove a night, and take someone off the letter when they ask. Each removal asks first and is for good.
 
-**What it can't do yet:** leave out nights that have passed, link a night in the list to its page (the calendar does), or change or remove
-a night or an address on the site. So don't collect real people's addresses with it until they can be removed
-([`docs/design.md`](../docs/design.md) §39.7). WebCraft doesn't send the letter: it keeps who asked for it.
+**What it can't do yet:** leave out nights that have passed ([`docs/design.md`](../docs/design.md) §39.9). WebCraft doesn't send the letter:
+it keeps who asked for it, in `venue-data/site.db` and in every copy you make of that folder.
 
 ## The members' club
 
@@ -77,7 +113,11 @@ the name beside each entry comes from their account, never from the form.
 3. Choose "For members", make an account with the code, and write in the log.
 4. To let someone post notices, find them with `people … list`, then give them the role with `people … grant <id> keeper`.
 
-An entry can't be changed or removed on the site yet, and a member who leaves is stopped with `people … forget <id>`, not on a page.
+Members change and remove their own swims and nobody else's: the flow reads who wrote the one that is kept and compares that with who is
+asking, so the form can't talk it round. Everyone sees the links, because a page can't hide one from some of its readers yet. Keepers can take
+any swim out, and change or remove notices.
+
+A member who leaves is stopped with `people … forget <id>`, not on a page. What they wrote stays until a keeper takes it out.
 
 ## The tipline
 
@@ -92,6 +132,8 @@ away. The site has the onion profile: no script, nothing from anywhere else, and
 5. Make a code for yourself: `webcraft-cli people samples/tipline/tipline.webcraft --data tipline-data add kit --role reader`.
 6. Send a tip, open the desk, save the file, and open it with `gpg --decrypt` on the computer with the key.
 
+7. When you can read your copy, choose "Remove tip" on the desk. It goes from the server, and from its backups once those are deleted.
+
 It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing
 can't promise, and have someone who runs such services look at yours.
 
@@ -104,9 +146,9 @@ responsible for the people whose details you put in it: read where the details a
 2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
-5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal.
-6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day.
-
+5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal. Adding someone else with the same email is refused.
+6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal"
+   in Deals adds one for any contact, chosen by name.
 7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
    her. There is no undo.
 
@@ -114,4 +156,4 @@ responsible for the people whose details you put in it: read where the details a
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
 mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** search, total the deals, choose a contact from a list, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** search, total the deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

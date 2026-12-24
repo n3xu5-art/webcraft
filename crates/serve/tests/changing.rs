@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use common::{Reply, request};
+use common::{Reply, looks, request};
 use webcraft_model::file::from_json;
 use webcraft_serve::{Options, Running, start};
 
@@ -51,25 +51,6 @@ struct Server {
     running: Running,
     addr: SocketAddr,
     data: PathBuf,
-}
-
-/// Gives every element the looks a file writes out, which are nothing here.
-fn looks(v: &mut serde_json::Value) {
-    if v.get("tag").is_some() {
-        for (key, value) in
-            [("layout", r#"{"type": "flow"}"#), ("width", r#"{"type": "auto"}"#), ("height", r#"{"type": "auto"}"#), ("style", "{}"), ("at", "{}")]
-        {
-            v[key] = serde_json::from_str(value).expect("JSON");
-        }
-        if v.get("children").is_none() {
-            v["children"] = serde_json::json!([]);
-        }
-    }
-    match v {
-        serde_json::Value::Object(o) => o.values_mut().for_each(looks),
-        serde_json::Value::Array(a) => a.iter_mut().for_each(looks),
-        _ => {}
-    }
 }
 
 async fn launch(name: &str) -> Server {

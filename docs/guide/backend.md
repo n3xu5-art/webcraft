@@ -26,6 +26,7 @@ The Backend area has the list on the left, the picked flow in the middle (as blo
 2. With the collection picked, press Insert again and choose A field. Pick its kind: Text, Long text, Email, Address, Number, Yes or
    no, Date, Date and time, Choice, Reference (a row of another collection), List or Person.
 3. Set the field's limits in the inspector: longest, smallest, largest, whole numbers only, options (one per line), Required.
+   Unique says that no two rows may have the same value, such as one contact for each email.
 4. F2 renames. Delete removes, and is refused while something uses it, with the reason.
 
 ## Flows and triggers

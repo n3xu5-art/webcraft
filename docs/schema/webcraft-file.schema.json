@@ -359,6 +359,10 @@
         "required": {
           "description": "A value must be given (a text, not empty). Left out or false: it may be left out.",
           "type": "boolean"
+        },
+        "unique": {
+          "description": "Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3319,7 +3323,7 @@
               "description": "A choice among its option children, and nothing else.",
               "properties": {
                 "from": {
-                  "description": "The hole whose value is chosen to begin with, filled by webcraft-cli serve: a required choice whose options are all here.",
+                  "description": "The hole whose value is chosen to begin with, filled by webcraft-cli serve: a choice whose options are all here, or with rows a reference to a row of them. When the value may be left out, the first option has an empty value.",
                   "type": "string"
                 },
                 "id": {
@@ -3332,6 +3336,27 @@
                 },
                 "required": {
                   "type": "boolean"
+                },
+                "rows": {
+                  "additionalProperties": false,
+                  "description": "The rows it chooses among, filled by webcraft-cli serve: it sends the id of the row chosen, so its field is a reference. Its only option child is then the empty one. The page is at least as strict as the collection's shownTo.",
+                  "properties": {
+                    "collection": {
+                      "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "a-z first, then a-z, 0-9 and _, at most 32. The field whose value names the row: required, and one short value.",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "collection",
+                    "label"
+                  ],
+                  "type": "object"
                 }
               },
               "required": [
@@ -3357,9 +3382,8 @@
               "description": "One choice; only directly inside a select.",
               "properties": {
                 "value": {
-                  "description": "What the form sends. The words a reader sees are the element's text: one line, no space at either end.",
+                  "description": "What the form sends; empty for no choice made, on the first option only. The words a reader sees are the element's text: one line, no space at either end.",
                   "maxLength": 1000,
-                  "minLength": 1,
                   "type": "string"
                 }
               },

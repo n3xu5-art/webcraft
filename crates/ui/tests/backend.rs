@@ -546,6 +546,24 @@ fn the_inspector_changes_one_thing_in_one_undo_step_and_says_why_when_it_is_refu
 }
 
 #[test]
+fn a_field_is_made_unique_in_the_inspector_and_a_kind_that_cannot_be_drops_it() {
+    let mut harness = loaded();
+    let unique = |harness: &Harness<'_, App>| backend(harness).collections[0].field("email").expect("the field").unique;
+    walk_to(&mut harness, "email");
+    into_inspector(&mut harness);
+    tick(&mut harness, "Unique");
+    assert!(unique(&harness), "{}", status(&harness));
+    harness.state_mut().document_mut().undo();
+    harness.run();
+    assert!(!unique(&harness));
+    // A long text can't be unique, so it isn't offered there.
+    into_list(&mut harness);
+    walk_to(&mut harness, "message");
+    into_inspector(&mut harness);
+    assert!(has(&harness, Role::CheckBox, "Required") && !has(&harness, Role::CheckBox, "Unique"));
+}
+
+#[test]
 fn the_inspector_offers_only_the_outputs_that_fit_each_input() {
     let mut harness = loaded();
     walk_to(&mut harness, "store");

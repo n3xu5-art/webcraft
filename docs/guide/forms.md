@@ -16,7 +16,8 @@ You can make one from the form itself, as step 6 shows.
    - Name it is sent as: the name the flow sees.
    - Required, Placeholder and, for the types that have them, a starting value, a date range or a number range.
 4. For a longer answer, add a Text area (Insert › Forms › Text area). For a pick-one list, add a Choice list, then add Choices inside
-   it (Insert › Forms › Choice). The words a reader sees are each choice's Text.
+   it (Insert › Forms › Choice). The words a reader sees are each choice's Text. A first choice with no value, such as "Choose one",
+   means that nothing was chosen.
 5. Keep the Send button. A form without one can't be sent without script, and Problems says so.
 6. Pick the form. Under Sends to flow, choose a flow that a form starts, or choose A new flow…. WebCraft makes a flow with a form
    trigger, points the form at it, and shows it in Backend.

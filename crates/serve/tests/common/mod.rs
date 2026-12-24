@@ -118,3 +118,22 @@ pub fn open(key: &SignedSecretKey, sealed: &str) -> String {
     let mut open = message.decrypt(&Password::empty(), key).expect("opens");
     open.as_data_string().expect("text")
 }
+
+/// Gives every element the looks a file writes out, which are nothing here.
+pub fn looks(v: &mut Value) {
+    if v.get("tag").is_some() {
+        for (key, value) in
+            [("layout", r#"{"type": "flow"}"#), ("width", r#"{"type": "auto"}"#), ("height", r#"{"type": "auto"}"#), ("style", "{}"), ("at", "{}")]
+        {
+            v[key] = serde_json::from_str(value).expect("JSON");
+        }
+        if v.get("children").is_none() {
+            v["children"] = serde_json::json!([]);
+        }
+    }
+    match v {
+        Value::Object(o) => o.values_mut().for_each(looks),
+        Value::Array(a) => a.iter_mut().for_each(looks),
+        _ => {}
+    }
+}

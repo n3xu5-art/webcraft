@@ -204,7 +204,7 @@ fn select(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
     if el.attr("multiple").is_some() {
         say("the choice list's `multiple`".to_owned(), "WebCraft's choice lists take one choice");
     }
-    Some(Ok(Tag::Select { name, id, required: el.attr("required").is_some(), from: None }))
+    Some(Ok(Tag::Select { name, id, required: el.attr("required").is_some(), from: None, rows: None }))
 }
 
 fn option(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
@@ -212,7 +212,7 @@ fn option(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
     let words: String = collapse(&text_of(el)).unwrap_or_default();
     let value = el.attr("value").map(str::to_owned).unwrap_or_else(|| words.clone());
     let value = clean(&value).chars().take(MAX_VALUE_CHARS).collect::<String>();
-    if value.is_empty() {
+    if value.is_empty() && words.is_empty() {
         say("a choice with no value and no words".to_owned(), "there is nothing to send or to show; it was left out");
         return Some(Err("a choice needs words to show".to_owned()));
     }
@@ -260,6 +260,7 @@ enum Fix {
     DropFor,
     Rename(String),
     Words(String),
+    Value(String),
 }
 
 struct Control {
@@ -327,6 +328,18 @@ pub(crate) fn repair(file: &str, body: &mut [Element], report: &mut Report) {
                 }
                 _ => {}
             }
+        }
+        // An empty value is no choice made, and only the first choice can be that.
+        if let (Tag::SelectOption { value }, Some(words)) = (&el.tag, &el.text)
+            && value.is_empty()
+            && path.last().is_some_and(|at| *at > 0)
+        {
+            fixes.push((
+                path.clone(),
+                Fix::Value(clean(words).chars().take(MAX_VALUE_CHARS).collect()),
+                format!("the empty value of the choice {words:?}"),
+                "only the first choice of a list may have none; it sends its words".to_owned(),
+            ));
         }
         if let Tag::SelectOption { value } = &el.tag
             && option_error(value, el.text.as_deref()).is_some()
@@ -398,6 +411,7 @@ pub(crate) fn repair(file: &str, body: &mut [Element], report: &mut Report) {
             (Fix::DropFor, Tag::Label { control }) => *control = None,
             (Fix::Rename(to), Tag::Input { name, .. } | Tag::Textarea { name, .. } | Tag::Select { name, .. }) => *name = to,
             (Fix::Words(words), Tag::SelectOption { .. }) => el.text = Some(words),
+            (Fix::Value(to), Tag::SelectOption { value }) => *value = to,
             _ => continue,
         }
         report.add(file, &path, what, why);
