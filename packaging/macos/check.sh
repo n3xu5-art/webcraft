@@ -38,19 +38,28 @@ if (( windows == 0 )); then
 fi
 frame="$(ask 'get {position, size} of window 1' | tr -d ' ')"
 screencapture -x -R "$frame" "$2/app.png"
-# The window's own words: the status line says the site is open.
-said="$(osascript <<'APPLESCRIPT' || true
+# The window's own words: the status line says the site is open. The app describes its window only once something
+# has asked, so the first answers can be empty.
+words() {
+  osascript <<'APPLESCRIPT'
 tell application "System Events" to tell process "WebCraft"
   set said to ""
-  repeat with part in (entire contents of window 1)
+  repeat with part in (get entire contents of window 1)
+    -- Not every part has a name, and one can go while it is asked.
     try
-      if role of part is "AXStaticText" then set said to said & (value of part) & " | "
+      set said to said & (name of part as text) & " | "
     end try
   end repeat
   return said
 end tell
 APPLESCRIPT
-)"
+}
+said=""
+for _ in {1..6}; do
+  said="$(words || true)"
+  [[ "$said" = *"Opened: Test site"* ]] && break
+  sleep 5
+done
 echo "The window says: $said"
 [[ "$said" = *"Opened: Test site"* ]] || { echo "error: the window doesn't say that the site is open" >&2; exit 1; }
 # An editor that draws nothing is one or two flat colours.
