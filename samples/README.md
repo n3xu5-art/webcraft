@@ -13,7 +13,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add, change and remove nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
-| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be changed and removed, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
 
@@ -67,6 +67,23 @@ open. Putting it out copies it to where anyone can read it, and takes the draft 
 
 **The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
 says is `https://second-kettle.example.org`. Change it to yours: View › Publish, then Host details….
+
+**What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
+([`docs/design.md`](../docs/design.md) §39.9).
+
+## The blog
+
+A front page that lists posts and opens each one, and a desk for the people who write. A post starts as a draft, which only writers can
+open. Putting it out copies it to where anyone can read it, and takes the draft away.
+
+1. Run it: `webcraft-cli serve samples/blog/blog.webcraft --data blog-data`.
+2. Make a code for yourself: `webcraft-cli people samples/blog/blog.webcraft --data blog-data add kit --role writer`.
+3. Choose "For the people who write here", and make an account with that name and code.
+4. On the desk, save a draft. Its page shows how it will look. Choose the day, then "Put it out".
+5. Change or remove a post from the desk. A removed post is gone for good, so back up `blog-data` first if you may want it back.
+
+**The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
+says is `https://second-kettle.example.org`. Change it to yours in Publish, under Host details….
 
 **What it can't do yet:** pictures, links or headings inside a post, comments, or a title of its own for each post in the browser's tab
 ([`docs/design.md`](../docs/design.md) §39.9).

@@ -11,6 +11,9 @@ flatpak run art.n3xu5.webcraft
 flatpak run --command=webcraft-cli art.n3xu5.webcraft --help
 ```
 
+A [nightly](nightly.md)'s Flatpak is an app of its own, WebCraft Nightly (`art.n3xu5.webcraft.nightly`). It installs beside
+a release and keeps its own settings; both see the same Documents folder.
+
 A single file doesn't update itself. Updates need a repository to come from: Flathub, or one of our own.
 
 ## What it may do

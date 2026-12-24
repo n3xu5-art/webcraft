@@ -48,7 +48,7 @@ jobs:
           - { arch: aarch64, runner: ubuntu-24.04-arm }
     env:
       WEBCRAFT_VERSION: ${{ inputs.version }}
-      APP: art.n3xu5.webcraft
+      APP: ${{ contains(inputs.version, '-nightly.') && 'art.n3xu5.webcraft.nightly' || 'art.n3xu5.webcraft' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

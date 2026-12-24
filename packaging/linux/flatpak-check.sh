@@ -5,7 +5,7 @@
 # target/flatpak-check. Needs xvfb, xdotool, imagemagick and dbus. For CI: it writes a test site to
 # ~/Documents and to the home folder.
 set -euo pipefail
-APP=art.n3xu5.webcraft
+APP="${APP:-art.n3xu5.webcraft}" # or art.n3xu5.webcraft.nightly
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 if [[ "${1:-}" != inside ]]; then
