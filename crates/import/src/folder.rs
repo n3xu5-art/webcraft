@@ -3,8 +3,8 @@
 //! passes its own way of reading one file (with its size and UTF-8 checks) and says the reasons in
 //! its own words (the editor translates [`Skip::english`]).
 //!
-//! Nothing from a symbolic link or a subfolder is read, at most [`MAX_FOLDER_PAGES`] pages, and
-//! at most [`MAX_FOLDER_BYTES`] in all.
+//! Nothing from a symbolic link or a subfolder is read, at most `import.folder_pages` pages, and
+//! at most `import.folder_bytes` in all (`[limits]`; [`MAX_FOLDER_PAGES`] and [`MAX_FOLDER_BYTES`] by default).
 
 use std::fs;
 use std::path::Path;
@@ -40,8 +40,8 @@ impl Skip {
             Skip::Folder => "a folder, not read",
             Skip::SymbolicLink => "a symbolic link, not read",
             Skip::NotAFile => "not an ordinary file, not read",
-            Skip::TooManyPages => "more than 500 pages, not read",
-            Skip::TooManyFiles => "more than 2000 files, not read",
+            Skip::TooManyPages => "more pages than the limit, not read",
+            Skip::TooManyFiles => "more files than the limit, not read",
             Skip::FileTooBig => "the file is too big, not read",
             Skip::TooBig => "the files together would be too big, not read",
             Skip::NoStylesheet => "no style.css",
@@ -125,12 +125,12 @@ pub fn read_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
         }
         if is_page {
             html_files += 1;
-            if html_files > MAX_FOLDER_PAGES {
+            if html_files > crate::limits::folder_pages() {
                 skip(&mut found, name, Skip::TooManyPages);
                 continue;
             }
         }
-        if total.saturating_add(kind.len()) > MAX_FOLDER_BYTES {
+        if total.saturating_add(kind.len()) > crate::limits::folder_bytes() {
             skip(&mut found, name, Skip::TooBig);
             continue;
         }

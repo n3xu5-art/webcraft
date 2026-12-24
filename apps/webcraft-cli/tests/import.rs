@@ -126,7 +126,7 @@ fn a_folder_is_read_with_the_editors_limits() {
     let report: Value = serde_json::from_slice(&run_it.stdout).expect("json");
     assert_eq!(report["pages"], 500, "at most 500 pages");
     assert_eq!(
-        report["skipped"].as_array().map(|s| s.iter().filter(|x| x.as_str().is_some_and(|t| t.contains("more than 500 pages"))).count()),
+        report["skipped"].as_array().map(|s| s.iter().filter(|x| x.as_str().is_some_and(|t| t.contains("more pages than the limit"))).count()),
         Some(2)
     );
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");

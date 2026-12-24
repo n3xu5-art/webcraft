@@ -22,13 +22,13 @@
 //!   the stylesheet (scoped unless `is:global`). A component whose markup is a whole document is a layout
 //!   ([`Sfc::layout`]): the project follows it for a page that is nothing but the layout's tag.
 //!
-//! Input is hostile. A file over [`MAX_PARSE_BYTES`] isn't read; elements and blocks nest at most
+//! Input is hostile. A file over `import.jsx_bytes` (`[limits]`) isn't read; elements and blocks nest at most
 //! [`MAX_NESTING`] deep; no walk recurses, every loop advances, and the whole read runs on the thread `oxc`
 //! needs (`jsx::sized`), since each expression is checked by it. Nothing is run or evaluated.
 
 use std::collections::HashMap;
 
-use crate::jsx::{self, Import, Jx, MAX_NESTING, MAX_PARSE_BYTES, Span, slice};
+use crate::jsx::{self, Import, Jx, MAX_NESTING, Span, slice};
 
 /// The language of a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -386,8 +386,8 @@ fn is_blank(node: &Jx) -> bool {
 
 /// Reads a file. The error is why it can't be read as a component, as a sentence fragment.
 pub(crate) fn read(text: &str, dialect: Dialect) -> Result<Sfc, String> {
-    if text.len() > MAX_PARSE_BYTES {
-        return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
+    if text.len() > crate::limits::parse_bytes() {
+        return Err(format!("it is over {} KiB, more than is read as code", crate::limits::parse_bytes() / 1024));
     }
     jsx::sized(text.len(), || build(text, dialect))
 }

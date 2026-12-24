@@ -169,9 +169,10 @@ pub(crate) fn too_deep(text: &str) -> bool {
     false
 }
 
-/// The largest file read as code. `oxc`'s parser recurses and has no depth limit, and no cheap scan can tell
+/// The largest file read as code by default (`import.jsx_bytes` in `[limits]` is the person's own). `oxc`'s parser recurses and has no depth limit, and no cheap scan can tell
 /// every bracket inside a string, a regular expression or JSX text from one in code, so the parse runs on a
 /// thread of its own whose stack holds the deepest nesting a file this size can have (below).
+#[cfg(test)]
 pub(crate) const MAX_PARSE_BYTES: usize = 128 * 1024;
 
 /// The stack of the parsing thread: [`STACK_BASE`] and [`STACK_PER_BYTE`] for each byte of the file. Measured
@@ -183,8 +184,8 @@ const STACK_PER_BYTE: usize = 8 * 1024;
 
 /// Reads `text` as a TSX file (`tsx`) or a JSX one. The error is `oxc`'s first message.
 pub(crate) fn parse(text: &str, tsx: bool) -> Result<Parsed, String> {
-    if text.len() > MAX_PARSE_BYTES {
-        return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
+    if text.len() > crate::limits::parse_bytes() {
+        return Err(format!("it is over {} KiB, more than is read as code", crate::limits::parse_bytes() / 1024));
     }
     // Early, for files nested deeper than anyone writes; the stack below is what keeps any file safe.
     if too_deep(text) {
@@ -208,8 +209,8 @@ pub(crate) fn sized<T: Send>(len: usize, work: impl FnOnce() -> Result<T, String
 /// expression is one string literal. The error is `oxc`'s first message. It must run on a thread made by
 /// [`sized`], for a text no longer than the one that thread was sized for.
 pub(crate) fn expression(text: &str, jsx: bool) -> Result<Option<String>, String> {
-    if text.len() > MAX_PARSE_BYTES {
-        return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
+    if text.len() > crate::limits::parse_bytes() {
+        return Err(format!("it is over {} KiB, more than is read as code", crate::limits::parse_bytes() / 1024));
     }
     if too_deep(text) {
         return Err(format!("it nests more than {MAX_NESTING} brackets deep"));
@@ -735,9 +736,6 @@ pub(crate) trait Loader {
     fn followed(&mut self, _file: usize) {}
 }
 
-/// The most items of JSX looked at for one page, components that are followed included.
-const MAX_WORK: usize = 4_000_000;
-
 /// The most components inside components that are followed.
 pub(crate) const MAX_COMPONENT_DEPTH: usize = 16;
 
@@ -867,7 +865,7 @@ pub(crate) fn expand<L: Loader>(
     let mut stack = vec![Frame { iter: items.into_iter(), ctx, head: Head::Root, kids: Vec::new(), depth }];
     loop {
         let Some(top) = stack.last_mut() else { return Some(Vec::new()) };
-        let next = if st.work > MAX_WORK {
+        let next = if st.work > crate::limits::work() {
             st.truncated = true;
             None
         } else {

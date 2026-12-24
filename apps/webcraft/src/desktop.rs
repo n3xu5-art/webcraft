@@ -846,7 +846,7 @@ mod tests {
         let found = desktop().read_site_folder(&dir);
         let Ok(found) = found else { panic!("the folder reads: {found:?}") };
         assert_eq!(found.pages.len(), webcraft_import::MAX_FOLDER_PAGES);
-        assert!(found.skipped.iter().any(|s| s.starts_with("p0500.html: more than 500 pages")), "{:?}", found.skipped);
+        assert!(found.skipped.iter().any(|s| s.starts_with("p0500.html: more pages than the limit")), "{:?}", found.skipped);
     }
 
     #[test]

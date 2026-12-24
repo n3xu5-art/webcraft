@@ -206,13 +206,9 @@ pub(crate) struct Utilities {
     pub(crate) input: bool,
 }
 
-/// The most classes of one element that are looked at: a hostile page may give it any number, and each
-/// is looked at once for every width.
-const MAX_CLASSES: usize = 64;
-
-/// The classes of an `attr` value, at most [`MAX_CLASSES`].
+/// The classes of an `attr` value, at most `import.tailwind_classes` in `[limits]`.
 pub(crate) fn classes(attr: &str) -> impl Iterator<Item = &str> {
-    attr.split_ascii_whitespace().take(MAX_CLASSES)
+    attr.split_ascii_whitespace().take(crate::limits::tailwind_classes())
 }
 
 /// What a class is to the importer.

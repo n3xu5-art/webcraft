@@ -22,7 +22,7 @@ use std::rc::Rc;
 use webcraft_htmlread::{Element, Limits, Node, Tree, parse};
 use webcraft_model::{IslandSyntax, PageCode, Site, valid_slug};
 
-use crate::folder::{FolderError, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
+use crate::folder::{FolderError, Skip, Skipped, read_folder};
 use crate::jsx::{self, Ctx, Jx, Loader, Parsed, Returned, State, slice};
 use crate::page::{Island, NAME_ATTR};
 use crate::report::Report;
@@ -33,8 +33,6 @@ use crate::{ImportReport, Input, assemble, sheet};
 pub const MAX_PROJECT_FILE_BYTES: u64 = 1024 * 1024;
 /// The most files read from one project, besides `package.json`.
 pub const MAX_PROJECT_FILES: usize = 2000;
-/// The most names looked at in a project's page folders, all of them together.
-const MAX_PROJECT_ENTRIES: usize = 20_000;
 
 /// What opening a folder gives: the site, what wasn't kept, and the files that weren't read.
 pub type Opened = (Site, ImportReport, Vec<Skipped>);
@@ -165,7 +163,7 @@ fn read_manifest(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, 
 fn read_small(dir: &Path, name: &str, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<String> {
     let path = dir.join(name);
     let meta = fs::symlink_metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PROJECT_FILE_BYTES {
+    if !meta.is_file() || meta.len() > crate::limits::project_file_bytes() {
         return None;
     }
     read_file(&path).ok()
@@ -734,15 +732,15 @@ impl Project<'_> {
             }
             Stat::Folder | Stat::Other => return None,
         };
-        if self.reads >= MAX_PROJECT_FILES {
+        if self.reads >= crate::limits::project_files() {
             self.skip(rel, Skip::TooManyFiles);
             return None;
         }
-        if len > MAX_PROJECT_FILE_BYTES {
+        if len > crate::limits::project_file_bytes() {
             self.skip(rel, Skip::FileTooBig);
             return None;
         }
-        if self.bytes.saturating_add(len) > MAX_FOLDER_BYTES {
+        if self.bytes.saturating_add(len) > crate::limits::folder_bytes() {
             self.skip(rel, Skip::TooBig);
             return None;
         }
@@ -787,7 +785,7 @@ impl Project<'_> {
             let mut folders = vec![root.to_owned()];
             let mut count = 0usize;
             while let Some(folder) = folders.pop() {
-                if looked >= MAX_PROJECT_ENTRIES {
+                if looked >= crate::limits::project_entries() {
                     self.skip(&folder, Skip::TooManyFiles);
                     continue;
                 }
@@ -801,7 +799,7 @@ impl Project<'_> {
                 }
                 let Ok(entries) = fs::read_dir(self.dir.join(&folder)) else { continue };
                 // A folder of millions of names is no project: only the first ones are looked at.
-                let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+                let room = crate::limits::project_files().min(crate::limits::project_entries().saturating_sub(looked));
                 let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
                 looked = looked.saturating_add(names.len());
                 names.sort();
@@ -857,7 +855,7 @@ impl Project<'_> {
                             ),
                             Route::Page { slug, joined } => {
                                 count = count.saturating_add(1);
-                                if count > MAX_FOLDER_PAGES {
+                                if count > crate::limits::folder_pages() {
                                     self.skip(&rel, Skip::TooManyPages);
                                     continue;
                                 }
@@ -1747,13 +1745,13 @@ impl Project<'_> {
         let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
         let mut collections: BTreeSet<String> = BTreeSet::new();
         while let Some(folder) = folders.pop() {
-            if looked >= MAX_PROJECT_ENTRIES {
+            if looked >= crate::limits::project_entries() {
                 self.skip(&folder, Skip::TooManyFiles);
                 continue;
             }
             let path = if folder.is_empty() { self.dir.clone() } else { self.dir.join(&folder) };
             let Ok(entries) = fs::read_dir(&path) else { continue };
-            let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+            let room = crate::limits::project_files().min(crate::limits::project_entries().saturating_sub(looked));
             let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
             looked = looked.saturating_add(names.len());
             names.sort();
@@ -1874,7 +1872,7 @@ impl Project<'_> {
             }
             Route::Page { slug, joined } => {
                 *count = count.saturating_add(1);
-                if *count > MAX_FOLDER_PAGES {
+                if *count > crate::limits::folder_pages() {
                     self.skip(rel, Skip::TooManyPages);
                     return None;
                 }
@@ -1989,12 +1987,12 @@ impl Project<'_> {
         let mut folders = vec!["content".to_owned()];
         let mut looked = 0usize;
         while let Some(folder) = folders.pop() {
-            if looked >= MAX_PROJECT_ENTRIES {
+            if looked >= crate::limits::project_entries() {
                 self.skip(&folder, Skip::TooManyFiles);
                 continue;
             }
             let Ok(entries) = fs::read_dir(self.dir.join(&folder)) else { continue };
-            let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+            let room = crate::limits::project_files().min(crate::limits::project_entries().saturating_sub(looked));
             let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
             looked = looked.saturating_add(names.len());
             names.sort();

@@ -3497,7 +3497,17 @@ builds, outside standards, and abuse guards.
     `hashed_bytes`, `catalog_bytes`.
   - `[limits.agents]`: `line_bytes`, `path_steps`, `text_chars`, `query_chars`, `walk`, and `elements`. The caps list called
     the last one `answer_chars`, but it counts the elements of a page listed at once, not characters.
-- **Next:** `[limits]` for import (`[limits.import]`), then publishing, checking, notes, offline and parcels (D2b, D2c).
+- **Import (D2b):** `[limits.import]` holds `folder_pages`, `folder_bytes`, `project_files`, `project_file_bytes`,
+  `project_entries`, `jsx_bytes`, `work`, `css_work`, `css_classes`, `tailwind_classes` and `font_faces`.
+  - `jsx_bytes` set to 0 reads a file of any size as code. Its parsing thread is still given stack for the deepest nesting that
+    size can have, and when the machine has no room for that thread the file is skipped with a sentence. That is the hardware
+    bound.
+  - Kept fixed: how deep brackets (256), open elements (1024) and components or layouts (16) nest. Each level costs stack, and
+    past the stack the program stops rather than slows. These limits are the machine's already.
+  - The cascade's work and classes became fields of `webcraft-htmlread`'s `CssLimits` (`classes`, `cascade_work`),
+    so that crate still depends on nothing of ours. The import fills them from `[limits]`.
+  - The skip reasons no longer name a number ("more pages than the limit"), since the number is the person's.
+- **Next:** publishing, checking, notes, offline and parcels (D2c).
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 
