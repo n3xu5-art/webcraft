@@ -2104,7 +2104,20 @@
                         "name": "Back to the calendar link",
                         "text": "Back to the calendar",
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -2554,7 +2567,20 @@
                         "name": "Back to what's on link",
                         "text": "Back to what's on",
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
