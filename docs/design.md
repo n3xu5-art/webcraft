@@ -3904,7 +3904,7 @@ a phone.
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
 | 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40); the sample waits for number 2, since its bold link differs from page to page | The zine | It is repeated on each page |
-| 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
+| 5 | Fields sized to be read and tapped without being told. Built since, in WC-40 (§41); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
@@ -3955,3 +3955,32 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
 - **A part with a difference on each page,** such as a heading of its own. The one that menus want, marking the page a person is on, needs no
   difference in the file: the export knows which page it is writing. That is §39.9's number 2, and comes next.
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
+
+## 41. Fields and buttons sized to be read and tapped (issue #217, WC-40, built 2026-12-24)
+
+A browser draws a field 21 pixels tall, in 13-pixel letters. A finger misses it, and an iPhone zooms the page in when one is tapped, since its letters
+are under 16 pixels. Every sample with a form set the height, the font size and the button's padding of every field by hand, and a person who
+starts from Insert › Field got none of it.
+
+- **Decided: the stylesheet says it, once,** for a site with a field or a button that has no size of its own:
+
+  | | Before | Now |
+  |---|---|---|
+  | The letters | the browser's 13⅓ px | those of the text around it (`font: inherit`) |
+  | A one-line field, a list of choices | 21 px tall | 44 px, 10 px beside the text |
+  | A text area | 36 px | 140 px, about seven lines |
+  | A checkbox, a radio button | 13 px | 24 px |
+  | A button | 1 and 6 px around its words | 12 and 18 px |
+  | The widest any may be | as it comes | the box it is in, so none makes a phone scroll sideways |
+
+  44 pixels is WCAG 2.5.5's target and 24 is 2.5.8's.
+- **Any size the designer gives wins.** The rules are under `:where`, which weighs nothing, and each is the property the designer's own would set, so
+  there is no `min-height` that a smaller height would run into.
+- **The canvas lays out the same sizes,** from the same numbers in `webcraft_style`. Before, it drew a field's letters as the browser would, and a
+  button's (of a `button`) as the text around it, which was neither.
+- **A width isn't set.** A field is about 20 characters wide until it is told to fill its label, which is one setting and depends on the form.
+- **A carousel's buttons** keep their own rules.
+- **With Tailwind** the same rules go in its base layer. The rules of videos, audio, carousels and month grids now go there too: before, a Tailwind
+  export left them out.
+- **A site already out** looks different once it is exported or published again, where its fields had no size.
+- The nine catalogue entries whose files changed were rated again, in Chromium 158. Each came out as it was.

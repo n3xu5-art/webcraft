@@ -258,15 +258,23 @@ fn own_sheet(tailwind: bool) -> Sheet {
     let switch = format!("{}{}", webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules());
     let own = if tailwind {
         format!(
-            "{}{}{}{}{}",
+            "{}{}{}{}{}{}",
             base_rules(),
             webcraft_export::tailwind::restore_rules(),
+            webcraft_export::control_rules().replace(":where(", ":is("),
             webcraft_export::video::VIDEO_RULES,
             webcraft_export::media::MEDIA_RULES,
             switch
         )
     } else {
-        format!("{}{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, webcraft_export::media::MEDIA_RULES, switch)
+        format!(
+            "{}{}{}{}{}",
+            base_rules(),
+            webcraft_export::control_rules(),
+            webcraft_export::video::VIDEO_RULES,
+            webcraft_export::media::MEDIA_RULES,
+            switch
+        )
     };
     Sheet::parse(&own, crate::limits::css())
 }

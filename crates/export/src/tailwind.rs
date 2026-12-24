@@ -978,6 +978,9 @@ pub fn input_css(ir: &SiteIr) -> String {
         let _ = writeln!(inner, "  line-height: {v};");
     }
     inner.push_str("}\n");
+    // Preflight and what puts back the browser's own name the elements themselves, which `:where` would lose to. A utility is in a later
+    // layer, so it wins over these whatever they weigh.
+    inner.push_str(&t.kind_rules.replace(":where(", ":is("));
     for line in inner.lines() {
         if line.is_empty() {
             s.push('\n');

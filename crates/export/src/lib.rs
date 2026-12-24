@@ -17,8 +17,8 @@ use webcraft_model::{
     Align, Alt, Breakpoint, Direction, Element, Href, InputKind, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
 };
 use webcraft_style::{
-    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, cross_align, default_font_size, effective_layout, effective_width, is_replaced, main_align,
-    number, resolve,
+    AREA_HEIGHT, BUTTON_PADDING, Display, FIELD_HEIGHT, FIELD_PADDING, LINE_HEIGHT, LIST_INDENT, MARK_SIZE, Resolved, Size, cross_align,
+    default_font_size, effective_layout, effective_width, is_replaced, main_align, number, resolve,
 };
 
 pub mod assets;
@@ -1220,19 +1220,7 @@ impl Css {
             let _ = writeln!(s, "  line-height: {};", fmt_num(round_to(v, 1_000.0)));
         }
         s.push_str("}\n");
-        // Every player, written by the page or put in by `video.js`, is an `iframe` the browser would draw with a border.
-        if video::has_video(site) {
-            s.push_str(video::VIDEO_RULES);
-        }
-        if webcraft_model::has_media(site) {
-            s.push_str(media::MEDIA_RULES);
-        }
-        if webcraft_model::has_carousel(site) {
-            s.push_str(carousel::CAROUSEL_RULES);
-        }
-        if has_month_grid(site) {
-            s.push_str(MONTH_GRID_RULES);
-        }
+        s.push_str(&kind_rules(site));
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -1274,6 +1262,7 @@ impl Css {
             fonts: fonts.iter().map(|f| ir::FontIr { id: f.id.clone(), stack: f.css() }).collect(),
             faces,
             body_font: site.theme.font.clone(),
+            kind_rules: kind_rules(site),
             body_line_height: site.theme.line_height.map(|v| fmt_num(round_to(v, 1_000.0))),
         };
         (s, rules, self.declared, theming)
@@ -1447,18 +1436,77 @@ pub const MONTH_GRID_RULES: &str = "
 }
 ";
 
-/// Whether any page of `site` holds a month grid.
-fn has_month_grid(site: &Site) -> bool {
-    site.pages.iter().any(|p| {
-        let mut todo: Vec<&Element> = p.body.iter().collect();
+/// The rules of the kinds of element that need some, each for a site that has one: written after the page's rules and before the classes.
+/// Every selector is under `:where`, so any class wins.
+fn kind_rules(site: &Site) -> String {
+    let has = |wanted: fn(&Tag) -> bool| {
+        let mut todo: Vec<&Element> = site.pages.iter().flat_map(|p| &p.body).collect();
         while let Some(el) = todo.pop() {
-            if matches!(el.tag, Tag::MonthGrid { .. }) {
+            if wanted(&el.tag) {
                 return true;
             }
-            todo.extend(el.children.iter());
+            todo.extend(&el.children);
         }
         false
-    })
+    };
+    let mut rules = String::new();
+    if has(is_control) {
+        rules.push_str(&control_rules());
+    }
+    // Every player, written by the page or put in by `video.js`, is an `iframe` the browser would draw with a border.
+    for (there, text) in [
+        (video::has_video(site), video::VIDEO_RULES),
+        (webcraft_model::has_media(site), media::MEDIA_RULES),
+        (webcraft_model::has_carousel(site), carousel::CAROUSEL_RULES),
+        (has(|tag| matches!(tag, Tag::MonthGrid { .. })), MONTH_GRID_RULES),
+    ] {
+        if there {
+            rules.push_str(text);
+        }
+    }
+    rules
+}
+
+/// Whether the browser draws the element as a control, with a small font of its own.
+fn is_control(tag: &Tag) -> bool {
+    match tag {
+        Tag::Input { kind, .. } => kind.is_visible(),
+        Tag::Textarea { .. } | Tag::Select { .. } | Tag::Submit | Tag::Button | Tag::SignOut => true,
+        _ => false,
+    }
+}
+
+/// The rules of a site with fields or buttons (WC-40): the text around them for their font, which a phone doesn't zoom in on, and room for a
+/// finger. The sizes are the preview's too.
+pub fn control_rules() -> String {
+    let [block, inline] = BUTTON_PADDING;
+    format!(
+        "
+:where(input, textarea, select, button:not([data-carousel-step])) {{
+  font: inherit;
+  max-width: 100%;
+}}
+
+:where(input, select) {{
+  height: {FIELD_HEIGHT}px;
+  padding: 0 {FIELD_PADDING}px;
+}}
+
+:where(textarea) {{
+  height: {AREA_HEIGHT}px;
+  padding: {FIELD_PADDING}px;
+}}
+
+:where(input[type=\"checkbox\"], input[type=\"radio\"]) {{
+  width: {MARK_SIZE}px;
+  height: {MARK_SIZE}px;
+}}
+
+:where(button:not([data-carousel-step])) {{
+  padding: {block}px {inline}px;
+}}
+"
+    )
 }
 
 fn tag_word(tag: &Tag) -> &'static str {

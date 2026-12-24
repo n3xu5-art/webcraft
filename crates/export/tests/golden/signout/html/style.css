@@ -57,6 +57,30 @@ body {
   color: #1a1a1a;
 }
 
+:where(input, textarea, select, button:not([data-carousel-step])) {
+  font: inherit;
+  max-width: 100%;
+}
+
+:where(input, select) {
+  height: 44px;
+  padding: 0 10px;
+}
+
+:where(textarea) {
+  height: 140px;
+  padding: 10px;
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  width: 24px;
+  height: 24px;
+}
+
+:where(button:not([data-carousel-step])) {
+  padding: 12px 18px;
+}
+
 .sign-out {
   background-color: #e0e0ff;
 }

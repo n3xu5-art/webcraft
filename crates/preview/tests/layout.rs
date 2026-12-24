@@ -458,10 +458,10 @@ fn field(kind: webcraft_model::InputKind) -> Element {
     Element::new(tag, "Field")
 }
 
-/// Issue #39: each form control has a box of its own, close to the size a browser gives it with no size set, at the
-/// browser's control font (13⅓ px, not the parent's 16).
+/// Issue #39, WC-40: each form control has a box of its own, as big as the exported stylesheet makes it with no size set, in the font of the text
+/// around it.
 #[test]
-fn form_controls_take_the_browsers_own_sizes_in_flow() {
+fn form_controls_take_the_stylesheets_own_sizes_in_flow() {
     use webcraft_model::InputKind;
     let area = Element::new(Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value: None, from: None }, "Area");
     let mut short = Element::new(Tag::SelectOption { value: "a".into() }, "A");
@@ -486,21 +486,21 @@ fn form_controls_take_the_browsers_own_sizes_in_flow() {
         let p = at(&placed, path);
         (p.w, p.h)
     };
-    let font = webcraft_preview::CONTROL_FONT_SIZE;
-    assert_eq!(size(&[0, 0]), (153.0, 21.0), "a one-line field");
-    assert_eq!(size(&[0, 1]), (182.0, 36.0), "a text area");
+    let font = 16.0;
+    assert_eq!(size(&[0, 0]), (272.0, 44.0), "a one-line field");
+    assert_eq!(size(&[0, 1]), (243.0, 140.0), "a text area");
     // FixedMeasure: each character is half the font size wide; "Light green" is the longest choice.
     let (w, h) = size(&[0, 2]);
-    assert!((w - (11.0 * font / 2.0 + 24.0)).abs() < 0.01 && h == 21.0, "a list of choices: {w}x{h}");
-    assert_eq!(size(&[0, 3]), (13.0, 13.0), "a checkbox");
+    assert!((w - (11.0 * font / 2.0 + 42.0)).abs() < 0.01 && h == 44.0, "a list of choices: {w}x{h}");
+    assert_eq!(size(&[0, 3]), (24.0, 24.0), "a checkbox");
     assert_eq!(size(&[0, 4]), (0.0, 0.0), "a hidden field draws nothing");
     let send = at(&placed, &[0, 5]);
-    assert!((send.w - (4.0 * font / 2.0 + 16.0)).abs() < 0.01, "a button is as wide as its words: {}", send.w);
+    assert!((send.w - (4.0 * font / 2.0 + 40.0)).abs() < 0.01, "a button is as wide as its words: {}", send.w);
     assert!(send.h > 0.0 && send.font_size == font);
     // The choices are inside the list and have no box of their own.
     assert!(placed.iter().all(|p| p.path.len() < 3), "{:?}", placed.iter().map(|p| &p.path).collect::<Vec<_>>());
     // One under another, each with the room the one above takes.
-    assert!(at(&placed, &[0, 1]).y >= at(&placed, &[0, 0]).y + 21.0);
+    assert!(at(&placed, &[0, 1]).y >= at(&placed, &[0, 0]).y + 44.0);
 }
 
 /// In a column whose items stretch, a field is as wide as the column, as in a browser.
@@ -513,7 +513,7 @@ fn a_field_in_a_stretching_column_is_as_wide_as_the_column() {
     let site = one_page(vec![column]);
     let placed = layout_page(&site, 0, 400.0, &FixedMeasure).expect("lays out");
     let f = at(&placed, &[0, 0]);
-    assert_eq!((f.w, f.h), (400.0, 21.0));
+    assert_eq!((f.w, f.h), (400.0, 44.0));
 }
 
 #[test]
