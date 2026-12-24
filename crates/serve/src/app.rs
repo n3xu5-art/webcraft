@@ -330,11 +330,63 @@ impl AppState {
     }
 }
 
-pub(crate) fn html_page(title: &str, message: &str) -> String {
-    let (title, message) = (craft_html::escape(title), craft_html::escape(message));
+/// The stylesheet of the pages `serve` writes itself: sign-in, sign-up, refusals. A file, since the onion profile's policy takes no inline
+/// style.
+const OWN_CSS_PATH: &str = "/_webcraft/pages.css";
+
+/// Margins, and fields and buttons big enough to read and press. Colours and letters stay the site's own.
+const OWN_CSS: &str = ":where(body) {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 32px 16px;
+  overflow-wrap: anywhere;
+}
+
+main p {
+  margin-block: 16px;
+}
+
+main ul {
+  padding: 0;
+  list-style: none;
+}
+
+main a {
+  display: inline-block;
+  padding-block: 10px;
+}
+
+input:not([type=\"hidden\"]), button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+}
+
+input:not([type=\"hidden\"]) {
+  width: 100%;
+  max-width: 24rem;
+}
+";
+
+/// A page `serve` writes itself, whose `main` is markup already escaped. `styled` puts the site's own stylesheet under [`OWN_CSS`].
+pub(crate) fn own_page(lang: &str, styled: bool, title: &str, main: &str) -> String {
+    let (lang, title) = (craft_html::escape(lang), craft_html::escape(title));
+    let site = if styled { "<link rel=\"stylesheet\" href=\"/style.css\">\n" } else { "" };
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n<main>\n<h1>{title}</h1>\n<p>{message}</p>\n<p><a href=\"/\">Back to the site</a></p>\n</main>\n</body>\n</html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n{site}<link rel=\"stylesheet\" href=\"{OWN_CSS_PATH}\">\n</head>\n<body>\n<main>\n<h1>{title}</h1>\n{main}</main>\n</body>\n</html>\n"
     )
+}
+
+pub(crate) fn html_page(title: &str, message: &str) -> String {
+    let message = craft_html::escape(message);
+    own_page("en", false, title, &format!("<p>{message}</p>\n<p><a href=\"/\">Back to the site</a></p>\n"))
 }
 
 pub(crate) fn respond(status: StatusCode, content_type: &'static str, body: impl Into<Body>) -> Response {
@@ -438,6 +490,9 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     // Events from the other services (WC-26c): only on a service run apart that takes messages.
     if path == crate::peers::EVENTS_PATH && crate::peers::takes_messages(st) {
         return crate::peers::receive(st, peer, req).await;
+    }
+    if path == OWN_CSS_PATH && (method == Method::GET || method == Method::HEAD) {
+        return respond(StatusCode::OK, "text/css; charset=utf-8", OWN_CSS);
     }
     // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
     if path.starts_with(auth::PREFIX) {

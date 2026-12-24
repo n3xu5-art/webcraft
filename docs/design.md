@@ -1867,6 +1867,8 @@ An onion site can't send readers to another origin to sign in, so it keeps its o
 
   Every POST is same-origin (§20.1) and carries a form token tied to the short-lived sign-in cookie (§20.1's browser binding), so
   login CSRF is closed here too. The site's `sign-in` page lists the local form beside any other providers.
+  These pages, and `serve`'s refusals, take their margins and the size of their fields from `/_webcraft/pages.css`, over the site's own
+  `style.css`. It is a file because the onion profile's policy takes no inline style.
 - **Never logged or shown:** a password, a code, a hash or a name that failed. Status counts sign-ups, sign-ins, failures and recoveries.
 - **Agents:** none of these pages is reachable through WebCraft's agent tools. Accounts are people's own.
 

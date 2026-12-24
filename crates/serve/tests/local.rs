@@ -363,6 +363,24 @@ async fn the_sign_in_page_lists_the_local_form_and_status_counts_it() {
     s.running.stop().await;
 }
 
+/// Margins and fields of a size to press come from one sheet, a file since the onion profile's policy takes no inline style.
+#[tokio::test]
+async fn every_page_the_server_writes_itself_links_the_sheet_it_serves() {
+    let s = launch("own-pages", SignUp::Open).await;
+    for path in
+        ["/_webcraft/auth/sign-in", "/_webcraft/auth/local/sign-in", "/_webcraft/auth/local/sign-up", "/_webcraft/auth/local/recover", "/nothing"]
+    {
+        let page = request(s.addr, "GET", path, &[], b"").await.page_text();
+        assert!(page.contains("<link rel=\"stylesheet\" href=\"/_webcraft/pages.css\">"), "{path}: {page}");
+        assert!(!page.contains("<style") && !page.contains(" style="), "{path}: {page}");
+    }
+    let sheet = request(s.addr, "GET", "/_webcraft/pages.css", &[], b"").await;
+    assert_eq!((sheet.status, sheet.header("content-type")), (200, Some("text/css; charset=utf-8")));
+    assert!(sheet.text().contains("min-height: 44px"), "{}", sheet.text());
+    assert_eq!(request(s.addr, "POST", "/_webcraft/pages.css", &[], b"").await.status, 404);
+    s.running.stop().await;
+}
+
 async fn roles_of(s: &Server, name: &str) -> Vec<String> {
     let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", s.data.join("site.db").display())).await.expect("opens");
     let text: String = sqlx::query_scalar("SELECT p.roles FROM _webcraft_people p JOIN _webcraft_local l ON l.person = p.id WHERE l.name = ?1")
