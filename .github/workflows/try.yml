@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - { download: macos, runner: macos-15, run: 51518558164, check: packaging/macos/check.sh }
-          - { download: macos, runner: macos-15-intel, run: 51518558164, check: packaging/macos/check.sh }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

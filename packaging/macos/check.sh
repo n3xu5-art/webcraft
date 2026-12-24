@@ -47,7 +47,7 @@ tell application "System Events" to tell process "WebCraft"
   repeat with part in (get entire contents of window 1)
     -- Not every part has a name, and one can go while it is asked.
     try
-      set said to said & (name of part as text) & " | "
+      set said to said & (class of part as text) & "=" & (name of part as text) & "/" & (description of part as text) & " | "
     end try
   end repeat
   return said
