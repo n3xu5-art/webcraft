@@ -123,7 +123,7 @@ fn contact_form() -> Element {
     Element::new(Tag::Form { action: "/contact".into(), flow: Some("contact".into()) }, "Contact form").with_children(vec![
         control(input(InputKind::Text, "name", true), "Your name"),
         control(input(InputKind::Email, "email", true), "Your email"),
-        control(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None }, "Message"),
+        control(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None, from: None }, "Message"),
         Element::new(Tag::Submit, "Send").with_text("Send"),
     ])
 }
@@ -660,8 +660,8 @@ fn an_unknown_kind_is_refused_with_the_version_the_file_says() {
         }
     }
     // A file of a newer version is refused as such, whatever it holds.
-    let newer = text.replace("\"version\": 1", "\"version\": 3").replacen("\"type\": \"notify\"", "\"type\": \"teleport\"", 1);
-    assert_eq!(from_json(&newer), Err(FileError::TooNew(3)));
+    let newer = text.replace("\"version\": 1", "\"version\": 4").replacen("\"type\": \"notify\"", "\"type\": \"teleport\"", 1);
+    assert_eq!(from_json(&newer), Err(FileError::TooNew(4)));
 }
 
 #[test]

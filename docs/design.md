@@ -1608,7 +1608,7 @@ data node no `next` chain reaches is drawn in the block view as a loose reporter
 
 ### 18.3 The first node library (tier 2)
 
-`Validate` (input against a field set), `Store` (into a collection), `Get`, `List` (with a filter of field =
+`Validate` (input against a field set), `Store` (into a collection), `Update` and `Delete` (a row of one, WC-38c, §39.7), `Get`, `List` (with a filter of field =
 value and a limit), `Respond` (a page, a redirect, or JSON), `Notify` (email the site's owner, the address in
 `serve`'s config, never in the site file), `If` (a comparison of two values), `Value` (a literal or a request
 value). Tier 3 adds sign-in, roles and jobs; tier 4 the onion profile's guards; tier 5 events between
@@ -3666,7 +3666,7 @@ hundreds of languages; this section takes the ones that do something for a websi
   test.
 - **#203h, podcasts (built 2026-12-24):** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
 
-## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a and WC-38b built 2026-12-24)
+## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a to WC-38c built 2026-12-24)
 
 Issue #217 asks for a sales tool. Nova's decision (2026-12-24): "Webcraft should be capable of building a CRM, we can spec and start
 building that as one of the sample/example/template/prebuild projects, of which there should be many of various levels of complexity."
@@ -3730,7 +3730,10 @@ contacts, writes down each call, and follows deals to an answer.
 - **A contact has a page of its own** (WC-38b), opened from the list or from a deal, with an address to keep or send. Its forms, to log a
   call and to add a deal, carry the contact's id in a hidden field, and the flow reads that contact before it stores anything, so a
   form changed on its way stores nothing. (WC-38a found contacts by a code a person typed, since no list could link to a row yet.)
-- **What is written down stays written down.** An activity has its day and who wrote it, taken from the session and never from the form.
+- **What is written down stays written down.** An activity has its day and who wrote it, taken from the session and never from the form. It
+  goes only when its contact does.
+- **Changing and removing** (WC-38c) are on pages of their own, reached from the contact, the deal or the request. Removing a contact takes
+  their deals and history too, and the page that asks lists them.
 - **Not in it, on purpose:** sending mail to contacts. `Notify` writes to the site's owner only. Mail to other people needs their consent
   kept and a way out, which is a design of its own. Payments are §39.2's shop's.
 
@@ -3745,19 +3748,17 @@ contacts, writes down each call, and follows deals to an answer.
   account `serve` runs under, and the backups, which hold the same details. Sealing (§27) isn't used, since a sealed value can't be
   listed, searched or shown to the team.
 - **Nothing is copied elsewhere.** The mail to the owner says only that a request came. No value is in a log or in the status (§16.3).
-- **What a person can ask for:** to see what is kept about them, to have it corrected and to have it removed. The first can be done by
-  opening their contact. The other two need WC-38c, and until then only the operator can do them, in the database. The sample's README
-  says so first, because it is the reason not to keep real people in it yet.
+- **What a person can ask for:** to see what is kept about them, to have it corrected and to have it removed. All three are done from their
+  contact's page (WC-38c), and a request can be removed from its own. What was removed is overwritten in the database, and gone from its log
+  within the hour. Backups keep it until they are deleted, and the README says so.
 
 ### 39.6 What is missing for a CRM
 
-In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, and are built.
+In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, and 1, 2 and 6 were
+WC-38c's; both are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 1 | Changing a saved row | A deal can't move from Quoted to Won, and a wrong phone number stays wrong | nodes, `serve` | WC-38c |
-| 2 | Removing a saved row | Nobody's details can be deleted on the site | nodes, `serve` | WC-38c |
-| 6 | A form filled with a row's values | Editing would start from empty fields | forms, data pages | WC-38c |
 | 8 | Choosing from a collection's rows | No list of contacts to pick from | forms, data pages | WC-38d |
 | 9 | A field no two rows share | Two contacts can be added with one email, and nothing says so | model, SQL | WC-38d |
 | 10 | Rows by a fixed value, counts and sums | No column of quoted deals, and no total | data pages, nodes | WC-38e |
@@ -3794,9 +3795,25 @@ Each is one pull request with its tests, and each changes the sample to use what
     it draws, and the check for services run apart all use. The last had missed the month grid.
   - **No new file version:** each of these is something a build before this one refuses to open, never something it drops.
   - The CRM's contact became an item page, and the typed codes went with two pages and one flow.
-- **WC-38c, changing and removing:** the nodes `Update` (the row, and one input for each field to change) and `Delete`, each refused for a row
-  that isn't there; a row that others refer to isn't removed until they are, unless the designer says to remove them too. A
-  form on an item page may start from the row's values. A delete asks first, on a page of its own, with no script.
+- **WC-38c, changing and removing (built 2026-12-24):** the nodes `Update` (the row, and one input for each field to change) and `Delete`, each
+  refused for a row that isn't there; a row that others refer to isn't removed until they are, unless the designer says to remove them
+  too. A form on an item page may start from the row's values. A delete asks first, on a page of its own, with no script.
+  - **`Update` changes what is wired and nothing else.** A wired field with no value was left empty, so it is emptied; if the row must have it,
+    the form is refused. So a flow for one field needs one wire, and a field the form doesn't have can't be lost by saving it.
+  - **`Delete { withReferrers }`,** false unless set. `serve` looks for the rows itself, lists of references included, which SQL's own rule
+    can't see, and removes them in one transaction. A row that only refers to itself is in nobody's way.
+  - **`from` on every field of a form,** not only a hidden one. A field starts only from a value it can hold whole (`starts_ok`): a choice list
+    needs every option the row may have, and a field that is never empty, since a browser would choose its first option otherwise.
+    So opening a form and sending it back changes nothing.
+  - **File version 3** when a field a person fills in has `from`: a build that reads version 2 would open the file and drop it.
+  - **Who may:** the flow's own `access`, as for any flow. Nothing new decides it. A flow for a `get` may hold neither node: a link on another
+    site can ask for one, with the cookie of whoever follows it.
+  - **No undo, on purpose for now.** A bin would keep the details of someone who asked for them to be removed. The page that asks says that
+    nobody can bring it back, and the guide says to back up.
+  - **Two people changing one row:** the last to save wins, for the fields their form has. A check that the row is still as it was opened
+    waits until someone needs it.
+  - The CRM gained a change page for contacts and deals, and a page that asks for contacts, deals and requests. What was written down about
+    a contact goes with them and can't be changed by itself (§39.4).
 - **WC-38d, choosing:** a `select` whose options are a collection's rows, and `unique` on a field, kept by the table. Adding `unique` to a table
   that already has two rows alike is refused with a sentence.
 - **WC-38e, the board:** a repeat filtered by a fixed value, a count and a sum as values a page can show, words for an empty list, and a line

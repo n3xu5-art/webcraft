@@ -483,7 +483,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             });
             for flow in &mut site.backend.flows {
                 for node in &mut flow.nodes {
-                    if let NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. } = &mut node.kind
+                    if let Some(collection) = node.kind.collection_mut()
                         && *collection == from
                     {
                         collection.clone_from(&to);
@@ -518,7 +518,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 for node in &mut flow.nodes {
                     match &mut node.kind {
                         NodeKind::List { collection, filter: Some(filter), .. } if *collection == c && *filter == from => filter.clone_from(&to),
-                        NodeKind::Store { collection } if *collection == c => {
+                        NodeKind::Store { collection } | NodeKind::Update { collection } if *collection == c => {
                             if let Some(input) = node.inputs.remove(&from) {
                                 node.inputs.insert(to.clone(), input);
                             }

@@ -295,6 +295,8 @@ fn a_block_is_placed_after_the_one_that_has_the_keyboard_at_the_start_and_in_an_
             "Store (Data)",
             "Get (Data)",
             "List (Data)",
+            "Update (Data)",
+            "Delete (Data)",
             "Value (Data)",
             "Seal (Data)",
             "If (Logic)",
@@ -678,7 +680,7 @@ fn shown_entry(harness: &mut Harness<'_, App>, name: &str) -> egui::Rect {
 #[test]
 fn the_palette_holds_the_library_in_its_groups_and_tab_reaches_the_stack_first() {
     let harness = tall("contact");
-    for name in ["Validate", "Store", "Get", "List", "Value", "Seal", "If", "For each", "Respond", "Notify", "Send"] {
+    for name in ["Validate", "Store", "Get", "List", "Update", "Delete", "Value", "Seal", "If", "For each", "Respond", "Notify", "Send"] {
         palette_entry(&harness, name);
     }
     for group in ["Data", "Logic", "Respond", "Notify", "Services"] {

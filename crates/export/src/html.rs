@@ -7,7 +7,7 @@ use craft_html::escape_dq;
 use webcraft_model::IslandSyntax;
 
 use crate::fill::{self, Filled, Filling, Judge, PageFill};
-use crate::ir::{Data, ElementIr, Node, PageIr, SiteIr};
+use crate::ir::{Attr, Data, ElementIr, Node, PageIr, SiteIr};
 use crate::{ExportError, Lines, MAX_DEPTH, OutFile, PageMap, STYLESHEET, SiteMap};
 
 /// The files of the site, pages first in site order and the stylesheet last, and where each element
@@ -434,8 +434,12 @@ impl Writer<'_> {
         self.fill.as_mut().is_some_and(|f| std::mem::replace(&mut f.raw_text, now))
     }
 
-    /// When `el`'s only child is a hole of a page being filled, the value as markup, so the element is written on one line.
+    /// When `el`'s only child is a hole of a page being filled, or it is a text area that starts from one, the value as markup, so the
+    /// element is written on one line.
     fn lone_hole(&self, el: &ElementIr) -> Result<Option<String>, ExportError> {
+        if let (Some(fill), Some(Data::Text(name))) = (self.fill.as_ref(), &el.data) {
+            return Ok(Some(fill.starting_text(name)));
+        }
         let (Some(fill), [Node::Element(only)]) = (self.fill.as_ref(), el.children.as_slice()) else { return Ok(None) };
         match &only.data {
             Some(Data::Hole(name)) if fill::is_hole(only) => fill.hole(name).map(Some),
@@ -528,7 +532,10 @@ impl Writer<'_> {
         if let (Some(fill), Some(Data::Attr(hole))) = (self.fill.as_mut(), &el.data)
             && let Some(value) = fill.attr(hole)
         {
-            let _ = write!(open, " {}=\"{value}\"", hole.attr.name());
+            let _ = match hole.attr {
+                Attr::Checked | Attr::Selected => write!(open, " {}", hole.attr.name()),
+                _ => write!(open, " {}=\"{value}\"", hole.attr.name()),
+            };
         }
         // A textarea's starting text is a child in the IR (HTML's content). React gets it as an attribute and no children.
         let starting = self.react_textarea_text(el);

@@ -201,6 +201,17 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   reference names. A hole may follow one reference: `contact.name` is the name of the row that `contact` refers to. On an item page, a
   repeat's filter may name `id`, for the rows that refer to this one, and a hidden field may take its value `from` a hole, so a form
   there says which row it is about. A flow may answer with an item page, given the row's `id`: the visitor is sent (303) to its address.
+- **Changing and removing a row** (WC-38c). On an item page, a form's fields may start `from` the row's values: a field takes only a value it
+  can hold whole, so a form sent as it was opened changes nothing. The flow's `Update` node changes the fields that are wired to it; one that
+  was left empty is emptied, or the form is refused if the row must have it. If two people change one row, the last to save wins, field by
+  field that their form has. A `Delete` node removes the row. When other rows refer to it, nothing is removed and the visitor is told so,
+  unless the node is set to remove those rows too, and what refers to them. A row that isn't there is answered with not found, and nothing
+  is made. Each is for whoever the flow is for: `serve` judges that before it reads the form, and refuses a form another site sent.
+  Neither node may stand in a flow for a `get`, since a link anywhere can ask for one.
+  There is no undo, so ask on an item page of its own first: say what goes, with one button. Then **back up** the data folder, with the
+  server stopped or with SQLite's own `.backup`: a copy is the only way back from a mistake, and it keeps what was removed since, so
+  delete old copies when someone asks to be forgotten. Rows in another service's database that refer to a removed row aren't found; what
+  they show of it is then empty.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **An Atom feed** (#203g). A page that repeats a collection can have a `feed`, set with the `setPageFeed` command. It names the

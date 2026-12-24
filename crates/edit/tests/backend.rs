@@ -83,8 +83,15 @@ fn renaming_a_collection_reaches_every_ref_and_node() {
         shown_to: None,
     };
     doc.apply(Command::AddCollection { collection: by }).expect("added");
+    let change = NodeKind::Update { collection: "messages".into() };
+    let remove = NodeKind::Delete { collection: "messages".into(), with_referrers: true };
+    for (id, kind) in [("change", change), ("remove", remove)] {
+        doc.apply(Command::AddNode { flow: "contact".into(), node: Node::new(id, kind) }).expect("added");
+    }
     done(&mut doc, Command::RenameCollection { from: "messages".into(), to: "inbox".into() });
-    assert!(matches!(&flow_node(&doc, "store").kind, NodeKind::Store { collection } if collection == "inbox"));
+    for node in ["store", "change", "remove"] {
+        assert_eq!(flow_node(&doc, node).kind.collection(), Some("inbox"), "{node}");
+    }
     let by = doc.site().backend.collection("by").expect("by");
     assert_eq!(by.fields[0].kind, FieldKind::Ref { collection: "inbox".into() });
     assert_eq!(by.fields[1].kind, FieldKind::List { of: Box::new(FieldKind::Ref { collection: "inbox".into() }) });
@@ -115,11 +122,14 @@ fn renaming_a_field_reaches_the_inputs_the_filters_and_the_wires() {
         .with_input("value", Input::wire("validate", "email"));
     let get = Node::new("one", NodeKind::Get { collection: "messages".into() }).with_input("id", Input::wire("store", "id"));
     let notify = Node::new("tell", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("one", "message"));
-    for node in [list, get, notify] {
+    let change = Node::new("change", NodeKind::Update { collection: "messages".into() }).with_input("message", Input::wire("validate", "message"));
+    for node in [list, get, notify, change] {
         doc.apply(Command::AddNode { flow: "contact".into(), node }).expect("added");
     }
     done(&mut doc, Command::RenameField { collection: "messages".into(), from: "message".into(), to: "body".into() });
-    assert!(flow_node(&doc, "store").inputs.contains_key("body") && !flow_node(&doc, "store").inputs.contains_key("message"));
+    for node in ["store", "change"] {
+        assert!(flow_node(&doc, node).inputs.contains_key("body") && !flow_node(&doc, node).inputs.contains_key("message"), "{node}");
+    }
     assert_eq!(flow_node(&doc, "tell").inputs.get("message"), Some(&Input::wire("one", "body")), "a wire from a get follows the field");
     assert_eq!(flow_node(&doc, "validate").inputs.len(), 3, "a validate's own fields are its own");
     assert_eq!(

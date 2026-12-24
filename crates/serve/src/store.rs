@@ -53,6 +53,9 @@ struct Table {
     select_ids: String,
     list: String,
     list_filtered: BTreeMap<String, String>,
+    delete: String,
+    /// The rows that refer to one of these: each collection of this database with a field that can, and the statement for their ids.
+    referrers: Vec<(String, String)>,
 }
 
 /// What a bound value is for SQLite.
@@ -121,6 +124,8 @@ pub enum DbFault {
     Constraint,
     /// The id of a row asked for isn't there.
     NotFound,
+    /// Other rows refer to the row that was to go.
+    Referred,
     /// Anything else.
     Other,
 }
@@ -132,6 +137,7 @@ impl DbFault {
             DbFault::Busy => "the database was busy",
             DbFault::Constraint => "a table refused the row",
             DbFault::NotFound => "no such row",
+            DbFault::Referred => "other rows refer to the row",
             DbFault::Other => "the database failed",
         }
     }
@@ -153,7 +159,8 @@ fn quoted(what: &str, name: &str) -> Result<String, ServeError> {
 }
 
 impl Table {
-    fn new(c: &Collection) -> Result<Self, ServeError> {
+    /// The statements of `c`, one of the collections in `all`, which are the ones this database holds.
+    fn new(c: &Collection, all: &[Collection]) -> Result<Self, ServeError> {
         let table = quoted("collection name", &c.name)?;
         let mut names = vec!["\"id\"".to_owned()];
         let mut fields = Vec::new();
@@ -170,7 +177,19 @@ impl Table {
             list_filtered.insert(name.trim_matches('"').to_owned(), format!("SELECT \"id\" FROM {table} WHERE {name} = ?1 ORDER BY rowid LIMIT ?2"));
         }
         let select_ids = format!("SELECT {} FROM {table} WHERE \"id\"", names.join(", "));
-        Ok(Self { fields, insert, select, select_ids, list, list_filtered })
+        let delete = format!("DELETE FROM {table} WHERE \"id\" = ?1");
+        let mut referrers = Vec::new();
+        for (from, f) in all.iter().flat_map(|from| from.fields.iter().map(move |f| (from, f))) {
+            let (t, name) = (quoted("collection name", &from.name)?, quoted("field name", &f.name)?);
+            let to_us = |kind: &FieldKind| matches!(kind, FieldKind::Ref { collection } if *collection == c.name);
+            let refers = match &f.kind {
+                kind if to_us(kind) => format!("{name} = ?1"),
+                FieldKind::List { of } if to_us(of) => format!("EXISTS (SELECT 1 FROM json_each({t}.{name}) WHERE value = ?1)"),
+                _ => continue,
+            };
+            referrers.push((from.name.clone(), format!("SELECT \"id\" FROM {t} WHERE {refers}")));
+        }
+        Ok(Self { fields, insert, select, select_ids, list, list_filtered, delete, referrers })
     }
 
     /// The values of the stored row `id`, whose fields start at the column `first`; a field with no value has none.
@@ -237,7 +256,7 @@ impl Db {
     pub async fn open(dir: &Path, sql: Option<&str>, collections: &[Collection], sign_in: bool, messaging: bool) -> Result<Db, ServeError> {
         let mut tables = BTreeMap::new();
         for c in collections {
-            tables.insert(c.name.clone(), Table::new(c)?);
+            tables.insert(c.name.clone(), Table::new(c, collections)?);
         }
         let migrations = dir.join(MIGRATIONS);
         let file = migrations.join(MIGRATION_FILE);
@@ -341,6 +360,58 @@ impl Db {
             .map_err(|e| fault(&e))?
             .ok_or(DbFault::NotFound)?;
         Ok(table.values(&row, 0, id))
+    }
+
+    /// Changes the row `id` of `collection`: each field in `values` takes its value (`None` for none), and the others stay. `NotFound` when
+    /// there is no such row.
+    pub async fn update(&self, tx: &mut Tx, collection: &str, id: &str, values: &BTreeMap<String, Option<Value>>) -> Result<(), DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        // The id is set to itself, so a node with nothing wired still says whether the row is there.
+        let mut sets = vec!["\"id\" = ?1".to_owned()];
+        let mut binds = vec![Bind::Text(id.to_owned())];
+        for (name, kind) in &table.fields {
+            if let Some(value) = values.get(name) {
+                binds.push(to_bind(kind, value.as_ref()));
+                sets.push(format!("{} = ?{}", quoted("field name", name).map_err(|_| DbFault::Other)?, binds.len()));
+            }
+        }
+        let t = quoted("collection name", collection).map_err(|_| DbFault::Other)?;
+        let sql = format!("UPDATE {t} SET {} WHERE \"id\" = ?1", sets.join(", "));
+        let done = prepared(&sql, binds).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        if done.rows_affected() == 0 { Err(DbFault::NotFound) } else { Ok(()) }
+    }
+
+    /// Removes the row `id` of `collection`. `NotFound` when there is none. When other rows refer to it, `Referred`, or with
+    /// `with_referrers` they are removed too, and the rows that refer to them. A row of another service's database that refers to it isn't
+    /// seen here: its reference then shows nothing.
+    pub async fn delete(&self, tx: &mut Tx, collection: &str, id: &str, with_referrers: bool) -> Result<(), DbFault> {
+        self.get(tx, collection, id).await?;
+        let first = (collection.to_owned(), id.to_owned());
+        let mut going = BTreeSet::from([first.clone()]);
+        let mut todo = vec![first];
+        while let Some((collection, id)) = todo.pop() {
+            let table = self.tables.get(&collection).ok_or(DbFault::Other)?;
+            for (from, sql) in &table.referrers {
+                for row in prepared(sql, vec![Bind::Text(id.clone())]).fetch_all(&mut **tx).await.map_err(|e| fault(&e))? {
+                    let found = (from.clone(), row.try_get_unchecked::<String, _>(0).map_err(|e| fault(&e))?);
+                    if going.contains(&found) {
+                        continue;
+                    }
+                    if !with_referrers {
+                        return Err(DbFault::Referred);
+                    }
+                    going.insert(found.clone());
+                    todo.push(found);
+                }
+            }
+        }
+        // Rows that refer to each other can go in no order of their own, so the references are judged when the transaction ends.
+        sqlx::query("PRAGMA defer_foreign_keys = ON").execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        for (collection, id) in going {
+            let table = self.tables.get(&collection).ok_or(DbFault::Other)?;
+            prepared(&table.delete, vec![Bind::Text(id)]).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        }
+        Ok(())
     }
 
     /// The ids of up to `limit` rows of `collection`, oldest first; only those whose `filter` field equals `value` when a filter is set.

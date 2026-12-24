@@ -1888,6 +1888,48 @@
         },
         {
           "additionalProperties": false,
+          "description": "Changes a row; not in a flow for a get. A field that isn't wired stays as it was; one that is wired and has no value is emptied. A row that isn't there stops the flow. The output is id.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id, and one input for each field to change.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "update"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Removes a row, for good; not in a flow for a get. Ask first, on a page of its own. No outputs.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "delete"
+            },
+            "withReferrers": {
+              "description": "Remove the rows that refer to it too, and the rows that refer to those. Left out: a row that others refer to isn't removed.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Reads rows.",
           "properties": {
             "collection": {
@@ -3311,7 +3353,7 @@
               "description": "A field. It holds no children and no text. It needs a label (a wrapping one, or one that points at its id), or the check reports it.",
               "properties": {
                 "from": {
-                  "description": "Hidden only, in place of value: the hole whose value it sends, filled by webcraft-cli serve, such as id on an item page. The flow must check it like anything a browser sends.",
+                  "description": "In place of value: the hole it starts from, filled by webcraft-cli serve, such as id (hidden) or email on an item page. The field must hold every value the hole may have. A radio or checkbox keeps its value and is ticked when the hole's says so. The flow must check what comes back, like anything a browser sends.",
                   "type": "string"
                 },
                 "id": {
@@ -3385,6 +3427,10 @@
               "additionalProperties": false,
               "description": "Several lines of text. It holds no children and no text of its own.",
               "properties": {
+                "from": {
+                  "description": "In place of value: the hole it starts from, a text, filled by webcraft-cli serve.",
+                  "type": "string"
+                },
                 "id": {
                   "pattern": "^[A-Za-z0-9_-]{1,64}$",
                   "type": "string"
@@ -3428,6 +3474,10 @@
               "additionalProperties": false,
               "description": "A choice among its option children, and nothing else.",
               "properties": {
+                "from": {
+                  "description": "The hole whose value is chosen to begin with, filled by webcraft-cli serve: a required choice whose options are all here.",
+                  "type": "string"
+                },
                 "id": {
                   "pattern": "^[A-Za-z0-9_-]{1,64}$",
                   "type": "string"

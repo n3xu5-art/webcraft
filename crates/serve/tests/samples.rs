@@ -19,10 +19,15 @@ const PASSWORD: &str = "correct horse battery staple";
 /// The id of no row, shaped as one.
 const NOBODY: &str = "00000000000000000000000000000000";
 /// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed and its contact were there.
-const STAFF: [(&str, &[(&str, &str)]); 3] = [
+const STAFF: [(&str, &[(&str, &str)]); 8] = [
     ("/contacts/add", &[("name", "Ada Park")]),
     ("/contacts/log", &[("contact", NOBODY), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
     ("/deals/add", &[("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
+    ("/contacts/change", &[("contact", NOBODY), ("name", "Ada Park")]),
+    ("/contacts/remove", &[("contact", NOBODY)]),
+    ("/deals/change", &[("deal", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "Won"), ("expected", "2027-02-10")]),
+    ("/deals/remove", &[("deal", NOBODY)]),
+    ("/requests/remove", &[("request", NOBODY)]),
 ];
 
 /// Every `.webcraft` file of `samples/`, one folder down.
@@ -129,6 +134,29 @@ impl Server {
         }
     }
 
+    /// The form of the page `path` as a browser that opened it and changed nothing would send it: its address and its fields.
+    async fn as_opened(&self, path: &str, cookie: &str) -> (String, Vec<(String, String)>) {
+        let page = self.get(path, cookie).await.text();
+        let read = |tag: &str, name: &str| tag.split_once(&format!(" {name}=\"")).and_then(|(_, rest)| Some(plain(rest.split('"').next()?)));
+        let main = page.split_once("<main").expect("a main").1;
+        let mut fields: Vec<(String, String)> = Vec::new();
+        for tag in main.split('<').filter(|t| t.starts_with("input ") || t.starts_with("select ") || t.starts_with("option ")) {
+            let (name, value) = (read(tag, "name"), read(tag, "value").unwrap_or_default());
+            match name {
+                Some(name) => fields.push((name, value)),
+                // The option chosen is its list's value.
+                None if tag.contains(" selected") => fields.last_mut().expect("a list").1 = value,
+                None => {}
+            }
+        }
+        (main.split("<form").nth(1).and_then(|f| read(f, "action")).expect("a form"), fields)
+    }
+
+    async fn send(&self, cookie: &str, (path, fields): &(String, Vec<(String, String)>)) -> Reply {
+        let pairs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        self.post(path, cookie, &pairs).await
+    }
+
     async fn count(&self, table: &str) -> i64 {
         let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", self.data.join("site.db").display())).await.expect("opens");
         let sql = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{table}\""));
@@ -172,6 +200,17 @@ impl Server {
         .expect("joins");
         session
     }
+}
+
+/// An attribute's text as a browser reads it.
+fn plain(text: &str) -> String {
+    [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
+        .iter()
+        .fold(text.to_owned(), |t, (a, b)| t.replace(a, b))
+}
+
+fn set(form: &mut (String, Vec<(String, String)>), name: &str, value: &str) {
+    form.1.iter_mut().find(|(n, _)| n == name).expect("the field").1 = value.to_owned();
 }
 
 fn cookie(reply: &Reply, name: &str) -> String {
@@ -232,19 +271,35 @@ async fn a_request_for_a_quote_is_read_by_the_sales_team_and_nobody_else() {
 #[tokio::test]
 async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
     let s = crm("crm-refused").await;
-    let ada = s.contact(&s.seller("kit").await, "Ada Park").await;
+    let kit = s.seller("kit").await;
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = ada.rsplit('/').next().expect("an id");
     let member = s.sign_up("sam").await;
     for who in ["", member.as_str()] {
         let refused = if who.is_empty() { 303 } else { 403 };
         for (path, sent) in STAFF {
-            assert_eq!(s.post(path, who, sent).await.status, refused, "{path}");
+            // The contact that is there, so nothing but who is asking stops it.
+            let sent: Vec<(&str, &str)> = sent.iter().map(|(k, v)| (*k, if *k == "contact" { id } else { *v })).collect();
+            assert_eq!(s.post(path, who, &sent).await.status, refused, "{path}");
         }
-        for page in ["/leads.html", "/contacts.html", "/deals.html", "/calendar.html", ada.as_str()] {
+        for page in [
+            "/leads.html",
+            "/contacts.html",
+            "/deals.html",
+            "/calendar.html",
+            ada.as_str(),
+            &format!("/contact-edit/{id}"),
+            &format!("/contact-remove/{id}"),
+        ] {
             let r = s.get(page, who).await;
             assert!(r.status == refused && !r.text().contains("Ada Park"), "{page}: {}", r.text());
         }
     }
     assert_eq!((s.count("contacts").await, s.count("activities").await, s.count("deals").await), (1, 0, 0));
+    // Nor does another site's page that a seller has open: the browser says where a form came from.
+    let headers = [("Cookie", kit.as_str()), ("Sec-Fetch-Site", "cross-site"), ("Content-Type", "application/x-www-form-urlencoded")];
+    let sent = s.request("POST", "/contacts/remove", &headers, format!("contact={id}").as_bytes()).await;
+    assert_eq!((sent.status, s.count("contacts").await), (403, 1));
     s.running.stop().await;
 }
 
@@ -283,7 +338,7 @@ async fn a_contacts_page_is_reached_from_the_list_and_has_its_own_history_and_de
 }
 
 #[tokio::test]
-async fn nothing_is_kept_for_a_contact_that_is_not_there() {
+async fn nothing_is_kept_or_changed_for_a_row_that_is_not_there() {
     let s = crm("crm-missing").await;
     let kit = s.seller("kit").await;
     for (path, sent) in STAFF.iter().filter(|(path, _)| *path != "/contacts/add") {
@@ -317,6 +372,100 @@ async fn a_deal_is_listed_under_its_month_and_on_the_calendar_with_its_contacts_
     s.follow_all(&format!("/deal/{link}"), &deal, &kit).await;
     assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains(&named), "{}", deal.text());
     assert_eq!(s.get(&format!("/deal/{link}"), "").await.status, 303, "a deal's own page is for the sales team too");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_contact_and_a_deal_are_changed_from_what_they_hold() {
+    let s = crm("crm-change").await;
+    let kit = s.seller("kit").await;
+    let ada = s.contact(&kit, "Ada \"A\" <Park>").await;
+    let id = ada.rsplit('/').next().expect("an id").to_owned();
+    let deal = [("contact", id.as_str()), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
+    assert_eq!(s.post("/deals/add", &kit, &deal).await.status, 303);
+    let page = s.get(&ada, &kit).await.text();
+    let to = |start: &str| page.split_once(&format!("href=\"{start}")).and_then(|(_, rest)| rest.split('"').next()).expect("a link").to_owned();
+    assert_eq!(to("/contact-edit/"), id, "the page links to its own change page");
+    let deal = to("/deal/");
+
+    // Opened and sent as it is, a form changes nothing.
+    let edit = format!("/contact-edit/{id}");
+    let mut form = s.as_opened(&edit, &kit).await;
+    let held = [("contact", id.as_str()), ("name", "Ada \"A\" <Park>"), ("company", "Lantern Cafe"), ("email", ""), ("phone", "")];
+    assert_eq!(form, ("/contacts/change".to_owned(), held.map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec()));
+    let sent = s.send(&kit, &form).await;
+    assert_eq!((sent.status, sent.header("location")), (303, Some(ada.as_str())), "{}", sent.text());
+    assert_eq!(s.get(&ada, &kit).await.text(), page);
+
+    // A value is changed, one is given and one is taken away; a name can't be.
+    for (name, value) in [("name", "Ada Reyes"), ("company", ""), ("phone", "555 0100")] {
+        set(&mut form, name, value);
+    }
+    assert_eq!(s.send(&kit, &form).await.status, 303);
+    let now = s.as_opened(&edit, &kit).await;
+    assert_eq!(now, form);
+    set(&mut form, "name", "");
+    assert_eq!(s.send(&kit, &form).await.status, 400);
+    assert_eq!(s.as_opened(&edit, &kit).await, now, "nothing of a refused form is kept");
+
+    let edit = format!("/deal-edit/{deal}");
+    let mut form = s.as_opened(&edit, &kit).await;
+    let held = [("deal", deal.as_str()), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
+    assert_eq!(form.1, held.map(|(k, v)| (k.to_owned(), v.to_owned())));
+    set(&mut form, "stage", "Won");
+    assert_eq!(s.send(&kit, &form).await.header("location"), Some(format!("/deal/{deal}").as_str()));
+    let page = s.get(&format!("/deal/{deal}"), &kit).await.text();
+    // Its contact was not in the form, and stays.
+    assert!(page.contains("Won") && page.contains(&format!("<a href=\"{ada}\">Ada Reyes</a>")), "{page}");
+    assert_eq!((s.count("contacts").await, s.count("deals").await), (1, 1));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn removing_asks_first_and_takes_what_belongs_to_the_contact_and_nothing_else() {
+    let s = crm("crm-remove").await;
+    let kit = s.seller("kit").await;
+    let (ada, bo) = (s.contact(&kit, "Ada Park").await, s.contact(&kit, "Bo Reyes").await);
+    let id = |page: &str| page.rsplit('/').next().expect("an id").to_owned();
+    for (who, title) in [(&ada, "Spring posters"), (&ada, "Zine run"), (&bo, "Stickers")] {
+        let (id, day) = (id(who), "2027-02-10");
+        let deal = [("contact", id.as_str()), ("title", title), ("amount", "120"), ("stage", "New"), ("expected", day)];
+        assert_eq!(s.post("/deals/add", &kit, &deal).await.status, 303);
+        assert_eq!(s.post("/contacts/log", &kit, &[("contact", &id), ("how", "Call"), ("day", day), ("note", title)]).await.status, 303);
+    }
+
+    // One deal goes, and its contact stays. Its own page has the way to the page that asks.
+    let page = s.get(&bo, &kit).await.text();
+    let stickers = page.split_once("href=\"/deal/").and_then(|(_, rest)| rest.split('"').next()).expect("a deal").to_owned();
+    assert!(s.get(&format!("/deal/{stickers}"), &kit).await.text().contains(&format!("href=\"/deal-remove/{stickers}\"")));
+    let gone = s.send(&kit, &s.as_opened(&format!("/deal-remove/{stickers}"), &kit).await).await;
+    assert_eq!((gone.status, gone.header("location")), (303, Some("/deals.html")), "{}", gone.text());
+    assert_eq!((s.count("contacts").await, s.count("activities").await, s.count("deals").await), (2, 3, 2));
+
+    // The page that asks says who, and what goes with them. Opening it removes nothing.
+    let ask = format!("/contact-remove/{}", id(&ada));
+    let page = s.get(&ask, &kit).await;
+    s.follow_all(&ask, &page, &kit).await;
+    for said in ["Ada Park", "Spring posters", "Zine run", "2027-02-10", "Nobody can bring it back"] {
+        assert!(page.text().contains(said), "{said} in {}", page.text());
+    }
+    assert_eq!(s.count("contacts").await, 2);
+    let form = s.as_opened(&ask, &kit).await;
+    let gone = s.send(&kit, &form).await;
+    assert_eq!((gone.status, gone.header("location")), (303, Some("/contacts.html")));
+    assert_eq!(s.get("/contacts.html", &kit).await.status, 200, "and that page is there");
+    assert_eq!((s.count("contacts").await, s.count("activities").await, s.count("deals").await), (1, 1, 0), "Bo's note stays");
+    for page in [&ada, &ask] {
+        assert_eq!(s.get(page, &kit).await.status, 404);
+    }
+    assert_eq!(s.send(&kit, &form).await.status, 404, "sent again, it says there is nothing there");
+
+    // A request can go too, since a stranger's name and email are in it.
+    assert_eq!(s.post("/quote", "", &[("name", "Cy"), ("email", "cy@example.org"), ("company", ""), ("message", "Cards")]).await.status, 200);
+    let list = s.get("/leads.html", &kit).await.text();
+    let lead = list.split_once("href=\"/request-remove/").and_then(|(_, rest)| rest.split('"').next()).expect("a link").to_owned();
+    assert_eq!(s.send(&kit, &s.as_opened(&format!("/request-remove/{lead}"), &kit).await).await.header("location"), Some("/leads.html"));
+    assert_eq!((s.count("leads").await, s.count("contacts").await), (0, 1));
     s.running.stop().await;
 }
 

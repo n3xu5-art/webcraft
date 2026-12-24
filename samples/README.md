@@ -97,8 +97,8 @@ can't promise, and have someone who runs such services look at yours.
 
 ## The CRM
 
-**It is a first part. Don't keep real people's details in it yet:** nothing saved can be changed or removed on the site, so you couldn't
-correct or delete someone who asked.
+A small team's customers: who asked, who they are, what was said, and what they may buy. It is a sample to start from, and you are
+responsible for the people whose details you put in it: read where the details are, below, first.
 
 1. Run it: `webcraft-cli serve samples/crm/crm.webcraft --data crm-data`. The front page is at `http://127.0.0.1:8080`.
 2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
@@ -107,8 +107,11 @@ correct or delete someone who asked.
 5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal.
 6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day.
 
-**Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
-site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted.
+7. On Ada's page, choose "Change these details" or, on her deal, move it to Won. "Remove this contact" asks first and lists what goes with
+   her. There is no undo.
 
-**What it can't do yet:** move a deal to another stage, change or remove anything saved, search, total the deals, or read and
-write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
+site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
+mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
+
+**What it can't do yet:** search, total the deals, choose a contact from a list, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

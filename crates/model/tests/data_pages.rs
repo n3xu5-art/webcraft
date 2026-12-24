@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
 use webcraft_model::{
-    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, Method, Node, NodeKind, Page, Port, Provider,
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Method, Node, NodeKind, Page, Port, Provider,
     ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, Site, Tag, Trigger, backend_ok, content_ok, inputs_of, page_has_data,
     site_has_data,
 };
@@ -444,6 +444,118 @@ fn an_item_page_repeats_the_rows_that_refer_to_its_row_and_its_form_says_which_r
     assert!(refused(&with(("about", "id"), "body")).contains("one short value"));
 }
 
+/// An item page of the posts, with this in it.
+fn about_a_post(inside: Vec<Element>, change: impl FnOnce(&mut Collection)) -> Site {
+    let mut page = page("index", Access::Anyone, main_of(vec![el(Tag::Form { action: "/save".into(), flow: None }, "Form").with_children(inside)]));
+    page.item = Some("posts".into());
+    let mut site = site_with(Some(Access::Anyone), page);
+    change(&mut site.backend.collections[0]);
+    site
+}
+
+#[test]
+fn a_field_starts_from_what_it_can_hold_whole_so_a_form_sent_as_it_was_opened_changes_nothing() {
+    use InputKind as I;
+    let input = |kind, from: &str| {
+        let value = matches!(kind, I::Radio).then(|| "New".to_owned());
+        let name = "f".to_owned();
+        Tag::Input { kind, name, id: None, required: false, placeholder: None, value, min: None, max: None, from: Some(from.into()) }
+    };
+    let area = |from: &str| Tag::Textarea { name: "f".into(), id: None, required: false, placeholder: None, value: None, from: Some(from.into()) };
+    let list = |from: &str| Tag::Select { name: "f".into(), id: None, required: false, from: Some(from.into()) };
+    let choices = |of: &[&str]| -> Vec<Element> { of.iter().map(|v| el(Tag::SelectOption { value: (*v).into() }, "").with_text(*v)).collect() };
+    let site = |tag: Tag| {
+        let of = if matches!(tag, Tag::Select { .. }) { choices(&["New", "Won"]) } else { Vec::new() };
+        about_a_post(vec![el(tag, "Field").with_children(of)], |c| {
+            let stage = || FieldKind::Choice { options: vec!["New".into(), "Won".into()] };
+            let number = FieldKind::Number { min: None, max: None, whole: false };
+            for (name, kind) in
+                [("mail", FieldKind::Email), ("web", FieldKind::Url), ("n", number), ("day", FieldKind::Date), ("yes", FieldKind::Bool)]
+            {
+                c.fields.push(Field::new(name, kind));
+            }
+            c.fields.extend([Field::new("stage", stage()).required(), Field::new("maybe", stage())]);
+        })
+    };
+    let names = ["title", "body", "mail", "web", "n", "day", "yes", "stage", "maybe"];
+    // Each control, the fields of the row it may start from, and what the sentence says of the others.
+    type Case<'a> = (&'a dyn Fn(&str) -> Tag, &'a [&'a str], &'a str);
+    let cases: [Case<'_>; 11] = [
+        (&|f| input(I::Hidden, f), &["title", "mail", "web", "n", "day", "stage", "maybe"], "one short value"),
+        (&|f| input(I::Text, f), &["title", "mail", "web"], "one line of text"),
+        (&|f| input(I::Tel, f), &["title", "mail", "web"], "one line of text"),
+        (&|f| input(I::Email, f), &["mail"], "holds an email"),
+        (&|f| input(I::Url, f), &["web"], "holds a web address"),
+        (&|f| input(I::Number, f), &["n"], "holds a number"),
+        (&|f| input(I::Date, f), &["day"], "holds a day"),
+        (&|f| input(I::Checkbox, f), &["yes"], "a yes or no"),
+        (&|f| input(I::Radio, f), &["stage", "maybe"], "start from a choice"),
+        (&area, &["title", "body"], "holds text"),
+        (&list, &["stage"], "a "),
+    ];
+    for (tag, fits, why) in cases {
+        for name in names {
+            let site = site(tag(name));
+            match backend_ok(&site) {
+                Ok(()) => assert!(fits.contains(&name), "{:?} started from {name:?}", tag(name)),
+                Err(e) => assert!(!fits.contains(&name) && e.to_string().contains(why), "{:?}: {e}", tag(name)),
+            }
+        }
+    }
+    // A list of choices has one chosen always, so it needs a field that is never empty, and every choice the field may hold.
+    assert!(refused(&site(list("maybe"))).contains("which may be empty"));
+    let short = about_a_post(vec![el(list("stage"), "Field").with_children(choices(&["New"]))], |c| {
+        c.fields.push(Field::new("stage", FieldKind::Choice { options: vec!["New".into(), "Won".into()] }).required());
+    });
+    assert!(refused(&short).contains("may be \"Won\", and that isn't one of the choices"));
+
+    // An older build would open such a form and drop what it starts from, so it is told not to. A hidden field it refuses by itself.
+    let site = site(area("body"));
+    let text = to_json(&site).expect("saves");
+    assert_eq!((file_version(&site), from_json(&text).expect("opens")), (3, site));
+    assert_eq!(from_json_up_to(&text, 2), Err(FileError::TooNew(3)));
+    assert_eq!(file_version(&about_a_post(vec![el(input(I::Hidden, "id"), "")], |_| {})), 2);
+}
+
+#[test]
+fn an_update_takes_the_row_and_any_of_its_fields_and_a_delete_only_the_row() {
+    let run = |node: Node| {
+        let mut site = blog();
+        let fields = vec![Field::new("order", FieldKind::Ref { collection: "orders".into() }).required(), Field::new("item", text(100))];
+        site.backend.flows = vec![Flow {
+            id: "change".into(),
+            trigger: Trigger::Request { method: Method::Post, path: "/change".into(), fields },
+            start: Some("node".into()),
+            nodes: vec![node],
+            access: Access::Anyone,
+        }];
+        site
+    };
+    let of = |kind: &NodeKind, input: &str, from: &str| run(Node::new("node", kind.clone()).with_input(input, Input::wire("trigger", from)));
+    let update = NodeKind::Update { collection: "orders".into() };
+    let sockets: Vec<(String, bool)> = inputs_of(&update, &blog()).expect("sockets").into_iter().map(|s| (s.name, s.required)).collect();
+    assert_eq!(sockets, [("id".to_owned(), true), ("item".to_owned(), false)], "a field that isn't wired stays, so none has to be");
+    for with_referrers in [false, true] {
+        let delete = NodeKind::Delete { collection: "orders".into(), with_referrers };
+        for kind in [&update, &delete] {
+            let site = of(kind, "id", "order");
+            backend_ok(&site).expect("a row of its collection");
+            assert_eq!(from_json(&to_json(&site).expect("saves")).expect("opens"), site);
+            assert!(refused(&of(kind, "id", "item")).contains("the input \"id\" takes"));
+        }
+        assert!(refused(&of(&delete, "item", "item")).contains("a delete node has no input \"item\""));
+    }
+    backend_ok(&of(&update, "item", "item")).expect("a field to change");
+    // A link on another site could ask for a get, with the cookie of whoever follows it.
+    for kind in [update.clone(), NodeKind::Delete { collection: "orders".into(), with_referrers: false }] {
+        let mut site = of(&kind, "id", "order");
+        site.backend.flows[0].trigger = Trigger::Request { method: Method::Get, path: "/change".into(), fields: Vec::new() };
+        site.backend.flows[0].nodes[0].inputs.clear();
+        assert!(refused(&site).contains("a get only reads"));
+    }
+    assert!(refused(&run(Node::new("node", NodeKind::Update { collection: "ghost".into() }))).contains("no collection \"ghost\""));
+}
+
 // ---- repeats ----------------------------------------------------------------------------------------------------------------
 
 fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&str, bool)>, limit: impl Into<Option<u32>>) -> Element {
@@ -810,7 +922,7 @@ fn a_hole_stands_where_text_does_and_holds_nothing_and_a_repeat_stands_where_a_d
     ])
     .expect("in a link in a paragraph");
     // Not where text may not be: a list, a table row, a select.
-    let select = el(Tag::Select { name: "s".into(), id: None, required: false }, "Parent").with_children(vec![hole("x")]);
+    let select = el(Tag::Select { name: "s".into(), id: None, required: false, from: None }, "Parent").with_children(vec![hole("x")]);
     let bodies = [
         vec![el(Tag::Ul, "Parent").with_children(vec![hole("x")])],
         vec![el(Tag::Table, "T").with_children(vec![el(Tag::Tr, "Parent").with_children(vec![hole("x")])])],

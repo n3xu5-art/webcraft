@@ -1230,8 +1230,9 @@ fn form_controls() -> Document {
     if let Tag::Input { placeholder, .. } = &mut email.tag {
         *placeholder = Some("you@example.org".into());
     }
-    let area = Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None }, "Message area");
-    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false }, "Colour choice")
+    let area =
+        Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None, from: None }, "Message area");
+    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false, from: None }, "Colour choice")
         .with_children(vec![Element::new(Tag::SelectOption { value: "red".into() }, "Red").with_text("Red")]);
     let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![
         email,

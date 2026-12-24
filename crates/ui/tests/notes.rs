@@ -512,7 +512,7 @@ fn the_tools_that_change_things_wait_while_the_person_has_a_dialog_open() {
 /// A site that seals what its one form sends, with a blank for the client in the form's label.
 fn sealing_site() -> Site {
     let mut site = site();
-    let textarea = Element::new(Tag::Textarea { name: "msg".into(), required: true, id: None, placeholder: None, value: None }, "Tip");
+    let textarea = Element::new(Tag::Textarea { name: "msg".into(), required: true, id: None, placeholder: None, value: None, from: None }, "Tip");
     let label = marked(
         Element::new(Tag::Label { control: None }, "Label").with_text("Your tip"),
         ReviewMark::Fill { id: "ask".into(), label: "What the form asks".into() },

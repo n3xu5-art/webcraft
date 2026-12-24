@@ -255,19 +255,21 @@ fn what_a_component_gives_may_hold_what_it_was_given() {
 
 #[test]
 fn a_tip_stored_and_read_back_is_too_late_whatever_is_sealed_beside_it() {
-    let mut file = file();
-    let backend = &mut file["site"]["backend"];
-    backend["services"] = json!([]);
-    backend.as_object_mut().expect("an object").remove("front");
-    let long = json!({"type": "longText", "max": 10000});
-    backend["collections"].as_array_mut().expect("collections").push(json!({"name": "copies", "fields": [{"name": "copy", "kind": long}]}));
-    let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
-    nodes
-        .push(json!({"id": "keep", "kind": {"type": "store", "collection": "copies"}, "inputs": {"copy": {"node": "trigger", "output": "message"}}}));
-    nodes.push(json!({"id": "back", "kind": {"type": "get", "collection": "copies"}, "inputs": {"id": {"node": "keep", "output": "id"}}}));
-    nodes[0]["inputs"]["message"] = json!({"node": "back", "output": "copy"});
-    let found = seal_faults(&opened(&file).expect("opens"));
-    assert!(found.iter().any(|f| f.node == "seal" && f.value == "back.copy" && f.why == SealWhy::AlreadyStored), "{found:?}");
+    for how in ["store", "update"] {
+        let mut file = file();
+        let backend = &mut file["site"]["backend"];
+        backend["services"] = json!([]);
+        backend.as_object_mut().expect("an object").remove("front");
+        let long = json!({"type": "longText", "max": 10000});
+        backend["collections"].as_array_mut().expect("collections").push(json!({"name": "copies", "fields": [{"name": "copy", "kind": long}]}));
+        let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+        nodes
+            .push(json!({"id": "keep", "kind": {"type": how, "collection": "copies"}, "inputs": {"copy": {"node": "trigger", "output": "message"}}}));
+        nodes.push(json!({"id": "back", "kind": {"type": "get", "collection": "copies"}, "inputs": {"id": {"node": "keep", "output": "id"}}}));
+        nodes[0]["inputs"]["message"] = json!({"node": "back", "output": "copy"});
+        let found = seal_faults(&opened(&file).expect("opens"));
+        assert!(found.iter().any(|f| f.node == "seal" && f.value == "back.copy" && f.why == SealWhy::AlreadyStored), "{how}: {found:?}");
+    }
 }
 
 #[test]

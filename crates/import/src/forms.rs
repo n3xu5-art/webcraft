@@ -192,7 +192,7 @@ fn textarea(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
         one_line.then(|| p.to_owned())
     });
     // Its starting text is read when the element's text is (`page.rs`), where it is not folded into one line.
-    Some(Ok(Tag::Textarea { name, id, required, placeholder, value: None }))
+    Some(Ok(Tag::Textarea { name, id, required, placeholder, value: None, from: None }))
 }
 
 fn select(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
@@ -204,7 +204,7 @@ fn select(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
     if el.attr("multiple").is_some() {
         say("the choice list's `multiple`".to_owned(), "WebCraft's choice lists take one choice");
     }
-    Some(Ok(Tag::Select { name, id, required: el.attr("required").is_some() }))
+    Some(Ok(Tag::Select { name, id, required: el.attr("required").is_some(), from: None }))
 }
 
 fn option(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
