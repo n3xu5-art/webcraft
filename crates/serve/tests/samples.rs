@@ -63,14 +63,18 @@ async fn launch(name: &str, site: Site, file: &Path) -> Server {
     Server { running, addr, data }
 }
 
-/// The CRM, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
-async fn crm(name: &str) -> Server {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft");
+/// A sample whose staff sign in, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
+async fn staffed(sample: &str, name: &str) -> Server {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../samples/{sample}/{sample}.webcraft"));
     let mut site = open(&file);
     let closed = Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Closed }, label: "Sign in".into() };
     assert_eq!(site.backend.auth, [closed], "a stranger can't make an account");
     site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
     launch(name, site, &file).await
+}
+
+async fn crm(name: &str) -> Server {
+    staffed("crm", name).await
 }
 
 impl Server {
@@ -143,6 +147,13 @@ impl Server {
         n
     }
 
+    /// The one mail the owner was sent: it says that something came, never what.
+    fn only_mail(&self) -> String {
+        let mails: Vec<PathBuf> = std::fs::read_dir(self.data.join("outbox")).expect("an outbox").map(|e| e.expect("an entry").path()).collect();
+        assert_eq!(mails.len(), 1);
+        std::fs::read_to_string(&mails[0]).expect("reads")
+    }
+
     /// Makes an account and gives the cookie of its session.
     async fn sign_up(&self, name: &str) -> String {
         let path = "/_webcraft/auth/local/sign-up";
@@ -155,13 +166,17 @@ impl Server {
         format!("webcraft-session={}", cookie(&made, "webcraft-session"))
     }
 
-    /// Makes an account and gives it the role `sales`, as `webcraft-cli people grant` does.
     async fn seller(&self, name: &'static str) -> String {
+        self.staff(name, "sales").await
+    }
+
+    /// Makes an account and gives it `role`, as `webcraft-cli people grant` does.
+    async fn staff(&self, name: &'static str, role: &'static str) -> String {
         let session = self.sign_up(name).await;
         let data = self.data.clone();
         tokio::task::spawn_blocking(move || {
             let who = webcraft_serve::admin::list(&data).expect("lists").into_iter().find(|p| p.name.as_deref() == Some(name)).expect("the account");
-            webcraft_serve::admin::grant(&data, &["sales".to_owned()], &who.id, "sales").expect("granted");
+            webcraft_serve::admin::grant(&data, &[role.to_owned()], &who.id, role).expect("granted");
         })
         .await
         .expect("joins");
@@ -202,7 +217,7 @@ async fn every_sample_is_served_and_has_nothing_to_mend() {
         let mut paths: Vec<String> = site.pages.iter().filter(open_page).map(|p| format!("/{}.html", p.slug)).collect();
         paths.extend(local_refs(&site).into_iter().map(|r| format!("/{}", r.file)));
         paths.push("/".to_owned());
-        let s = launch(&name, site, &file).await;
+        let s = launch(&format!("open-{name}"), site, &file).await;
         for path in paths {
             assert_eq!(s.get(&path, "").await.status, 200, "{name}: {path}");
         }
@@ -230,10 +245,7 @@ async fn a_request_for_a_quote_is_read_by_the_sales_team_and_nobody_else() {
         assert!(read.text().contains(shown), "{shown} in {}", read.text());
     }
 
-    // The mail to the owner says that something came, never what.
-    let mails: Vec<PathBuf> = std::fs::read_dir(s.data.join("outbox")).expect("an outbox").map(|e| e.expect("an entry").path()).collect();
-    assert_eq!(mails.len(), 1);
-    let mail = std::fs::read_to_string(&mails[0]).expect("reads");
+    let mail = s.only_mail();
     assert!(!mail.contains("Ada") && !mail.contains("example.org") && !mail.contains("posters"), "{mail}");
     s.running.stop().await;
 }
