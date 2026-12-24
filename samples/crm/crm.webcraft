@@ -427,7 +427,7 @@
                   "type": "p"
                 },
                 "name": "Where answers go",
-                "text": "Your answers are kept on this site's own server. Only our sales team reads them.",
+                "text": "Your answers are kept on this site's own server. Our sales team reads them, and nobody is sent a copy.",
                 "layout": {
                   "type": "flow"
                 },
