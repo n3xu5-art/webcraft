@@ -298,7 +298,7 @@ async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
     assert_eq!((s.count("contacts").await, s.count("activities").await, s.count("deals").await), (1, 0, 0));
     // Nor does another site's page that a seller has open: the browser says where a form came from.
     let headers = [("Cookie", kit.as_str()), ("Sec-Fetch-Site", "cross-site"), ("Content-Type", "application/x-www-form-urlencoded")];
-    let sent = request(s.addr, "POST", "/contacts/remove", &headers, format!("contact={id}").as_bytes()).await;
+    let sent = s.request("POST", "/contacts/remove", &headers, format!("contact={id}").as_bytes()).await;
     assert_eq!((sent.status, s.count("contacts").await), (403, 1));
     s.running.stop().await;
 }
