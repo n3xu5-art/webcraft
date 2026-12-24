@@ -63,10 +63,23 @@ pub struct CssLimits {
     pub value_len: usize,
     /// Most `var()` references open inside one another when resolving a value. Default 32.
     pub var_depth: usize,
+    /// Most of an element's classes looked at by [`Sheet::cascade`]. Default 32.
+    pub classes: usize,
+    /// What one [`Sheet::cascade`] call may spend: selectors compared, rules ordered, declarations merged and bytes written by
+    /// `var()` substitution. Default 16 Mi. (craft-html's `MAX_CSS_WORK` is 64 MiB of a cheaper unit.)
+    pub cascade_work: usize,
 }
 
 impl CssLimits {
-    pub const DEFAULT: CssLimits = CssLimits { rules: 10_000, decls_per_rule: 512, selectors_per_rule: 256, value_len: 64 * 1024, var_depth: 32 };
+    pub const DEFAULT: CssLimits = CssLimits {
+        rules: 10_000,
+        decls_per_rule: 512,
+        selectors_per_rule: 256,
+        value_len: 64 * 1024,
+        var_depth: 32,
+        classes: 32,
+        cascade_work: 16 << 20,
+    };
 }
 
 impl Default for CssLimits {
@@ -74,13 +87,6 @@ impl Default for CssLimits {
         CssLimits::DEFAULT
     }
 }
-
-/// Most of an element's classes looked at.
-const MAX_CLASSES: usize = 32;
-
-/// What one [`Sheet::cascade`] call may spend: selectors compared, rules ordered, declarations merged
-/// and bytes written by `var()` substitution. (craft-html's `MAX_CSS_WORK` is 64 MiB of a cheaper unit.)
-const MAX_WORK: usize = 16 << 20;
 
 /// When a rule applies.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -815,7 +821,7 @@ impl Sheet {
         let mut custom_listed = false;
         let mut stopped = false;
         for (n, el) in tree.elements().enumerate() {
-            if work > MAX_WORK {
+            if work > self.limits.cascade_work {
                 if !stopped {
                     stopped = true;
                     unresolved.push(Unresolved { element: n, property: String::new(), reason: "work limit reached".into() });
@@ -857,8 +863,11 @@ impl Sheet {
                     continue;
                 }
                 let value = std::mem::take(&mut decl.value);
-                let result =
-                    if work > MAX_WORK { Err("work limit reached".to_string()) } else { expand(&vars, &mut memo, &value, &self.limits, &mut work) };
+                let result = if work > self.limits.cascade_work {
+                    Err("work limit reached".to_string())
+                } else {
+                    expand(&vars, &mut memo, &value, &self.limits, &mut work)
+                };
                 match result {
                     Ok(v) => {
                         decl.value = v;
@@ -875,7 +884,7 @@ impl Sheet {
     /// The winners for one element before `var()` is resolved, and whether its `style` attribute
     /// hit the limits.
     fn declared_for(&self, el: &Element, index: &Index<'_>, is_root: bool, work: &mut usize) -> (Vec<Decl>, bool) {
-        let classes: Vec<&str> = el.attr("class").map(|c| c.split_ascii_whitespace().take(MAX_CLASSES).collect()).unwrap_or_default();
+        let classes: Vec<&str> = el.attr("class").map(|c| c.split_ascii_whitespace().take(self.limits.classes).collect()).unwrap_or_default();
         let mut matched: Vec<(usize, u32)> = Vec::new();
         let mut consider = |bucket: &[Entry<'_>]| {
             *work += bucket.len();

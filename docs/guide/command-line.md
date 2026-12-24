@@ -57,7 +57,22 @@ text_chars = 20000         # characters of text an agent may set at once
 query_chars = 200          # the longest search an agent may make
 walk = 5000                # elements one "and what is inside it" walks
 elements = 100000          # elements of a page listed for an agent or a check
+
+[limits.import]
+folder_pages = 500         # pages read from a folder of HTML
+folder_bytes = 67108864    # bytes read from a folder in all (64 MiB)
+project_files = 2000       # files of a project (Next.js, Astro, ...) read
+project_file_bytes = 1048576  # the largest file of a project read (1 MiB)
+project_entries = 20000    # folder entries looked at in a project
+jsx_bytes = 131072         # the largest file read as code (128 KiB)
+work = 4000000             # steps one file's components may take to be followed
+css_work = 16777216        # steps the style cascade may take for one page
+css_classes = 32           # classes of one element the cascade looks at
+tailwind_classes = 64      # Tailwind classes of one element read
+font_faces = 512           # @font-face rules read from one sheet
 ```
+
+How deep code and markup may nest stays fixed: past the computer's stack WebCraft would stop rather than slow down.
 
 More of WebCraft's limits will move here. `webcraft-cli serve` keeps its own, per server, in `limits.toml` (see the serving
 guide).

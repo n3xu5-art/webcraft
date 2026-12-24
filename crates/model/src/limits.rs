@@ -24,6 +24,56 @@ pub struct AppLimits {
     pub files: FileLimits,
     /// `[limits.agents]`: what an agent sends the open window, and what the window answers.
     pub agents: AgentLimits,
+    /// `[limits.import]`: sites and projects opened from folders, and the code and styles in them.
+    pub import: ImportLimits,
+}
+
+/// `[limits.import]`. How deep brackets, open elements and components nest stays fixed: each level costs stack, and past the
+/// stack the program stops rather than slows, so those limits are the machine's already.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct ImportLimits {
+    /// `folder_pages`: the most pages read from a folder of HTML (500).
+    pub folder_pages: u64,
+    /// `folder_bytes`: the most bytes read from a folder in all (64 MiB).
+    pub folder_bytes: u64,
+    /// `project_files`: the most files of a project (Next.js, Astro and the like) read (2000).
+    pub project_files: u64,
+    /// `project_file_bytes`: the largest file of a project read (1 MiB).
+    pub project_file_bytes: u64,
+    /// `project_entries`: the most folder entries looked at in a project (20,000).
+    pub project_entries: u64,
+    /// `jsx_bytes`: the largest file read as code (128 KiB). Its parsing thread is given stack for the deepest nesting a file this
+    /// size can have, so 0 means as large as there is room for that thread.
+    pub jsx_bytes: u64,
+    /// `work`: the steps one file's components may take to be followed (4,000,000).
+    pub work: u64,
+    /// `css_work`: the steps the style cascade may take for one page (16 Mi).
+    pub css_work: u64,
+    /// `css_classes`: the most classes of one element the cascade looks at (32).
+    pub css_classes: u64,
+    /// `tailwind_classes`: the most Tailwind classes of one element read (64).
+    pub tailwind_classes: u64,
+    /// `font_faces`: the most `@font-face` rules read from one sheet (512).
+    pub font_faces: u64,
+}
+
+impl Default for ImportLimits {
+    fn default() -> Self {
+        Self {
+            folder_pages: 500,
+            folder_bytes: 64 * MIB,
+            project_files: 2000,
+            project_file_bytes: MIB,
+            project_entries: 20_000,
+            jsx_bytes: 128 * 1024,
+            work: 4_000_000,
+            css_work: 16 * MIB,
+            css_classes: 32,
+            tailwind_classes: 64,
+            font_faces: 512,
+        }
+    }
 }
 
 /// `[limits.files]`.

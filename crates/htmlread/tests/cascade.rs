@@ -473,7 +473,7 @@ proptest! {
         let tree = parse(&format!("<html><body class=c style='{}'><p class=a>t</p></body></html>", style.replace('\'', "&#39;")), Limits::default());
         let (declared, _) = sheet.cascade(&tree, At { width: 400.0, dark: true });
         prop_assert_eq!(declared.len(), tree.elements().count());
-        for tight in [CssLimits { rules: 2, decls_per_rule: 2, selectors_per_rule: 2, value_len: 8, var_depth: 2 }, CssLimits { var_depth: 0, ..CssLimits::default() }] {
+        for tight in [CssLimits { rules: 2, decls_per_rule: 2, selectors_per_rule: 2, value_len: 8, var_depth: 2, ..CssLimits::DEFAULT }, CssLimits { var_depth: 0, ..CssLimits::default() }] {
             let sheet = Sheet::parse(&css, tight);
             let _ = sheet.cascade(&tree, at(400.0));
         }
@@ -481,7 +481,7 @@ proptest! {
 
     #[test]
     fn caps_hold_whatever_the_text(css in soup()) {
-        let limits = CssLimits { rules: 3, decls_per_rule: 3, selectors_per_rule: 3, value_len: 16, var_depth: 3 };
+        let limits = CssLimits { rules: 3, decls_per_rule: 3, selectors_per_rule: 3, value_len: 16, var_depth: 3, ..CssLimits::DEFAULT };
         let sheet = Sheet::parse(&css, limits);
         prop_assert!(sheet.rules.len() <= 3 && sheet.skipped.len() <= 3);
         for r in &sheet.rules {

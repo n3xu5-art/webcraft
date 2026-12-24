@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use webcraft_export::base_rules;
-use webcraft_htmlread::css::{CssLimits, Media, Sheet};
+use webcraft_htmlread::css::{Media, Sheet};
 use webcraft_model::{Colour, Token, valid_slug};
 
 use crate::tailwind::{items, without_comments};
@@ -45,9 +45,6 @@ fn is_root_only(rule: &webcraft_htmlread::css::Rule) -> bool {
     rule.selectors.iter().all(|s| s.root && s.ty.is_none() && s.classes.is_empty())
 }
 
-/// The most `@font-face` rules read: a hostile sheet may write any number of them.
-const MAX_FACES: usize = 512;
-
 /// `css` without its top-level `@font-face` rules, and the faces they hold. A rule that is not a face
 /// WebCraft can keep is said so in the report and goes nowhere: it is never left to be reported as an
 /// at-rule the reader does not know, and never kept half.
@@ -66,12 +63,18 @@ fn take_faces(css: &str, report: &mut Report) -> (String, Vec<Face>) {
             continue;
         }
         seen = seen.saturating_add(1);
-        if seen > MAX_FACES {
-            report.add_once("", "faces".to_owned(), &[], "some `@font-face` rules".to_owned(), format!("only the first {MAX_FACES} are read"));
+        if seen > crate::limits::font_faces() {
+            report.add_once(
+                "",
+                "faces".to_owned(),
+                &[],
+                "some `@font-face` rules".to_owned(),
+                format!("only the first {} are read", crate::limits::font_faces()),
+            );
             continue;
         }
         let body = text.split_once('{').and_then(|(_, r)| r.rsplit_once('}')).map_or("", |(body, _)| body);
-        let parsed = Sheet::parse(&format!("x {{{body}}}"), CssLimits::default());
+        let parsed = Sheet::parse(&format!("x {{{body}}}"), crate::limits::css());
         let decls: Vec<(String, String)> =
             parsed.rules.first().map(|r| r.decls.iter().map(|d| (d.name.clone(), d.value.clone())).collect()).unwrap_or_default();
         let name = decls
@@ -111,7 +114,7 @@ pub(crate) fn prepare(css: &str, report: &mut Report, keep_style: bool) -> Prepa
     // Plain HTML keeps a top-level rule the reader read none of. A project import does not: its reader
     // already decided what is code, and this stays the plain importer only.
     let (text, style_island) = if keep_style { take_style(&text, &own, report) } else { (text, None) };
-    let mut sheet = Sheet::parse(&text, CssLimits::default());
+    let mut sheet = Sheet::parse(&text, crate::limits::css());
     // WebCraft's own rules are not the designer's: take out every rule that is exactly one of them,
     // and the selectors the reader skipped in them (`*::before`). A Tailwind input's base layer also
     // holds the rules that put back what preflight takes away.
@@ -265,7 +268,7 @@ fn own_sheet(tailwind: bool) -> Sheet {
     } else {
         format!("{}{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, webcraft_export::media::MEDIA_RULES, switch)
     };
-    Sheet::parse(&own, CssLimits::default())
+    Sheet::parse(&own, crate::limits::css())
 }
 
 /// What one top-level item of the sheet does.
@@ -320,7 +323,7 @@ fn fate(item: &str, own: &Sheet, kept_len: usize, report: &mut Report) -> Fate {
     if item.trim().is_empty() || excluded_at_rule(item) {
         return Fate::Pass;
     }
-    let mut parsed = Sheet::parse(item, CssLimits::default());
+    let mut parsed = Sheet::parse(item, crate::limits::css());
     if parsed.truncated {
         return Fate::Pass;
     }
