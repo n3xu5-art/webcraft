@@ -21,9 +21,6 @@ pub const ONION_CSP: &str =
 /// What a profile can't promise, in the one sentence its description ends with (§21.1).
 pub const ONION_LIMIT: &str = "It proves what WebCraft writes and serves; it can't prove your Tor, your server or your habits.";
 
-/// The longest address a finding repeats, in characters.
-const MAX_SHOWN: usize = 80;
-
 /// Which profile a site holds itself to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,13 +206,9 @@ fn finding(rule: RuleId, page: &str, path: &[usize], what: impl Into<String>) ->
     Finding { rule, page: page.to_owned(), path: path.to_vec(), what: what.into() }
 }
 
-/// An address, cut to a length a sentence can carry.
+/// An address as a finding repeats it: all of it (it was cut at 80 characters, for taste).
 fn shown(address: &str) -> String {
-    let mut out: String = address.chars().take(MAX_SHOWN).collect();
-    if address.chars().count() > MAX_SHOWN {
-        out.push('\u{2026}');
-    }
-    out
+    address.to_owned()
 }
 
 fn check_no_script(site: &Site, out: &mut Vec<Finding>) {

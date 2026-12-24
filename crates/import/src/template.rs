@@ -30,9 +30,6 @@ use std::collections::HashMap;
 
 use crate::jsx::{self, Import, Jx, MAX_NESTING, MAX_PARSE_BYTES, Span, slice};
 
-/// The most notes (what couldn't be kept, and why) one file gives.
-const MAX_NOTES: usize = 64;
-
 /// The language of a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dialect {
@@ -1100,9 +1097,7 @@ impl Scanner<'_> {
     }
 
     fn note(&mut self, what: String, why: &str) {
-        if self.notes.len() < MAX_NOTES {
-            self.notes.push((what, why.to_owned()));
-        }
+        self.notes.push((what, why.to_owned()));
     }
 
     /// The index of the delimited region that holds `pos`, if one does (template languages).
@@ -2260,10 +2255,9 @@ fn attr_name(name: &str) -> String {
     name.to_ascii_lowercase()
 }
 
-/// The start of `text`, for a message.
+/// `text`, for a message: all of it (it was cut at 40 characters, for taste).
 fn excerpt(text: &str) -> String {
-    let short: String = text.chars().take(40).collect();
-    if short.len() < text.len() { format!("{short}…") } else { short }
+    text.to_owned()
 }
 
 // ---- Nunjucks and Liquid (WC-14e1) ----
@@ -2788,7 +2782,7 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
             continue;
         }
         if line.starts_with([' ', '\t']) || line.starts_with("- ") || line == "-" {
-            if last.is_none() && front.unread.len() < MAX_NOTES {
+            if last.is_none() {
                 front.unread.push((excerpt(line.trim()), "it belongs to no key".to_owned()));
             }
             continue;
@@ -2796,9 +2790,7 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
         let key_ok = |k: &str| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
         let Some((key, rest)) = line.split_once(':').filter(|(k, _)| key_ok(k)) else {
             last = None;
-            if front.unread.len() < MAX_NOTES {
-                front.unread.push((excerpt(line.trim()), "it isn't `key: value`".to_owned()));
-            }
+            front.unread.push((excerpt(line.trim()), "it isn't `key: value`".to_owned()));
             continue;
         };
         last = Some(key.to_owned());
@@ -2807,9 +2799,7 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
             front.pagination = true;
         }
         let mut unread = |why: &str| {
-            if front.unread.len() < MAX_NOTES {
-                front.unread.push((key.to_owned(), why.to_owned()));
-            }
+            front.unread.push((key.to_owned(), why.to_owned()));
         };
         if !read {
             unread("export writes its own front matter");
@@ -2858,9 +2848,7 @@ fn read_toml_front(text: &str, layout_key: &str) -> Result<Option<Front>, String
     let mut lines = slice(text, content).split('\n');
     let mut in_table = false;
     let note = |front: &mut Front, key: &str, why: &str| {
-        if front.unread.len() < MAX_NOTES {
-            front.unread.push((key.to_owned(), why.to_owned()));
-        }
+        front.unread.push((key.to_owned(), why.to_owned()));
     };
     while let Some(line) = lines.next() {
         let line = line.strip_suffix('\r').unwrap_or(line);

@@ -77,7 +77,7 @@ pub fn make_key(label: &str, passphrase: &str) -> Result<Made, OfflineError> {
     if passphrase.chars().count() < MIN_PASSPHRASE {
         return fail(format!("A passphrase needs at least {MIN_PASSPHRASE} characters. Several words you'll remember are best."));
     }
-    let label: String = label.chars().filter(|c| !c.is_control()).take(100).collect();
+    let label: String = label.chars().filter(|c| !c.is_control()).collect();
     if label.trim().is_empty() {
         return fail("The key needs a name, like \"Tips 2027\".");
     }

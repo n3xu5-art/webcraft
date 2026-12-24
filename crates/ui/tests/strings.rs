@@ -242,7 +242,6 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("view.bottom_larger", "command id"),
     ("view.bottom_smaller", "command id"),
     ("{bytes} {}", "template; the words are tr() arguments"),
-    ("{}…", "template; the words are tr() arguments"),
     ("{}, {}", "template; the words are tr() arguments"),
     ("{what}: {}", "template; the words are tr() arguments"),
     ("{layer}: ", "template; the words are tr() arguments"),

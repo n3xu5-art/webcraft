@@ -25,12 +25,6 @@ pub fn may_replace(existing: &str) -> bool {
     existing.lines().next().is_some_and(|first| first.trim() == GUIDE_MARK)
 }
 
-/// The most items listed under one page in the guide; the rest are counted.
-const MAX_ITEMS_PER_PAGE: usize = 40;
-
-/// The most characters of any name or title from the site that the guide repeats.
-const MAX_NAME_CHARS: usize = 80;
-
 /// What the client may do with a part of the page right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -127,13 +121,7 @@ pub fn plain(text: &str) -> String {
         out.push(c);
         space = false;
     }
-    let out = out.trim_end();
-    if out.chars().count() > MAX_NAME_CHARS {
-        let cut: String = out.chars().take(MAX_NAME_CHARS).collect();
-        format!("{}…", cut.trim_end())
-    } else {
-        out.to_owned()
-    }
+    out.trim_end().to_owned()
 }
 
 /// How the guide and the tools call `el`: its layer name and its kind ("Hero section"; "Opening hours paragraph"), or
@@ -190,14 +178,10 @@ fn has_protection(site: &Site) -> bool {
 }
 
 fn bullets(out: &mut String, items: &[String]) {
-    for item in items.iter().take(MAX_ITEMS_PER_PAGE) {
+    for item in items {
         out.push_str("- ");
         out.push_str(item);
         out.push('\n');
-    }
-    let more = items.len().saturating_sub(MAX_ITEMS_PER_PAGE);
-    if more > 0 {
-        out.push_str(&format!("- and {more} more\n"));
     }
 }
 

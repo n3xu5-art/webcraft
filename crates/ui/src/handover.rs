@@ -17,9 +17,6 @@ use crate::regions::Region;
 use crate::tips::Tip;
 use crate::{App, tr};
 
-/// The most lines of what stays changeable or locked that the dialog lists; the rest are counted.
-const MAX_LISTED: usize = 12;
-
 /// The most elements one "and what is inside it" walks.
 const MAX_WALK: usize = 5_000;
 
@@ -310,18 +307,9 @@ fn listing(ui: &mut Ui, heading: &str, pages: &[(String, Vec<String>)], none: &s
         ui.label(none);
         return;
     }
-    let mut shown = 0usize;
-    let total: usize = pages.iter().map(|(_, items)| items.len()).sum();
     for (title, items) in pages {
         for item in items {
-            if shown >= MAX_LISTED {
-                break;
-            }
-            shown += 1;
             ui.label(format!("{title}: {item}"));
         }
-    }
-    if total > shown {
-        ui.label(format!("{} {}", total - shown, tr("more")));
     }
 }

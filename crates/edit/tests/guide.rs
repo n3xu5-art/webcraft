@@ -192,16 +192,17 @@ fn only_a_guide_webcraft_wrote_may_be_replaced() {
 }
 
 #[test]
-fn plain_flattens_and_cuts() {
+fn plain_flattens_and_keeps_every_character() {
     assert_eq!(plain("  a\n\n b\t`c`  "), "a b c");
-    assert_eq!(plain(&"x".repeat(200)).chars().count(), 81);
+    // No cut for taste (Nova, 2026-12-23): a long name is repeated whole.
+    assert_eq!(plain(&"x".repeat(200)).chars().count(), 200);
     assert_eq!(label(&Element::new(Tag::Section, "Hero")), "Hero section");
     assert_eq!(label(&Element::new(Tag::Section, "Hero section")), "Hero section");
     assert_eq!(label(&Element::new(Tag::Img { src: "a".into(), alt: Alt::Decorative }, "")), "unnamed picture");
 }
 
 #[test]
-fn a_very_deep_or_very_wide_page_gives_a_bounded_guide() {
+fn a_very_deep_or_very_wide_page_gives_a_guide_of_every_item() {
     let mut site = cafe();
     let mut deep = with_role(Element::new(Tag::Div, "Leaf"), Role::Locked);
     for _ in 0..5000 {
@@ -211,8 +212,8 @@ fn a_very_deep_or_very_wide_page_gives_a_bounded_guide() {
     let wide: Vec<Element> = (0..500).map(|i| with_role(Element::new(Tag::P, format!("P{i}")).with_text("x"), Role::Locked)).collect();
     site.pages[0].body = wide;
     let guide = site_guide(&site);
-    assert!(guide.contains("- and 460 more"), "{guide}");
-    assert!(guide.len() < 20_000, "{}", guide.len());
+    // Every item is listed (it stopped at 40, for taste); the walk's depth bound against a hostile file stays.
+    assert!(guide.contains("P499") && !guide.contains(" more\n"), "{guide}");
 }
 
 #[test]

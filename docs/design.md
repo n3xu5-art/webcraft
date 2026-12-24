@@ -3448,9 +3448,23 @@ builds, outside standards, and abuse guards.
   - Left out, there is no limit: a page with an unlimited repeat over a large collection reads all of it on every request. That
     is the site's and the operator's choice. A filled page is still cut short at 1 MiB of output, with a "More" link, which is the
     abuse guard that remains.
-- **Next:** the second slice (A2) lifts the lists cut short in dialogs and reports, the quotes shortened in import reports, and the
-  pages of history the host adapters stop reading. After it, the operator settings for the abuse limits (`limits.toml` in
-  `--data`, and `[limits]` in `config.toml`).
+- **Lifted in the second slice (A2):**
+  - Lists that stopped at a count now list everything: problems in the Publish dialog (5), what the handover dialog lists (12),
+    the handover guide's items per page (40), and collections named in the project import report (8).
+  - The agent tools `outline` (5000 elements), `pages` (2000), `find` (100 matches) and `review_notes` (500 notes, 2000
+    characters each) now give everything.
+  - Text that was shortened for taste is kept whole: import report excerpts (30, 40 and 80 characters), catalogue names (30),
+    addresses in profile findings (80), names in the guide (80), and an offline key's name (100).
+  - Some names are now cut only where a standard requires it:
+    - a site's default slug at 63 characters, one DNS label;
+    - picture and media file names at 200 characters, leaving room in a file name's 255 bytes;
+    - an alert's subject at 989 characters, a mail line less "Subject: ".
+  - **Not lifted:**
+    - **Reclassified as abuse guards:** the import report's 10,000 items, which a hostile page could fill; the pages of history
+      read from Netlify (5) and n3xu5 (50 and 100), against a host that lists forever; and `MAX_COMMANDS` (500 commands per
+      agent call), which bounds one request. Each becomes an operator setting.
+    - **Kept as it is:** `MAX_QUOTED` (240 characters of outside text in an error), which also limits leaking.
+- **Next:** the operator settings for the abuse limits: `limits.toml` in `--data`, and `[limits]` in `config.toml`.
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 

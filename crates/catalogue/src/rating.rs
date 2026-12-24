@@ -260,8 +260,7 @@ fn name_of(el: &Element) -> String {
     if !own.is_empty() {
         return own.to_owned();
     }
-    let words: String = el.text.as_deref().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
-    if words.chars().count() > 30 { format!("{}…", words.chars().take(30).collect::<String>()) } else { words }
+    el.text.as_deref().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The rating of one element as a plain element.

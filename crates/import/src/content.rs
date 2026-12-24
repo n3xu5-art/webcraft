@@ -42,8 +42,9 @@ fn describe(el: &Element) -> String {
     if el.name.is_empty() { phrase.to_owned() } else { format!("{:?} ({phrase})", el.name) }
 }
 
+/// `text`, for the report: all of it (it was cut at 30 characters, for taste).
 fn excerpt(text: &str) -> String {
-    if text.chars().count() > 30 { format!("{}…", text.chars().take(30).collect::<String>()) } else { text.to_owned() }
+    text.to_owned()
 }
 
 fn attach(frames: &mut [Frame], out: &mut Vec<Element>, el: Element) {
