@@ -12,6 +12,10 @@ as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft sa
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
 
+- In a dark window, the menu names and the lists in Properties are drawn for a dark window. They were almost black on almost black.
+- On Windows, `webcraft.exe` has WebCraft's icon and says its version in its Properties. The download's name now ends in
+  `-portable.zip`, the name ArtCraft Launcher looks for.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:
