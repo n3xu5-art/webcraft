@@ -265,7 +265,14 @@ fn the_islands_golden_site_exports_again_the_same_in_the_five_template_targets_a
 
 /// A labelled form whose text area has a starting value, including a line break.
 fn textarea_site() -> Site {
-    let area = Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: Some("Hello,\nI would like".into()) };
+    let area = Tag::Textarea {
+        name: "message".into(),
+        id: None,
+        required: false,
+        placeholder: None,
+        value: Some("Hello,\nI would like".into()),
+        from: None,
+    };
     let form = Element::new(Tag::Form { action: "/contact".into(), flow: None }, "Contact form").with_children(vec![
         Element::new(Tag::Label { control: None }, "Message").with_text("Message").with_children(vec![Element::new(area, "Message")]),
         Element::new(Tag::Submit, "Send").with_text("Send"),

@@ -675,7 +675,7 @@ impl PageBuild<'_> {
         let path = self.path.clone();
         // An element whose content isn't the model's children: written by a helper, so `build`, which recurses, keeps a small frame.
         if question.is_some() || tag == "img" || tag == "input" || matches!(el.tag, Tag::Textarea { .. } | Tag::Markdown { .. } | Tag::Video { .. }) {
-            return Ok(self.leaf(el, question, tag, attrs, path));
+            return Ok(self.leaf(el, parent, question, tag, attrs, path));
         }
         if let Tag::Media { kind, sources, poster, tracks, transcript, loops, .. } = &el.tag {
             // The site's own audio or video: a figure of the browser's player and a caption (`docs/design.md` §35.2).
@@ -710,7 +710,7 @@ impl PageBuild<'_> {
         for (index, child) in el.children.iter().enumerate() {
             children.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
-        let data = self.data_of(el);
+        let data = self.data_of(el, parent);
         let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false, data, inline: false };
         if el.tag == Tag::SignOut {
             return Ok(sign_out_form(button, path));
@@ -722,12 +722,20 @@ impl PageBuild<'_> {
     /// content), a text area (its starting text), Markdown (its source, read) or a video (fixed markup). Not inlined, so the
     /// temporaries these make stay out of `build`'s frame, which is on the stack once for every level of a deep tree.
     #[inline(never)]
-    fn leaf(&self, el: &Element, question: Option<&String>, tag: &'static str, attrs: Attrs, path: Vec<usize>) -> ir::ElementIr {
+    fn leaf(
+        &self,
+        el: &Element,
+        parent: Option<&Element>,
+        question: Option<&String>,
+        tag: &'static str,
+        attrs: Attrs,
+        path: Vec<usize>,
+    ) -> ir::ElementIr {
         let (children, void, data) = if let Some(question) = question {
             (vec![ir::Node::Text(question.clone())], false, None)
         } else if tag == "img" || tag == "input" {
             // An image or input has no content: its text and children are not part of the page.
-            (Vec::new(), true, self.data_of(el))
+            (Vec::new(), true, self.data_of(el, parent))
         } else {
             let children = match &el.tag {
                 // A text area's starting text is its content: the model gives it no text or children of its own.
@@ -741,13 +749,14 @@ impl PageBuild<'_> {
                 }
                 _ => Vec::new(),
             };
-            (children, false, None)
+            (children, false, self.data_of(el, parent))
         };
         ir::ElementIr { tag, attrs, children, path, void, data, inline: false }
     }
 
-    /// What `serve` fills in on this element, when building for it: a hole, a repeat, or the hole an address or source names.
-    fn data_of(&self, el: &Element) -> Option<ir::Data> {
+    /// What `serve` fills in on this element, when building for it: a hole, a repeat, or the hole an address, a source or a field's starting
+    /// value names. A choice list's is on its options: the one whose value it is.
+    fn data_of(&self, el: &Element, parent: Option<&Element>) -> Option<ir::Data> {
         if !self.fill {
             return None;
         }
@@ -755,8 +764,16 @@ impl PageBuild<'_> {
             Tag::Hole { name } => Some(ir::Data::Hole(name.clone())),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
+            Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
+            Tag::Select { .. } => None,
+            Tag::SelectOption { value } => {
+                let name = webcraft_model::hole_in(parent?)?.to_owned();
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Selected, lead: value.clone(), name })))
+            }
             tag => {
                 let (attr, lead) = match tag {
+                    Tag::Input { kind: webcraft_model::InputKind::Checkbox, .. } => (ir::Attr::Checked, "yes".to_owned()),
+                    Tag::Input { kind: webcraft_model::InputKind::Radio, value, .. } => (ir::Attr::Checked, value.clone().unwrap_or_default()),
                     Tag::A { href: Href::Row { page, .. } } => (ir::Attr::Href, format!("/{page}/")),
                     Tag::A { .. } => (ir::Attr::Href, String::new()),
                     Tag::Img { .. } => (ir::Attr::Src, String::new()),
@@ -857,7 +874,7 @@ impl PageBuild<'_> {
                 attrs.extend(placeholder.iter().map(|p| ("placeholder".to_owned(), p.clone())));
                 return Ok(("textarea", attrs));
             }
-            Tag::Select { name, id, required } => {
+            Tag::Select { name, id, required, .. } => {
                 let mut attrs = vec![("name".to_owned(), name.clone())];
                 attrs.extend(self.control_attrs(id.as_deref(), *required));
                 return Ok(("select", attrs));

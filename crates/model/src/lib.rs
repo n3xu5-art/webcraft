@@ -106,7 +106,7 @@ pub use video::{
 
 pub use data::{
     GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
-    collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, time_zone_ok,
+    collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, site_has_starts, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -492,8 +492,9 @@ pub enum Tag {
         /// The largest number or day.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max: Option<String>,
-        /// For a hidden field, in place of `value`: the hole it takes its value from when `webcraft-cli serve` draws the page (WC-38b), so
-        /// a form on an item page says which row it is about. It is sent by a browser like any field: the flow checks it.
+        /// The hole the field starts from when `webcraft-cli serve` draws the page (WC-38b, WC-38c), in place of `value`; a radio or
+        /// checkbox keeps its `value`, and starts chosen when the hole's says so. So a form on an item page says which row it is about in
+        /// a hidden field, and starts with what the row holds. It is sent by a browser like any field: the flow checks it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<String>,
     },
@@ -508,6 +509,9 @@ pub enum Tag {
         placeholder: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<String>,
+        /// The hole it starts from, in place of `value`, as an input's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
     },
     /// A `<select>`: a choice among its `option` children.
     Select {
@@ -516,6 +520,9 @@ pub enum Tag {
         id: Option<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         required: bool,
+        /// The hole whose value is chosen to begin with, as an input's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
     },
     /// An `<option>` of its parent `select`: the words a reader sees are the element's text, and `value` is what the form
     /// sends.

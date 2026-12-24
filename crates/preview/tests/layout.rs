@@ -463,12 +463,12 @@ fn field(kind: webcraft_model::InputKind) -> Element {
 #[test]
 fn form_controls_take_the_browsers_own_sizes_in_flow() {
     use webcraft_model::InputKind;
-    let area = Element::new(Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value: None }, "Area");
+    let area = Element::new(Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value: None, from: None }, "Area");
     let mut short = Element::new(Tag::SelectOption { value: "a".into() }, "A");
     short.text = Some("Red".into());
     let mut long = Element::new(Tag::SelectOption { value: "b".into() }, "B");
     long.text = Some("Light green".into());
-    let choice = Element::new(Tag::Select { name: "c".into(), id: None, required: false }, "Choice").with_children(vec![short, long]);
+    let choice = Element::new(Tag::Select { name: "c".into(), id: None, required: false, from: None }, "Choice").with_children(vec![short, long]);
     let mut send = Element::new(Tag::Submit, "Send button");
     send.text = Some("Send".into());
     let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![

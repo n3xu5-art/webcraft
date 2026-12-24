@@ -810,7 +810,7 @@ fn a_hole_stands_where_text_does_and_holds_nothing_and_a_repeat_stands_where_a_d
     ])
     .expect("in a link in a paragraph");
     // Not where text may not be: a list, a table row, a select.
-    let select = el(Tag::Select { name: "s".into(), id: None, required: false }, "Parent").with_children(vec![hole("x")]);
+    let select = el(Tag::Select { name: "s".into(), id: None, required: false, from: None }, "Parent").with_children(vec![hole("x")]);
     let bodies = [
         vec![el(Tag::Ul, "Parent").with_children(vec![hole("x")])],
         vec![el(Tag::Table, "T").with_children(vec![el(Tag::Tr, "Parent").with_children(vec![hole("x")])])],

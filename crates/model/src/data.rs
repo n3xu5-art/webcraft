@@ -13,8 +13,9 @@
 //! - **What a hole names, by place:** inside a repeat, a field of that repeat's collection or `id`; on an item page, a field of the
 //!   item collection or `id`; elsewhere, an input of the page. A hole that names none of these is refused, saying where it is.
 //!   A name with a dot follows one reference (WC-38b): `contact.name` is the `name` of the row that `contact` refers to.
-//! - **A hidden field** may take its value from a hole ([`Tag::Input`]'s `from`), by the same names: one line of text, a number, a day or
-//!   a row's id.
+//! - **A form's field** may start from a hole (`from` of [`Tag::Input`], [`Tag::Textarea`] and [`Tag::Select`]), by the same names, when it
+//!   can hold every value the hole may have ([`starts_ok`]): a hidden field one short value, a day a day, a choice list a choice whose
+//!   options it has. So a form that is opened and sent as it is changes nothing.
 //! - **A link to a row** ([`Href::Row`]) goes to an item page of the row's own collection, which everyone who sees the link may open.
 //! - **Repeats:** the collection exists; a filter names a field of it and an input of the page (on an item page, a field of its row, or
 //!   `id`: the rows that refer to it), of a kind that fits the field; an order names a field; a limit, when set, is at least 1; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
@@ -31,7 +32,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
 use crate::backend::{BackendError, fields_ok};
-use crate::{Access, Backend, Collection, Element, Field, FieldKind, Href, NodeKind, Page, Response, Site, Tag, assignable, inputs_of, kind_word};
+use crate::{
+    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, NodeKind, Page, Response, Site, Tag, assignable, inputs_of, kind_word,
+};
 
 /// The most inputs a page declares.
 pub const MAX_PAGE_INPUTS: usize = 16;
@@ -154,10 +157,11 @@ fn is_data_element(el: &Element) -> bool {
     }
 }
 
-/// The name an element reads a value by, when it does: a hole's own, or the one its address, source or hidden value comes from.
+/// The name an element reads a value by, when it does: a hole's own, or the one its address, source or starting value comes from.
 pub fn hole_in(el: &Element) -> Option<&str> {
     match &el.tag {
         Tag::Hole { name } | Tag::A { href: Href::Hole(name) } | Tag::Input { from: Some(name), .. } => Some(name),
+        Tag::Textarea { from: Some(name), .. } | Tag::Select { from: Some(name), .. } => Some(name),
         Tag::Img { src, .. } => hole_of_src(src),
         _ => None,
     }
@@ -185,6 +189,17 @@ pub fn site_has_data(site: &Site) -> bool {
             .flat_map(|f| &f.nodes)
             .any(|n| matches!(&n.kind, NodeKind::Respond { response: Response::Page { values, .. } } if !values.is_empty()))
         || site.pages.iter().any(|p| !p.inputs.is_empty() || page_has_data(p))
+}
+
+/// Whether a field that a person fills in starts from a hole (WC-38c). An older build would open such a site and drop that, so the file says
+/// it needs version 3 ([`crate::file::file_version`]).
+pub fn site_has_starts(site: &Site) -> bool {
+    let visible = |el: &Element| match &el.tag {
+        Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
+        Tag::Textarea { from, .. } | Tag::Select { from, .. } => from.is_some(),
+        _ => false,
+    };
+    site.pages.iter().any(|p| walk(&p.body).any(visible))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.
@@ -237,31 +252,32 @@ enum Scope<'a> {
     Page(&'a [Field]),
 }
 
-/// The kind of what `name` stands for here, with no reference followed. `id` is a reference to the row itself.
-fn direct(scope: &Scope<'_>, name: &str) -> Result<FieldKind, String> {
+/// What `name` stands for here, with no reference followed, as a field. `id` is a reference to the row itself.
+fn direct(scope: &Scope<'_>, name: &str) -> Result<Field, String> {
     let field_of = |c: &Collection, place: &str| match c.field(name) {
-        Some(f) => Ok(f.kind.clone()),
-        None if name == "id" => Ok(FieldKind::Ref { collection: c.name.clone() }),
+        Some(f) => Ok(f.clone()),
+        None if name == "id" => Ok(Field::new(name, FieldKind::Ref { collection: c.name.clone() }).required()),
         None => Err(format!("names no field of {:?}, and isn't id: {place} a hole is a field of the collection", c.name)),
     };
     match scope {
         Scope::Repeat(c) => field_of(c, "inside a repeat"),
         Scope::Item(c) => field_of(c, "on an item page"),
-        Scope::Page(inputs) => inputs.iter().find(|f| f.name == name).map(|f| f.kind.clone()).ok_or_else(|| {
+        Scope::Page(inputs) => inputs.iter().find(|f| f.name == name).cloned().ok_or_else(|| {
             "names no input of the page: outside a repeat and an item page a hole is an input of the page, so declare it first".to_owned()
         }),
     }
 }
 
-/// The kind of what `name` stands for here, and the collection it is read from when it follows a reference.
-fn resolve<'a>(backend: &'a Backend, scope: &Scope<'_>, name: &str) -> Result<(FieldKind, Option<&'a Collection>), String> {
-    let Some((by, field)) = followed(name) else { return direct(scope, name).map(|kind| (kind, None)) };
-    let FieldKind::Ref { collection } = direct(scope, by)? else {
+/// What `name` stands for here, as a field, and the collection it is read from when it follows a reference. A row that is referred to may be
+/// gone, so nothing read from one is sure to be there.
+fn resolve<'a>(backend: &'a Backend, scope: &Scope<'_>, name: &str) -> Result<(Field, Option<&'a Collection>), String> {
+    let Some((by, field)) = followed(name) else { return direct(scope, name).map(|f| (f, None)) };
+    let FieldKind::Ref { collection } = direct(scope, by)?.kind else {
         return Err(format!("follows {by:?}, which isn't a reference to a row"));
     };
     let c = backend.collection(&collection).filter(|_| by != "id").ok_or_else(|| format!("follows {by:?}, which refers to no other row"))?;
-    let kind = c.field(field).map(|f| f.kind.clone());
-    kind.map(|kind| (kind, Some(c))).ok_or_else(|| format!("names no field of {collection:?}, which {by:?} refers to"))
+    let found = c.field(field).map(|f| Field { required: false, ..f.clone() });
+    found.map(|f| (f, Some(c))).ok_or_else(|| format!("names no field of {collection:?}, which {by:?} refers to"))
 }
 
 /// Every element of a page with what a name stands for there, in document order. An element whose repeat or item page names no
@@ -360,16 +376,11 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
     let mut grids = 0usize;
     for (el, scope, in_repeat) in scoped(backend, page) {
         if let Some(name) = hole_in(el) {
-            let (kind, far) = resolve(backend, &scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
+            let (found, far) = resolve(backend, &scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
             if let Some(c) = far {
                 shown_to_page(&place, page, c)?;
             }
-            if matches!(el.tag, Tag::Input { .. })
-                && matches!(kind, FieldKind::LongText { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Sealed)
-            {
-                let why = format!("a hidden field takes its value from {name:?}, which is {}: it holds one short value", kind_word(&kind));
-                return fail(place, why);
-            }
+            starts_ok(el, &found).or_else(|why| fail(place.clone(), format!("a field takes its value from {name:?}, {why}")))?;
         }
         if let Tag::A { href: Href::Row { page: to, row } } = &el.tag {
             row_link_ok(site, page, &scope, to, row).or_else(|why| fail(place.clone(), why))?;
@@ -396,7 +407,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                     Some(item) => (format!("its row's {:?}", f.value), format!("which isn't id or a field of {item:?}")),
                     None => (format!("the page input {:?}", f.value), "which the page doesn't declare".to_owned()),
                 };
-                let Ok(kind) = direct(&scope, &f.value) else {
+                let Ok(Field { kind, .. }) = direct(&scope, &f.value) else {
                     return fail(place, format!("the repeat of {collection:?} filters by {what}, {given}"));
                 };
                 if !assignable(&kind, &field.kind) {
@@ -432,10 +443,57 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
     Ok(())
 }
 
+/// Whether a form's field that starts from `found` can hold every value it may have, so that a form sent as it was opened changes nothing.
+/// The sentence goes on from the name.
+fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
+    use FieldKind as K;
+    let kind = &found.kind;
+    let has = |options: &[String]| {
+        let missing = |wanted: &[String]| wanted.iter().find(|w| !options.contains(w)).cloned();
+        match kind {
+            K::Choice { options: wanted } => {
+                missing(wanted).map_or(Ok(()), |w| Err(format!("which may be {w:?}, and that isn't one of the choices")))
+            }
+            _ => Err(format!("which is {}: a list of choices starts from a choice", kind_word(kind))),
+        }
+    };
+    let (fits, holds) = match &el.tag {
+        Tag::Input { kind: InputKind::Hidden, .. } => {
+            (!matches!(kind, K::LongText { .. } | K::Bool | K::List { .. } | K::Sealed), "a hidden field holds one short value")
+        }
+        Tag::Input { kind: InputKind::Email, .. } => (*kind == K::Email, "an email field holds an email"),
+        Tag::Input { kind: InputKind::Url, .. } => (*kind == K::Url, "a url field holds a web address"),
+        Tag::Input { kind: InputKind::Number, .. } => (matches!(kind, K::Number { .. }), "a number field holds a number"),
+        Tag::Input { kind: InputKind::Date, .. } => (*kind == K::Date, "a date field holds a day"),
+        Tag::Input { kind: InputKind::Checkbox, .. } => (*kind == K::Bool, "a checkbox is a yes or no"),
+        Tag::Input { kind: InputKind::Radio, .. } => (matches!(kind, K::Choice { .. }), "radio buttons start from a choice"),
+        Tag::Input { .. } => (matches!(kind, K::Text { .. } | K::Email | K::Url), "a text field holds one line of text"),
+        Tag::Textarea { .. } => (matches!(kind, K::Text { .. } | K::LongText { .. }), "a text area holds text"),
+        Tag::Select { .. } => {
+            let options: Vec<String> = el
+                .children
+                .iter()
+                .filter_map(|c| match &c.tag {
+                    Tag::SelectOption { value } => Some(value.clone()),
+                    _ => None,
+                })
+                .collect();
+            has(&options)?;
+            if !found.required {
+                // A browser chooses the first option when none is chosen, so an empty value would become that one.
+                return Err("which may be empty: a choice list always has one chosen, so use radio buttons, or make the field required".to_owned());
+            }
+            (true, "")
+        }
+        _ => return Ok(()),
+    };
+    if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
+}
+
 /// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it.
 fn row_link_ok(site: &Site, page: &Page, scope: &Scope<'_>, to: &str, row: &str) -> Result<(), String> {
     let link = format!("the link to the page {to:?}");
-    let kind = direct(scope, row).map_err(|why| format!("{link}, for the row {row:?}: it {why}"))?;
+    let kind = direct(scope, row).map_err(|why| format!("{link}, for the row {row:?}: it {why}"))?.kind;
     let FieldKind::Ref { collection } = &kind else {
         return Err(format!("{link} is for {row:?}, which is {}: it takes id or a reference to a row", kind_word(&kind)));
     };

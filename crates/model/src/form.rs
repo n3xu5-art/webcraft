@@ -167,7 +167,7 @@ pub struct InputFields<'a> {
     pub value: Option<&'a str>,
     pub min: Option<&'a str>,
     pub max: Option<&'a str>,
-    /// The hole a hidden field takes its value from.
+    /// The hole the field starts from.
     pub from: Option<&'a str>,
 }
 
@@ -213,13 +213,9 @@ pub fn input_error(f: &InputFields<'_>) -> Option<String> {
     {
         return Some("the smallest is over the largest".to_owned());
     }
-    if f.from.is_some() {
-        // Which names there are to take it from is the page's to say (`crate::data_pages_ok`).
-        return match (kind, f.value) {
-            (InputKind::Hidden, None) => None,
-            (InputKind::Hidden, Some(_)) => Some("a hidden field has a value or takes one from the site's data, not both".to_owned()),
-            _ => Some(format!("a {} field can't take its value from the site's data: only a hidden field can", kind.html())),
-        };
+    // Which names there are to take it from is the page's to say (`crate::data_pages_ok`). What a radio or checkbox sends is its own.
+    if f.from.is_some() && !matches!(kind, InputKind::Radio | InputKind::Checkbox) {
+        return f.value.map(|_| format!("a {} field has a value or takes one from the site's data, not both", kind.html()));
     }
     match (kind, f.value) {
         (InputKind::Radio | InputKind::Hidden, None) => {
@@ -368,6 +364,9 @@ fn field_error(el: &Element) -> Option<String> {
             max: max.as_deref(),
             from: from.as_deref(),
         }),
+        Tag::Textarea { value: Some(_), from: Some(_), .. } => {
+            Some("a text area has a starting text or takes one from the site's data, not both".to_owned())
+        }
         Tag::Textarea { name, id, placeholder, value, .. } => textarea_error(name, id.as_deref(), placeholder.as_deref(), value.as_deref()),
         Tag::Select { name, id, .. } => select_error(name, id.as_deref()),
         Tag::SelectOption { value } => option_error(value, el.text.as_deref()),

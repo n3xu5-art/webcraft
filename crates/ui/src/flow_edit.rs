@@ -64,6 +64,8 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         NodeKind::Validate { .. } => tr("Validate").to_owned(),
         NodeKind::Store { collection: c } => format!("{} {c}", tr("Store into")),
         NodeKind::Get { collection: c } => format!("{} {c}", tr("Get from")),
+        NodeKind::Update { collection: c } => format!("{} {c}", tr("Change a row of")),
+        NodeKind::Delete { collection: c, .. } => format!("{} {c}", tr("Remove a row of")),
         NodeKind::List { collection: c, .. } => format!("{} {c}", tr("List")),
         NodeKind::Respond { response } => match response {
             Response::Page { page: to, .. } => format!("{} {to}", tr("Respond with the page")),
@@ -171,7 +173,7 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
     let Some(n) = flow.node(node) else { return Vec::new() };
     match &n.kind {
         NodeKind::Validate { fields } => fields.iter().map(|f| f.name.clone()).collect(),
-        NodeKind::Store { .. } => vec!["id".to_owned()],
+        NodeKind::Store { .. } | NodeKind::Update { .. } => vec!["id".to_owned()],
         NodeKind::Get { collection } => {
             let mut names = vec!["id".to_owned()];
             names
@@ -183,7 +185,7 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
         NodeKind::ForEach => vec!["item".to_owned()],
         NodeKind::Seal { .. } => vec!["sealed".to_owned()],
         NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
-        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
+        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => Vec::new(),
     }
 }
 
@@ -197,6 +199,8 @@ pub(crate) fn library() -> Vec<(usize, &'static str, String)> {
         pick(1, tr("Data")),
         pick(2, tr("Data")),
         pick(3, tr("Data")),
+        pick(12, tr("Data")),
+        pick(13, tr("Data")),
         pick(8, tr("Data")),
         pick(11, tr("Data")),
         pick(6, tr("Logic")),

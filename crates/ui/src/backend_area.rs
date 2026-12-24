@@ -232,7 +232,9 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         | NodeKind::Get { .. }
         | NodeKind::List { .. }
         | NodeKind::Value { .. }
-        | NodeKind::Seal { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
+        | NodeKind::Seal { .. }
+        | NodeKind::Update { .. }
+        | NodeKind::Delete { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
         NodeKind::If { .. } | NodeKind::ForEach => pick([0x8A, 0x5A, 0x00], [0xE8, 0xC0, 0x60]),
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
@@ -243,9 +245,9 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
-/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten and a `Seal` (WC-35d); a
-/// `Component` has no place in the editor until WC-27d, so no menu lists it.
-pub(crate) fn node_labels() -> [&'static str; 12] {
+/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add every one but a
+/// `Component`, which has no place in the editor until WC-27d, so no menu lists it ([`ADDABLE`]).
+pub(crate) fn node_labels() -> [&'static str; 14] {
     [
         tr("Validate"),
         tr("Store"),
@@ -259,8 +261,13 @@ pub(crate) fn node_labels() -> [&'static str; 12] {
         tr("Send"),
         tr("Component"),
         tr("Seal"),
+        tr("Update"),
+        tr("Delete"),
     ]
 }
+
+/// The node kinds a person can add, by their place in [`node_labels`], in the order a menu lists them.
+const ADDABLE: [usize; 13] = [0, 1, 2, 3, 12, 13, 4, 5, 6, 7, 8, 9, 11];
 
 /// The word for a node's kind, as the list says it.
 pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
@@ -277,6 +284,8 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::Send { .. } => 9,
         NodeKind::Component { .. } => 10,
         NodeKind::Seal { .. } => 11,
+        NodeKind::Update { .. } => 12,
+        NodeKind::Delete { .. } => 13,
     };
     node_labels()[at]
 }
@@ -483,7 +492,12 @@ pub(crate) fn suggest(site: &Site, making: &Making) -> String {
         Making::Role => fresh_name("role", |n| backend.roles.iter().any(|r| r == n)),
         Making::Service => fresh_name("service", |n| backend.service(n).is_some()),
         Making::Node(f, kind) => {
-            let base = ["validate", "store", "get", "list", "respond", "notify", "if", "foreach", "value"].get(*kind).copied().unwrap_or("node");
+            let named = ["validate", "store", "get", "list", "respond", "notify", "if", "foreach", "value"];
+            let base = match kind {
+                12 => "update",
+                13 => "delete",
+                _ => named.get(*kind).copied().unwrap_or("node"),
+            };
             fresh_name(base, |n| backend.flow(f).is_some_and(|f| f.node(n).is_some()))
         }
     }
@@ -516,6 +530,8 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
         },
         // Seals one text, `message`, to the list `tips` until the inspector says otherwise.
         11 => NodeKind::Seal { to: "tips".to_owned(), fields: vec![Field::new("message", FieldKind::LongText { max: 5000 }).required()] },
+        12 => NodeKind::Update { collection: first_collection()? },
+        13 => NodeKind::Delete { collection: first_collection()?, with_referrers: false },
         _ => NodeKind::Value {
             source: webcraft_model::ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: webcraft_model::Literal::Text(String::new()) },
         },
@@ -744,7 +760,7 @@ impl App {
 
     /// Insert: asks what to add where the selection is, and what to call it.
     pub(crate) fn backend_add(&mut self, at: Option<Pick>) {
-        let nodes = |f: &String| (0..10).chain([11]).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
+        let nodes = |f: &String| ADDABLE.into_iter().map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
         let site = self.doc.site();
         // The service a new collection or flow is for, when the question is asked where one owns it.
         let service = match &at {
@@ -1158,7 +1174,7 @@ mod tests {
         let colour = |c: Color32| Colour::rgb(c.r(), c.g(), c.b());
         let mut site = crate::site::blank_site();
         site.backend.collections.push(Collection { name: "messages".to_owned(), fields: Vec::new(), shown_to: None });
-        let mut nodes: Vec<NodeKind> = (0..10).chain([11]).map(|i| node_of(&site, i, "n").expect("a node of each kind").kind).collect();
+        let mut nodes: Vec<NodeKind> = ADDABLE.into_iter().map(|i| node_of(&site, i, "n").expect("a node of each kind").kind).collect();
         nodes.push(NodeKind::Component {
             file: String::new(),
             sha256: String::new(),

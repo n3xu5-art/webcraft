@@ -292,8 +292,9 @@ fn field_tag(variant: usize, i: usize) -> Tag {
             required: i.is_multiple_of(2),
             placeholder: Some("Say \"hi\"".into()),
             value: Some("One line\nand a second".into()),
+            from: None,
         },
-        _ => Tag::Select { name, id: None, required: false },
+        _ => Tag::Select { name, id: None, required: false, from: None },
     }
 }
 

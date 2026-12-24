@@ -72,7 +72,8 @@ pub const MAX_SERVICES: usize = 32;
 /// The service a site is when it lists none: everything is in it.
 pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 12] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component", "seal"];
+pub const NODE_KINDS: [&str; 14] =
+    ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component", "seal", "update", "delete"];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
@@ -488,6 +489,17 @@ pub enum NodeKind {
     /// output `sealed` is a [`FieldKind::Sealed`]. `to` names the operator's list of public keys, the file `seal/<to>.pub.asc` in the folder
     /// `serve` keeps its data in: the site never says which keys those are. Where the values may go besides is [`crate::seal_faults`]'s.
     Seal { to: String, fields: Vec<Field> },
+    /// Changes the row of `collection` whose `id` is wired in (WC-38c, `docs/design.md` §39.7): each field that is wired takes the value it
+    /// is given, or none when there is none, and a field that isn't wired stays as it was. A row that isn't there stops the flow. Its
+    /// output `id` is the row's.
+    Update { collection: String },
+    /// Removes the row of `collection` whose `id` is wired in (WC-38c). A row that isn't there stops the flow, and so does one that other
+    /// rows refer to, unless `with_referrers`: then those go too, and the rows that refer to them. No outputs.
+    Delete {
+        collection: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        with_referrers: bool,
+    },
 }
 
 impl NodeKind {
@@ -506,6 +518,32 @@ impl NodeKind {
             NodeKind::Send { .. } => "send",
             NodeKind::Component { .. } => "component",
             NodeKind::Seal { .. } => "seal",
+            NodeKind::Update { .. } => "update",
+            NodeKind::Delete { .. } => "delete",
+        }
+    }
+
+    /// The collection whose rows this node reads or changes.
+    pub fn collection(&self) -> Option<&str> {
+        match self {
+            NodeKind::Store { collection }
+            | NodeKind::Get { collection }
+            | NodeKind::List { collection, .. }
+            | NodeKind::Update { collection }
+            | NodeKind::Delete { collection, .. } => Some(collection),
+            _ => None,
+        }
+    }
+
+    /// [`NodeKind::collection`], to change.
+    pub fn collection_mut(&mut self) -> Option<&mut String> {
+        match self {
+            NodeKind::Store { collection }
+            | NodeKind::Get { collection }
+            | NodeKind::List { collection, .. }
+            | NodeKind::Update { collection }
+            | NodeKind::Delete { collection, .. } => Some(collection),
+            _ => None,
         }
     }
 
@@ -843,22 +881,29 @@ pub struct Socket {
     pub required: bool,
 }
 
-/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, each input of a page `Respond`'s page, `Get`'s `id`, `List`'s `value`
-/// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`, and each field of the trigger of the
+/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, each input of a page `Respond`'s page, the `id` of
+/// `Get`, `Update` and `Delete`, each field an `Update` may change, `List`'s `value` when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`, and each field of the trigger of the
 /// flow that takes a `Send`'s message.
 pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
     let backend = &site.backend;
     let of_fields =
         |fields: &[Field]| fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: f.required }).collect();
     let collection = |name: &str| backend.collection(name).ok_or_else(|| format!("there is no collection {name:?}"));
+    let row_of = |c: &str| Socket { name: "id".to_owned(), want: Want::Kind(FieldKind::Ref { collection: c.to_owned() }), required: true };
     Ok(match kind {
         NodeKind::Validate { fields } => {
             fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Check(f.kind.clone()), required: f.required }).collect()
         }
         NodeKind::Store { collection: c } => of_fields(&collection(c)?.fields),
-        NodeKind::Get { collection: c } => {
+        NodeKind::Get { collection: c } | NodeKind::Delete { collection: c, .. } => {
             collection(c)?;
-            vec![Socket { name: "id".to_owned(), want: Want::Kind(FieldKind::Ref { collection: c.clone() }), required: true }]
+            vec![row_of(c)]
+        }
+        // Which fields change is said by which are wired, so none has to be.
+        NodeKind::Update { collection: c } => {
+            let fields = collection(c)?.fields.iter();
+            let change = |f: &Field| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: false };
+            std::iter::once(row_of(c)).chain(fields.map(change)).collect()
         }
         NodeKind::List { collection: c, filter, .. } => match filter {
             Some(name) => {
@@ -879,7 +924,7 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
             let target = site.pages.iter().find(|p| p.slug == *page);
             match target.and_then(|p| p.item.as_ref()) {
                 // An item page is answered at the address of one row (WC-38b).
-                Some(c) => vec![Socket { name: "id".to_owned(), want: Want::Kind(FieldKind::Ref { collection: c.clone() }), required: true }],
+                Some(c) => vec![row_of(c)],
                 None => target.map_or_else(Vec::new, |p| of_fields(&p.inputs)),
             }
         }
@@ -1054,7 +1099,9 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
     let from_fields = |fields: &[Field]| fields.iter().find(|f| f.name == output).map(|f| f.kind.clone());
     match &n.kind {
         NodeKind::Validate { fields } => from_fields(fields),
-        NodeKind::Store { collection } => (output == "id").then(|| FieldKind::Ref { collection: collection.clone() }),
+        NodeKind::Store { collection } | NodeKind::Update { collection } => {
+            (output == "id").then(|| FieldKind::Ref { collection: collection.clone() })
+        }
         NodeKind::Get { collection } => {
             if output == "id" {
                 Some(FieldKind::Ref { collection: collection.clone() })
@@ -1094,7 +1141,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
         }
         NodeKind::Component { outputs, .. } => from_fields(outputs),
         NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
-        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => None,
+        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => None,
     }
 }
 
@@ -1502,15 +1549,13 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
     Ok(())
 }
 
-/// A `Store`, `Get` or `List` uses only a collection of its own flow's service (WC-26a). Ownership itself is [`services_ok`]'s, so a
+/// A node uses only a collection of its own flow's service (WC-26a). Ownership itself is [`services_ok`]'s, so a
 /// flow or collection no service owns is not judged here.
 fn service_data_ok(backend: &Backend, flow: &Flow, kind: &NodeKind) -> Result<(), String> {
     if backend.services.is_empty() {
         return Ok(());
     }
-    let (NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. }) = kind else {
-        return Ok(());
-    };
+    let Some(collection) = kind.collection() else { return Ok(()) };
     match (backend.service_of_flow(&flow.id), backend.service_of_collection(collection)) {
         (Some(mine), Some(theirs)) if mine != theirs => Err(format!(
             "the flow {:?} is in the service {mine:?}, and the collection {collection:?} is in the service {theirs:?}; a service keeps its own data, so ask {theirs:?} by message (a send node) instead",
@@ -1528,7 +1573,9 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
             fields_ok(fields, backend)?;
             none_sealed(fields, "a validate can't check")
         }
-        NodeKind::Store { collection } | NodeKind::Get { collection } => has(collection),
+        NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::Update { collection } | NodeKind::Delete { collection, .. } => {
+            has(collection)
+        }
         NodeKind::List { collection, filter, limit } => {
             has(collection)?;
             if !(1..=MAX_LIST_LIMIT).contains(limit) {

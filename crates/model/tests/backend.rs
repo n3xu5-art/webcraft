@@ -123,7 +123,7 @@ fn contact_form() -> Element {
     Element::new(Tag::Form { action: "/contact".into(), flow: Some("contact".into()) }, "Contact form").with_children(vec![
         control(input(InputKind::Text, "name", true), "Your name"),
         control(input(InputKind::Email, "email", true), "Your email"),
-        control(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None }, "Message"),
+        control(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None, from: None }, "Message"),
         Element::new(Tag::Submit, "Send").with_text("Send"),
     ])
 }

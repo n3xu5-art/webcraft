@@ -163,7 +163,8 @@ fn a_text_areas_starting_text_takes_more_than_one_line_and_tab_leaves_it() {
             id: None,
             required: false,
             placeholder: None,
-            value: Some("Dear editor,\nthank you.".to_owned())
+            value: Some("Dear editor,\nthank you.".to_owned()),
+            from: None,
         }
     );
     let html = webcraft_export::export(harness.state().document().site()).unwrap().into_iter().map(|f| f.contents).collect::<String>();

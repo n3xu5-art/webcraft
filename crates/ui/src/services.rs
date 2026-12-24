@@ -92,10 +92,10 @@ pub(crate) fn place_words(service: Option<&str>, flow: &str) -> String {
 pub(crate) fn collections_used(flow: &Flow) -> Vec<String> {
     let mut used: Vec<String> = Vec::new();
     for node in &flow.nodes {
-        if let NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. } = &node.kind
-            && !used.contains(collection)
+        if let Some(collection) = node.kind.collection()
+            && !used.iter().any(|c| c == collection)
         {
-            used.push(collection.clone());
+            used.push(collection.to_owned());
         }
     }
     used

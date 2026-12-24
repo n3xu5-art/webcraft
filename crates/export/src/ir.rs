@@ -198,10 +198,12 @@ pub enum Data {
     MonthGrid,
     /// An attribute of the element holds a value.
     Attr(Box<AttrHole>),
+    /// A text area starts with the value of this name.
+    Text(String),
 }
 
 /// An attribute filled with the value of `name`, after `lead` (`/contact/`, for a link to a row): an address only if it passes the
-/// address rule. Boxed where it is kept, so an element stays small enough for the deepest tree.
+/// address rule. For [`Attr::Checked`] and [`Attr::Selected`], `lead` is the value that ticks or chooses it. Boxed where it is kept, so an element stays small enough for the deepest tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttrHole {
     pub attr: Attr,
@@ -216,8 +218,12 @@ pub enum Attr {
     Href,
     /// An image's source: a file of the site.
     Src,
-    /// What a hidden field sends: any value, since it is no address.
+    /// What a form's field starts from: any value, since it is no address.
     Value,
+    /// A checkbox or radio is ticked when the value is `lead`. Written with no value of its own.
+    Checked,
+    /// An option is the one chosen when the value is `lead`.
+    Selected,
 }
 
 impl Attr {
@@ -227,6 +233,8 @@ impl Attr {
             Attr::Href => "href",
             Attr::Src => "src",
             Attr::Value => "value",
+            Attr::Checked => "checked",
+            Attr::Selected => "selected",
         }
     }
 }
