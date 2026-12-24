@@ -5,6 +5,8 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+## 0.1.0-alpha.2 (2026-12-24)
+
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
 
@@ -15,6 +17,11 @@ write the site's own addresses from the root. What `export` writes is unchanged.
 - In a dark window, the menu names and the lists in Properties are drawn for a dark window. They were almost black on almost black.
 - On Windows, `webcraft.exe` has WebCraft's icon and says its version in its Properties. The download's name now ends in
   `-portable.zip`, the name ArtCraft Launcher looks for.
+- A number field on a page takes decimals. The page refused `6.5` even where the server took it. A site exported or published before
+  this needs doing again.
+
+**Sample sites.** `samples/` has whole sites to open and start from: a page of links, an evening's event, a zine, a repair shop with a
+contact form, and a CRM.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
