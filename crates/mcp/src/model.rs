@@ -444,9 +444,11 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "title": backend_name("The text field that is an entry's title."),
                     "date": backend_name("The date or date-and-time field that dates an entry; newest first."),
                     "summary": nullable(backend_name("The text field that is an entry's summary.")),
+                    "audio": nullable(backend_name("The text field naming each episode's audio, a file in the site's media/ folder such as media/one.mp3. Makes the feed a podcast.")),
+                    "transcript": nullable(backend_name("The text field naming each episode's transcript, a WebVTT file in the site's media/ folder. Needs audio.")),
                 }),
                 &["collection", "title", "date"],
-                "The page's Atom feed, at /<slug>.atom: an entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
+                "The page's feed: Atom at /<slug>.atom, or with audio a podcast, RSS 2.0 at /<slug>.rss. An entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
             ),
         ),
         (

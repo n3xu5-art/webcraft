@@ -42,11 +42,10 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
 /// The head of a page's document, the attributes of its `<body>` included.
 fn page_head(ir: &SiteIr, page: &PageIr) -> String {
     let mut extra = ir.head.clone();
-    if page.feed {
+    if let Some((media_type, ending)) = page.feed {
         let _ = writeln!(
             extra,
-            "<link rel=\"alternate\" type=\"{}\" title=\"{}\" href=\"/{}.atom\">",
-            crate::atom::MEDIA_TYPE,
+            "<link rel=\"alternate\" type=\"{media_type}\" title=\"{}\" href=\"/{}.{ending}\">",
             Syntax::Html.escape(&page.title),
             Syntax::Html.escape(&page.slug)
         );

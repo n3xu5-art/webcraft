@@ -2186,8 +2186,20 @@
     },
     "pageFeed": {
       "additionalProperties": false,
-      "description": "The page's Atom feed, at /<slug>.atom: an entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
+      "description": "The page's feed: Atom at /<slug>.atom, or with audio a podcast, RSS 2.0 at /<slug>.rss. An entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
       "properties": {
+        "audio": {
+          "anyOf": [
+            {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The text field naming each episode's audio, a file in the site's media/ folder such as media/one.mp3. Makes the feed a podcast.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collection": {
           "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows are the entries: one the page repeats, shown to anyone.",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -2214,6 +2226,18 @@
           "description": "a-z first, then a-z, 0-9 and _, at most 32. The text field that is an entry's title.",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
           "type": "string"
+        },
+        "transcript": {
+          "anyOf": [
+            {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The text field naming each episode's transcript, a WebVTT file in the site's media/ folder. Needs audio.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

@@ -190,12 +190,13 @@ impl DataPages {
     /// What `path` (a request path with its `%` escapes undone) asks for, when it is a page that shows data: `/` and `/<slug>.html` for
     /// a page, `/<slug>/<id>` for an item page. An item page has no address of its own without an id, and an id of the wrong shape is
     /// no address at all, so both are `None`, which the caller answers as it answers any path the site doesn't have.
-    /// The slug of the page whose Atom feed `path` asks for (#203g): `/<slug>.atom`, for a page that has one.
+    /// The slug of the page whose feed `path` asks for (#203g, #203h): `/<slug>.atom`, or `/<slug>.rss` for a podcast, for a page that
+    /// has one. A feed is at one address only.
     pub fn feed_target(&self, site: &Site, path: &str) -> Option<String> {
-        let slug = path.strip_prefix('/')?.strip_suffix(".atom")?;
+        let (slug, ending) = path.strip_prefix('/')?.rsplit_once('.')?;
         let plan = self.plans.get(slug)?;
-        site.pages.get(plan.index)?.feed.as_ref()?;
-        Some(slug.to_owned())
+        let feed = site.pages.get(plan.index)?.feed.as_ref()?;
+        (feed.ending() == ending).then(|| slug.to_owned())
     }
 
     pub fn target(&self, site: &Site, home: Option<&str>, path: &str) -> Option<Target> {
@@ -534,9 +535,36 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
     r
 }
 
-/// The Atom feed of the page `slug` (#203g, `docs/design.md` §37.5): its collection's rows, newest first, each linked to its item page at
-/// the version's public address. The caller has judged who may see the page. A site with no public address has no feed to give: an
-/// entry's id is a whole address, never guessed.
+/// The file of the site's `media/` folder that a row names for an episode (#203h): `media/one.mp3`, or `/media/one.mp3`, of a media type
+/// that `kind` accepts. `None` for anything else, so a row never names a file outside `media/`; [`webcraft_export::open_plain`] then
+/// refuses a path that climbs out or passes through a link.
+pub fn episode_path(value: &str, kind: impl Fn(&str) -> bool) -> Option<String> {
+    let rel = value.strip_prefix('/').unwrap_or(value);
+    let name = rel.strip_prefix("media/")?;
+    (!name.is_empty() && kind(crate::files::content_type(rel))).then(|| rel.to_owned())
+}
+
+/// Whether a file of this media type is an episode's audio.
+fn is_audio(media_type: &str) -> bool {
+    media_type.starts_with("audio/")
+}
+
+/// Whether a file of this media type is an episode's transcript: WebVTT.
+fn is_transcript(media_type: &str) -> bool {
+    media_type.starts_with("text/vtt")
+}
+
+/// A feed's field that names an episode's file, and what that file must be.
+type Named<'a> = (Option<&'a str>, fn(&str) -> bool);
+
+/// An RFC 3339 instant as RFC 822, as RSS 2.0 dates are written.
+fn rfc822(instant: &str) -> Option<String> {
+    Some(chrono::DateTime::parse_from_rfc3339(instant).ok()?.to_rfc2822())
+}
+
+/// The feed of the page `slug` (#203g, #203h, `docs/design.md` §37.5): its collection's rows, newest first, each linked to its item page
+/// at the version's public address, as Atom, or as a podcast's RSS 2.0 when the feed names an audio field. The caller has judged who may
+/// see the page. A site with no public address has no feed to give: an entry's id is a whole address, never guessed.
 pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
     let site = &st.site;
     let Some(plan) = st.data.plans.get(slug) else { return crate::app::not_found() };
@@ -545,7 +573,7 @@ pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
     let (Some(base), Some(item)) = (site.public_address(), site.pages.iter().find(|p| p.item.as_deref() == Some(feed.collection.as_str()))) else {
         return crate::app::not_found();
     };
-    let base = base.trim_end_matches('/');
+    let base = base.trim_end_matches('/').to_owned();
     let sorry = || error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");
     if let Err(why) = may_show(site, page).and_then(|()| may_show(site, item)) {
         st.log(&format!("feed {slug}: refused: {why}"));
@@ -583,42 +611,134 @@ pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
         let kind = c.field(field).map_or(FieldKind::Text { max: 0 }, |f| f.kind.clone());
         row.get(field).map(|v| shown(&kind, v).text)
     };
-    let entries: Vec<webcraft_export::atom::Entry> = set
+    // Each row with a date, as its address, its values and its date (RFC 3339). A row with no date can't be put in order or dated: it
+    // isn't an entry.
+    let dated: Vec<(String, &BTreeMap<String, Value>, String)> = set
         .rows
         .iter()
-        .filter_map(|(id, row)| {
-            Some(webcraft_export::atom::Entry {
-                url: format!("{base}/{}/{id}", item.slug),
-                title: text(row, &feed.title).unwrap_or_default(),
-                // A row with no date can't be put in order or dated: it isn't an entry.
-                updated: st.data.months.instant_of(&date.kind, row.get(&feed.date)?)?,
-                summary: feed.summary.as_deref().and_then(|s| text(row, s)),
-            })
-        })
+        .filter_map(|(id, row)| Some((format!("{base}/{}/{id}", item.slug), row, st.data.months.instant_of(&date.kind, row.get(&feed.date)?)?)))
         .collect();
-    let newest = entries.iter().map(|e| e.updated.as_str()).max_by_key(|u| chrono::DateTime::parse_from_rfc3339(u).ok());
+    let newest = dated.iter().map(|(_, _, d)| d.as_str()).max_by_key(|d| chrono::DateTime::parse_from_rfc3339(d).ok());
     let updated = match newest {
-        Some(u) => u.to_owned(),
+        Some(d) => d.to_owned(),
         None => chrono::DateTime::from_timestamp((st.clock)(), 0).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     };
     let page_url = if st.files.home_slug().as_deref() == Some(slug) { format!("{base}/") } else { format!("{base}/{slug}.html") };
-    let xml = webcraft_export::atom::Feed {
-        url: format!("{base}/{slug}.atom"),
-        page_url,
-        title: if page.title.is_empty() { site.name.clone() } else { page.title.clone() },
-        author: site.name.clone(),
-        updated,
-        entries,
-    }
-    .xml();
+    let title = if page.title.is_empty() { site.name.clone() } else { page.title.clone() };
+    let url = format!("{base}/{slug}.{}", feed.ending());
+    let (xml, media_type) = match &feed.audio {
+        None => {
+            let entries = dated
+                .iter()
+                .map(|(entry, row, updated)| webcraft_export::atom::Entry {
+                    url: entry.clone(),
+                    title: text(row, &feed.title).unwrap_or_default(),
+                    updated: updated.clone(),
+                    summary: feed.summary.as_deref().and_then(|s| text(row, s)),
+                })
+                .collect();
+            let atom = webcraft_export::atom::Feed { url, page_url, title, author: site.name.clone(), updated, entries };
+            (atom.xml(), "application/atom+xml; charset=utf-8")
+        }
+        Some(audio) => {
+            // Each episode's files, judged by their path and then looked at on disk, away from the server's threads: an episode whose
+            // audio isn't there to play isn't in the feed, and a transcript that isn't there is left out of its episode.
+            let wanted: Vec<(Option<String>, Option<String>)> = dated
+                .iter()
+                .map(|(_, row, _)| {
+                    let named = |field: Option<&str>, kind: fn(&str) -> bool| text(row, field?).and_then(|v| episode_path(&v, kind));
+                    (named(Some(audio.as_str()), is_audio), named(feed.transcript.as_deref(), is_transcript))
+                })
+                .collect();
+            let root = st.files.root().map(std::path::Path::to_path_buf);
+            let looked = tokio::task::spawn_blocking(move || {
+                let size = |rel: &Option<String>| {
+                    let (root, rel) = (root.as_ref()?, rel.as_ref()?);
+                    webcraft_export::open_plain(root, rel, crate::files::MAX_DISK_FILE_BYTES).ok().map(|(_, len)| len)
+                };
+                wanted.into_iter().map(|(a, t)| (a.clone().zip(size(&a)), t.clone().filter(|_| size(&t).is_some()))).collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default();
+            let mut missing = 0usize;
+            let mut episodes = Vec::new();
+            for ((entry, row, instant), (played, transcript)) in dated.iter().zip(looked) {
+                let (Some((rel, length)), Some(date)) = (played, rfc822(instant)) else {
+                    missing = missing.saturating_add(1);
+                    continue;
+                };
+                let kind = crate::files::content_type(&rel).to_owned();
+                episodes.push(webcraft_export::podcast::Episode {
+                    url: entry.clone(),
+                    title: text(row, &feed.title).unwrap_or_default(),
+                    date,
+                    summary: feed.summary.as_deref().and_then(|s| text(row, s)),
+                    audio: (format!("{base}/{rel}"), length, kind),
+                    transcript: transcript.map(|t| format!("{base}/{t}")),
+                });
+            }
+            if missing > 0 {
+                st.log(&format!("feed {slug}: {missing} episode(s) left out, their audio isn't a file of media/ that can be played"));
+            }
+            let podcast = webcraft_export::podcast::Podcast {
+                url,
+                page_url,
+                title,
+                lang: site.lang.clone(),
+                updated: rfc822(&updated).unwrap_or_default(),
+                episodes,
+            };
+            (podcast.xml(), "application/rss+xml; charset=utf-8")
+        }
+    };
     let len = xml.len();
     let body = if head { Body::empty() } else { Body::from(xml.into_bytes()) };
-    let mut r = respond(StatusCode::OK, "application/atom+xml; charset=utf-8", body);
+    let mut r = respond(StatusCode::OK, media_type, body);
     if head && let Ok(len) = HeaderValue::try_from(len.to_string()) {
         r.headers_mut().insert(header::CONTENT_LENGTH, len);
     }
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
+}
+
+/// A file of `media/` that a podcast's episode names (#203h), sent from disk a part at a time as any audio is; `None` when `path` isn't
+/// one, so the caller answers as it would have. Only a file that a row of a podcast feed names is sent this way, and only while that
+/// row is there: nothing else in the folder becomes public because a page has a podcast.
+pub async fn episode_file(st: &AppState, path: &str, method: &axum::http::Method, headers: &axum::http::HeaderMap) -> Option<Response> {
+    let root = st.files.root()?;
+    let rel = path.strip_prefix('/')?;
+    let site = &st.site;
+    for page in &site.pages {
+        let Some(feed) = page.feed.as_ref().filter(|f| f.is_podcast()) else { continue };
+        if !page.access.is_anyone() || may_show(site, page).is_err() {
+            continue;
+        }
+        let Some(db) = st.db_of(site.backend.service_of_collection(&feed.collection).unwrap_or(SITE_SERVICE)) else { continue };
+        let fields: [Named<'_>; 2] = [(feed.audio.as_deref(), is_audio), (feed.transcript.as_deref(), is_transcript)];
+        for (field, kind) in fields {
+            let Some(field) = field else { continue };
+            if episode_path(rel, kind).is_none() {
+                continue;
+            }
+            // A row may name the file with or without the leading slash.
+            for value in [rel.to_owned(), format!("/{rel}")] {
+                let wanted = Value::Text(value);
+                let query = RowQuery {
+                    collection: &feed.collection,
+                    filter: Some((field, &wanted)),
+                    between: None,
+                    order: None,
+                    after: None,
+                    limit: Some(1),
+                };
+                let found = tokio::time::timeout(READ_TIME, db.read_rows(&query)).await;
+                if matches!(&found, Ok(Ok(set)) if !set.rows.is_empty()) {
+                    return Some(crate::ranges::from_disk(root, rel, crate::files::content_type(rel), method, headers).await);
+                }
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

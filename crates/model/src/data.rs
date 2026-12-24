@@ -44,9 +44,10 @@ pub struct RepeatFilter {
     pub value: String,
 }
 
-/// The Atom feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by
-/// `date`, linked to the row on the collection's item page. The page and the collection are for anyone, and the page repeats the
-/// collection; [`data_pages_ok`] judges the rest.
+/// The feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by `date`,
+/// linked to the row on the collection's item page. The page and the collection are for anyone, and the page repeats the collection;
+/// [`data_pages_ok`] judges the rest. With `audio` it is a podcast (#203h), written as RSS 2.0 at `/<slug>.rss`; without, Atom at
+/// `/<slug>.atom`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageFeed {
@@ -59,6 +60,24 @@ pub struct PageFeed {
     /// The text field that is an entry's summary, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// For a podcast (#203h): the text field that names each episode's audio, a file of the site's `media/` folder (`media/one.mp3`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// For a podcast: the text field that names each episode's transcript, a WebVTT file of the site's `media/` folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
+}
+
+impl PageFeed {
+    /// Whether the feed is a podcast: RSS 2.0 with an enclosure an episode, not Atom.
+    pub fn is_podcast(&self) -> bool {
+        self.audio.is_some()
+    }
+
+    /// The ending of the feed's address: `rss` for a podcast, `atom` for any other.
+    pub fn ending(&self) -> &'static str {
+        if self.is_podcast() { "rss" } else { "atom" }
+    }
 }
 
 /// How a repeat orders its rows: newest first unless this says otherwise.
@@ -392,6 +411,14 @@ fn feed_ok(site: &Site, page: &Page, place: &str, feed: &PageFeed) -> Result<(),
     text(&feed.title, "title")?;
     if let Some(summary) = &feed.summary {
         text(summary, "summary")?;
+    }
+    if let Some(audio) = &feed.audio {
+        text(audio, "audio")?;
+    }
+    match (&feed.transcript, &feed.audio) {
+        (Some(transcript), Some(_)) => text(transcript, "transcript")?,
+        (Some(_), None) => return fail(place, "a transcript is an episode's: give the feed its audio field first"),
+        (None, _) => {}
     }
     match c.field(&feed.date) {
         Some(f) if matches!(f.kind, crate::FieldKind::Date | crate::FieldKind::DateTime) => Ok(()),

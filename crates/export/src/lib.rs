@@ -36,6 +36,7 @@ pub mod ir;
 pub mod island_scripts;
 pub mod markdown;
 pub mod media;
+pub mod podcast;
 mod review;
 pub mod sitemap;
 mod status;
@@ -367,7 +368,11 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
             code: page.code.clone(),
             body_attrs: Vec::new(),
             markdown: None,
-            feed: fill && !review && !edit && page.feed.is_some() && site.public_address().is_some(),
+            feed: page
+                .feed
+                .as_ref()
+                .filter(|_| fill && !review && !edit && site.public_address().is_some())
+                .map(|f| if f.is_podcast() { (podcast::MEDIA_TYPE, f.ending()) } else { (atom::MEDIA_TYPE, f.ending()) }),
         });
     }
     let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);
