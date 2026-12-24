@@ -1,16 +1,15 @@
 //! WC-35a: sealing what a visitor sends (`docs/design.md` §27), end to end: a real server, real files, keys made here with rPGP, and real
 //! GnuPG where it is installed (always in CI). The cryptography's own tests are in `src/seal_tests.rs`.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pgp::composed::{ArmorOptions, EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
-use pgp::types::Password;
-use rand08::SeedableRng;
-use rand08::rngs::StdRng;
+use common::{open, public, secret};
 use serde_json::{Value, json};
 use sqlx::Row;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -25,25 +24,6 @@ const NOW: i64 = 1_796_990_400;
 const DAY: i64 = 86_400;
 /// A word only a visitor could have sent: it must be in no file, no log line and no status.
 const MARK: &str = "TIPMARKER77413";
-
-fn secret(seed: u64) -> SignedSecretKey {
-    let mut sub = SubkeyParamsBuilder::default();
-    sub.key_type(KeyType::ECDH(pgp::crypto::ecc_curve::ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
-    let mut params = SecretKeyParamsBuilder::default();
-    params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(format!("Wren {seed} <wren{seed}@test.invalid>"));
-    params.subkeys(vec![sub.build().expect("a subkey")]);
-    params.build().expect("params").generate(StdRng::seed_from_u64(seed)).expect("a key")
-}
-
-fn public(key: &SignedSecretKey) -> String {
-    SignedPublicKey::from(key.clone()).to_armored_string(ArmorOptions::default()).expect("armours")
-}
-
-fn open(key: &SignedSecretKey, sealed: &str) -> String {
-    let (message, _) = Message::from_armor(sealed.as_bytes()).expect("a message");
-    let mut open = message.decrypt(&Password::empty(), key).expect("opens");
-    open.as_data_string().expect("text")
-}
 
 struct Fx {
     running: Running,

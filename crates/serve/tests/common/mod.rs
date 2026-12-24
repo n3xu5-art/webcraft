@@ -1,10 +1,15 @@
-//! What the serve tests share: one HTTP/1.1 exchange with a running server on this machine, and its answer read back.
+//! What the serve tests share: one HTTP/1.1 exchange with a running server on this machine, its answer read back, and keys
+//! to seal with.
 
 #![allow(dead_code)] // each test binary uses a different part
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use pgp::composed::{ArmorOptions, EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
+use pgp::types::Password;
+use rand08::SeedableRng;
+use rand08::rngs::StdRng;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -91,4 +96,25 @@ pub fn request_bytes(method: &str, path: &str, headers: &[(&str, &str)], body: &
 /// Sends one request and reads its answer.
 pub async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
     parse(&exchange(addr, &request_bytes(method, path, headers, body)).await, method == "HEAD")
+}
+
+/// An OpenPGP key that is the same on every run: anyone can make it from its number, so it is good for tests only.
+pub fn secret(seed: u64) -> SignedSecretKey {
+    let mut sub = SubkeyParamsBuilder::default();
+    sub.key_type(KeyType::ECDH(pgp::crypto::ecc_curve::ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
+    let mut params = SecretKeyParamsBuilder::default();
+    params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(format!("Wren {seed} <wren{seed}@test.invalid>"));
+    params.subkeys(vec![sub.build().expect("a subkey")]);
+    params.build().expect("params").generate(StdRng::seed_from_u64(seed)).expect("a key")
+}
+
+pub fn public(key: &SignedSecretKey) -> String {
+    SignedPublicKey::from(key.clone()).to_armored_string(ArmorOptions::default()).expect("armours")
+}
+
+/// What `sealed` says, opened with `key`.
+pub fn open(key: &SignedSecretKey, sealed: &str) -> String {
+    let (message, _) = Message::from_armor(sealed.as_bytes()).expect("a message");
+    let mut open = message.decrypt(&Password::empty(), key).expect("opens");
+    open.as_data_string().expect("text")
 }
