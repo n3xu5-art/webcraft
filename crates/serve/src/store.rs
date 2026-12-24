@@ -83,7 +83,8 @@ pub struct Db {
     messaging: bool,
 }
 
-/// What a field of a row must be: `how` is the comparison as SQL writes it, one of a few fixed words (`=`, `IS NOT`, `<`, `>=`).
+/// What a field of a row must be: `how` is the comparison as SQL writes it, one of a few fixed words (`=`, `IS NOT`, `<`, `>=`), or
+/// [`MATCH`], and then the value is what to ask the collection's index of words, and `field` is only one of those it looks in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Match<'a> {
     pub field: &'a str,
@@ -91,7 +92,27 @@ pub struct Match<'a> {
     pub value: Value,
 }
 
+/// How a search compares (WC-38f).
+const MATCH: &str = "MATCH";
+
+/// What the names of the indexes of words (WC-38f) and of their triggers start with: no collection's can.
+const FIND_PREFIX: &str = "_find_";
+
 impl<'a> Match<'a> {
+    /// The row has each word of `asked` as the start of a word in one of `fields` (WC-38f). Capitals and accents don't count, and what isn't
+    /// a letter or a digit parts words. `None` when nothing is asked, which any row passes.
+    pub fn finds(field: &'a str, fields: impl Iterator<Item = &'a str>, asked: &str) -> Option<Self> {
+        // Each is a string of FTS5's, so none of its own words or signs is ever read as one.
+        let words: Vec<String> = asked.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
+        if asked.trim().is_empty() {
+            return None;
+        }
+        // Signs alone are no word: a string of none finds nothing.
+        let words = if words.is_empty() { "\"\"".to_owned() } else { words.join(" AND ") };
+        let fields = fields.map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(" ");
+        Some(Self { field, how: MATCH, value: Value::Text(format!("{{{fields}}} : ({words})")) })
+    }
+
     /// The field equals the value.
     pub fn is(field: &'a str, value: Value) -> Self {
         Self { field, how: "=", value }
@@ -317,7 +338,63 @@ async fn keep_unique(pool: &SqlitePool, c: &Collection) -> Result<(), ServeError
     Ok(())
 }
 
+/// One filter of a statement over `collection`, its value added to `binds`. Every name in it is one of the table's own, from names the model's
+/// check passed, and quoted; every value is a bind.
+fn clause(table: &Table, collection: &str, m: &Match<'_>, binds: &mut Vec<Bind>) -> Result<String, DbFault> {
+    let kind = table.fields.iter().find(|(n, _)| n == m.field).map(|(_, k)| k).ok_or(DbFault::Other)?;
+    let named = |what: &str, name: &str| quoted(what, name).map_err(|_| DbFault::Other);
+    if m.how == MATCH {
+        let Value::Text(asked) = &m.value else { return Err(DbFault::Other) };
+        binds.push(Bind::Text(asked.clone()));
+        named("collection name", collection)?;
+        let index = format!("\"{FIND_PREFIX}{collection}\"");
+        return Ok(format!("rowid IN (SELECT rowid FROM {index} WHERE {index} MATCH ?{})", binds.len()));
+    }
+    binds.push(to_bind(kind, Some(&m.value)));
+    Ok(format!("{} {} ?{}", named("field name", m.field)?, m.how, binds.len()))
+}
+
 impl Db {
+    /// Gives each collection that a page searches its index of words (WC-38f): SQLite's FTS5 over the `searched` fields, kept by triggers as rows
+    /// come, change and go. They are made anew at every start, so they always fit the site and the rows, whatever was done to the file since.
+    pub async fn index_words(&self, searched: &BTreeMap<&str, BTreeSet<&str>>) -> Result<(), ServeError> {
+        let failed = |_| ServeError::new("the indexes a search needs couldn't be made");
+        let mut tx = self.pool.begin().await.map_err(failed)?;
+        // The index's own tables go with it, so only it is named: a virtual table, and the triggers beside it.
+        let old: Vec<(String, String)> = sqlx::query_as(
+            "SELECT type, name FROM sqlite_master WHERE substr(name, 1, ?1) = ?2 AND (type = 'trigger' OR sql LIKE 'CREATE VIRTUAL TABLE%')",
+        )
+        .bind(i64::try_from(FIND_PREFIX.len()).unwrap_or(0))
+        .bind(FIND_PREFIX)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(failed)?;
+        let mut run: Vec<String> = old.iter().map(|(kind, name)| format!("DROP {kind} \"{name}\"")).collect();
+        for (collection, fields) in searched.iter().filter(|(c, _)| self.tables.contains_key(**c)) {
+            let table = quoted("collection name", collection)?;
+            let names = fields.iter().map(|f| quoted("field name", f)).collect::<Result<Vec<_>, _>>()?;
+            let columns = names.join(", ");
+            let of = |row: &str| names.iter().map(|n| format!("{row}.{n}")).collect::<Vec<_>>().join(", ");
+            let index = |what: &str| format!("\"{FIND_PREFIX}{collection}{what}\"");
+            let all = index("");
+            let gone = format!("INSERT INTO {all}({all}, rowid, {columns}) VALUES ('delete', old.rowid, {});", of("old"));
+            let come = format!("INSERT INTO {all}(rowid, {columns}) VALUES (new.rowid, {});", of("new"));
+            run.extend([
+                format!("CREATE VIRTUAL TABLE {all} USING fts5({columns}, content={table}, tokenize='unicode61 remove_diacritics 2')"),
+                // What is removed leaves the index at once, as `secure_delete` has it leave the table (WC-35a).
+                format!("INSERT INTO {all}({all}, rank) VALUES ('secure-delete', 1)"),
+                format!("CREATE TRIGGER {} AFTER INSERT ON {table} BEGIN {come} END", index("_come")),
+                format!("CREATE TRIGGER {} AFTER DELETE ON {table} BEGIN {gone} END", index("_gone")),
+                format!("CREATE TRIGGER {} AFTER UPDATE ON {table} BEGIN {gone} {come} END", index("_changed")),
+                format!("INSERT INTO {all}({all}) VALUES ('rebuild')"),
+            ]);
+        }
+        for sql in run {
+            prepared(&sql, Vec::new()).execute(&mut *tx).await.map_err(failed)?;
+        }
+        tx.commit().await.map_err(failed)
+    }
+
     /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it, when the site has collections.
     /// The migration is written to `dir/migrations/0001_init.sql` first and run from there, so sqlx records its checksum: a data
     /// folder made by another version of the site is refused, never changed behind the designer's back (`ALTER` migrations come
@@ -562,9 +639,8 @@ impl Db {
         let mut sql = format!("SELECT {what} FROM {}", quote("collection name", collection)?);
         let mut binds = Vec::new();
         for m in filter {
-            binds.push(to_bind(known(m.field)?, Some(&m.value)));
-            let word = if binds.len() == 1 { "WHERE" } else { "AND" };
-            sql.push_str(&format!(" {word} {} {} ?{}", quote("field name", m.field)?, m.how, binds.len()));
+            let word = if binds.is_empty() { "WHERE" } else { "AND" };
+            sql.push_str(&format!(" {word} {}", clause(table, collection, m, &mut binds)?));
         }
         let statement = prepared(&sql, binds);
         let row = match tx {
@@ -597,9 +673,7 @@ impl Db {
         };
         let mut wheres: Vec<String> = Vec::new();
         for m in q.filter {
-            let kind = known(m.field).ok_or(DbFault::Other)?;
-            let n = at(to_bind(kind, Some(&m.value)), &mut binds);
-            wheres.push(format!("{} {} ?{n}", quote("field name", m.field)?, m.how));
+            wheres.push(clause(table, q.collection, m, &mut binds)?);
         }
         if let Some((field, from, below)) = q.between {
             known(field).ok_or(DbFault::Other)?;

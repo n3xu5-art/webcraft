@@ -14,7 +14,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, entries only their writer can change, a page for a few of them |
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
-| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late |
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late, a search |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
 Pictures are drawn by a program that is beside them, or are in the public domain with their source named, and never come from an image model.
@@ -156,6 +156,7 @@ responsible for the people whose details you put in it: read where the details a
 3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
 4. Ask for a quote from the front page, as a customer would, and find it in Requests.
 5. In Contacts, add Ada Park. Her page opens; log a call there, and add a deal. Adding someone else with the same email is refused.
+   Contacts and Requests each have a box to find someone by the start of any word: a name, a company, an email.
 6. In Deals, the deal is under the month its answer is expected, and links to Ada. In the Calendar it is on its day. "Add a deal"
    in Deals adds one for any contact, chosen by name.
    Board has a column for each stage, with how many deals it holds and what they are worth.
@@ -169,4 +170,4 @@ responsible for the people whose details you put in it: read where the details a
 site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted. Keep a backup, since it is the only way back from a
 mistaken "Remove for good", and delete old ones when someone asks to be forgotten, since they still hold them.
 
-**What it can't do yet:** search, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.
+**What it can't do yet:** read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

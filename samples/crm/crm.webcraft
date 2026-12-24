@@ -186,12 +186,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -253,12 +254,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -319,12 +321,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -385,12 +388,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 140.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -404,7 +408,20 @@
                     "name": "Send button",
                     "text": "Ask for a quote",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -1126,11 +1143,226 @@
               },
               {
                 "tag": {
+                  "type": "form",
+                  "value": {
+                    "action": ""
+                  }
+                },
+                "name": "Search",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Find a request label",
+                    "text": "Find a request",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 4.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 480.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "text",
+                            "name": "find"
+                          }
+                        },
+                        "name": "Find field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "px",
+                          "value": 44.0
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 16.0
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "submit"
+                    },
+                    "name": "Find button",
+                    "text": "Find",
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Requests",
+                "text": "Requests: ",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "total",
+                      "value": {
+                        "collection": "leads",
+                        "filter": {
+                          "field": "name",
+                          "finds": {
+                            "input": "find",
+                            "also": [
+                              "company",
+                              "email",
+                              "message"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "name": "",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "tag": {
                   "type": "repeat",
                   "value": {
                     "collection": "leads",
                     "limit": 50,
-                    "empty": "No requests yet."
+                    "filter": {
+                      "field": "name",
+                      "finds": {
+                        "input": "find",
+                        "also": [
+                          "company",
+                          "email",
+                          "message"
+                        ]
+                      }
+                    },
+                    "empty": "None."
                   }
                 },
                 "name": "Rows",
@@ -2262,7 +2494,20 @@
                     "name": "Send button",
                     "text": "Remove for good",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -2882,6 +3127,210 @@
                   },
                   {
                     "tag": {
+                      "type": "form",
+                      "value": {
+                        "action": ""
+                      }
+                    },
+                    "name": "Search",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "Find a contact label",
+                        "text": "Find a contact",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "text",
+                                "name": "find"
+                              }
+                            },
+                            "name": "Find field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "submit"
+                        },
+                        "name": "Find button",
+                        "text": "Find",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Contacts",
+                    "text": "Contacts: ",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "total",
+                          "value": {
+                            "collection": "contacts",
+                            "filter": {
+                              "field": "name",
+                              "finds": {
+                                "input": "find",
+                                "also": [
+                                  "company",
+                                  "email",
+                                  "phone"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
                       "type": "repeat",
                       "value": {
                         "collection": "contacts",
@@ -2889,7 +3338,18 @@
                           "field": "name"
                         },
                         "limit": 100,
-                        "empty": "Nobody yet. Add someone below."
+                        "filter": {
+                          "field": "name",
+                          "finds": {
+                            "input": "find",
+                            "also": [
+                              "company",
+                              "email",
+                              "phone"
+                            ]
+                          }
+                        },
+                        "empty": "Nobody. You can add someone below."
                       }
                     },
                     "name": "Rows",
@@ -3238,12 +3698,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -3304,12 +3765,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -3370,12 +3832,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -3436,12 +3899,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -3455,7 +3919,20 @@
                         "name": "Send button",
                         "text": "Add contact",
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -4517,12 +4994,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": [
@@ -4689,12 +5167,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -4755,12 +5234,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 140.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -4774,7 +5254,20 @@
                         "name": "Send button",
                         "text": "Save",
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -5730,12 +6223,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -5798,12 +6292,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -5864,12 +6359,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": [
@@ -6062,12 +6558,13 @@
                               "type": "fill"
                             },
                             "height": {
-                              "type": "auto"
+                              "type": "px",
+                              "value": 44.0
                             },
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": 16.0
                             },
                             "at": {},
                             "children": []
@@ -6081,7 +6578,20 @@
                         "name": "Send button",
                         "text": "Add deal",
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              12.0,
+                              20.0,
+                              12.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -6763,12 +7273,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -6830,12 +7341,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -6897,12 +7409,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -6964,12 +7477,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -6983,7 +7497,20 @@
                     "name": "Send button",
                     "text": "Save",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -8164,7 +8691,20 @@
                     "name": "Send button",
                     "text": "Remove for good",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -16179,12 +16719,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": [
@@ -16273,12 +16814,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -16341,12 +16883,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -16407,12 +16950,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": [
@@ -16605,12 +17149,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -16624,7 +17169,20 @@
                     "name": "Send button",
                     "text": "Add deal",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -18181,7 +18739,20 @@
                     "name": "Send button",
                     "text": "Make this deal mine",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -19003,12 +19574,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -19071,12 +19643,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -19140,12 +19713,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -19207,12 +19781,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": [
@@ -19406,12 +19981,13 @@
                           "type": "fill"
                         },
                         "height": {
-                          "type": "auto"
+                          "type": "px",
+                          "value": 44.0
                         },
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": null
+                          "fontSize": 16.0
                         },
                         "at": {},
                         "children": []
@@ -19425,7 +20001,20 @@
                     "name": "Send button",
                     "text": "Save",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"
@@ -20284,7 +20873,20 @@
                     "name": "Send button",
                     "text": "Remove for good",
                     "layout": {
-                      "type": "flow"
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          12.0,
+                          20.0,
+                          12.0,
+                          20.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
                     },
                     "width": {
                       "type": "auto"

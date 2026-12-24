@@ -413,8 +413,8 @@ impl<'a> Run<'a> {
                 self.put(id, "items", Value::List(ids.into_iter().map(Value::Text).collect()));
             }
             NodeKind::Total { collection, filter, sum } => {
-                let wanted =
-                    crate::render::wanted(filter.as_ref(), &BTreeMap::new(), None, self.today).ok_or_else(|| fault(id, "it doesn't know the day"))?;
+                let wanted = crate::render::wanted(filter.as_ref(), &BTreeMap::new(), &BTreeMap::new(), None, self.today)
+                    .ok_or_else(|| fault(id, "it doesn't know the day"))?;
                 let (db, tx) = self.tx(id).await?;
                 let total = db.total(Some(tx), collection, &wanted, sum.as_deref()).await.map_err(|f| db_stop(id, f))?;
                 self.put(id, "total", Value::Number(total));

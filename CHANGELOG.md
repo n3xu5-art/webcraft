@@ -11,6 +11,9 @@ shows late deals, and once a day tells its owner how many there are.
 
 **The venue sample** lists the nights still to come. Those that have passed stay in its calendar.
 
+**Finding things.** A page can have a search box: a form with no address, and a list that keeps the rows with every word typed in it. It needs no
+script, and it looks in an index that `webcraft-cli serve` keeps, so a long list stays quick. The CRM sample finds contacts and requests with it.
+
 **A help desk to start from.** A new sample, `samples/helpdesk`: people say what is broken, and the ones who fix things take it, give it to
 each other, and mark it done.
 

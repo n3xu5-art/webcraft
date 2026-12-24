@@ -105,9 +105,9 @@ pub use video::{
 };
 
 pub use data::{
-    ASKING, FilterBy, GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder,
-    at_least_as_strict, collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, site_needs_version_3,
-    time_zone_ok,
+    ASKING, FilterBy, Finds, GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder,
+    at_least_as_strict, collections_shown, data_pages_ok, followed, hole_in, hole_of_src, is_search_form, page_has_data, search_inputs, searched,
+    site_has_data, site_needs_version_3, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
