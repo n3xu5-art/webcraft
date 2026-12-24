@@ -56,11 +56,11 @@ pub enum Change {
     Nothing,
 }
 
-fn runtime() -> Result<tokio::runtime::Runtime, ServeError> {
+pub(crate) fn runtime() -> Result<tokio::runtime::Runtime, ServeError> {
     tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_| ServeError::new("couldn't start the runtime"))
 }
 
-fn fail(fault: DbFault) -> ServeError {
+pub(crate) fn fail(fault: DbFault) -> ServeError {
     match fault {
         DbFault::Busy => ServeError::new("the site's database is busy (a running server is writing to it): try again in a moment"),
         _ => ServeError::new("the site's database couldn't be read or changed"),

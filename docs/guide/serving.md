@@ -270,6 +270,29 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   service's data is read.
 - **Status** has a `pages` entry for each such page (`renders`, `refused`).
 
+## Rows out to a spreadsheet, and in from one
+
+`webcraft-cli rows site.webcraft --data DIR export contacts --out contacts.csv` saves every row of a collection in a file that Excel,
+LibreOffice and others open: CSV, in UTF-8. The first line has the names, `id` and then the collection's fields. The file isn't encrypted, so
+delete it when you are done with it. The site may be running.
+
+`webcraft-cli rows site.webcraft --data DIR import contacts contacts.csv` brings rows in. Try it first with `--try`, which only says what would
+happen, and keep a copy of `site.db`: there is no undo.
+
+- **The first line names the columns.** Capitals and spaces don't count, so "Long note" is `long_note`. A column that isn't a field is refused.
+- **A line with the `id` of a row changes that row**, in the columns the file has. A blank cell takes the value away; a column you took out leaves it
+  as it was. So you can save a collection, change it in a spreadsheet, and bring it back.
+- **Any other line is a new row.** Leave `id` blank, or have no such column.
+- **Each value is judged as one a form sends is:** a day is `2027-01-08`, a number is `1200.5` with no sign for money, a yes or no is `yes`, `no`,
+  `TRUE` or `FALSE`, and a list has an item on each line of its cell. A field that refers to a row takes that row's `id`, which `export` shows. It may be a row
+  further down the file.
+- **If a line can't be taken**, it says which and why, and brings nothing in. `--partly` brings in the others.
+- **No flow runs**, so nobody is mailed about the rows.
+
+A cell that a spreadsheet would run as a formula, such as one that starts with `=` or `+`, is saved with a `'` before it, and `import` takes it off
+again. A spreadsheet can change what it opens: long numbers lose their last digits and phone numbers the zero they start with, unless you
+open the file with every column as text.
+
 ## Limits
 
 Every limit the server keeps against abuse is yours to set, in `limits.toml` in the `--data` folder. Without the file, the server
