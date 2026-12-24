@@ -3866,6 +3866,9 @@ Each is one pull request with its tests, and each changes the sample to use what
 
 ### 39.8 Not decided here
 
+One thing is: **pictures in example files are procedural or in the public domain** (Nova, 2026-12-24). A sample's folder holds the program that
+drew them, or its README names where they are from. A picture made by an image model doesn't go in.
+
 - **The licence of the samples.** They are MIT OR Apache-2.0, as the repository is. Under CC0, a site begun from one would owe no
   notice to anyone, which fits what a sample is for. It is Nova's to choose.
 - **Mail to contacts**, as §39.4 says.
@@ -3874,17 +3877,16 @@ Each is one pull request with its tests, and each changes the sample to use what
 
 ### 39.9 What the smaller samples found
 
-Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Number 8, a day's names in
-the month grid on a phone, is fixed.
+Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Three are
+built or fixed since: 4, text made from parts in a flow, and 6, rows from today on (both WC-38g), and 8, a day's names in the month grid on
+a phone.
 
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
 | 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`) | The zine | It is repeated on each page |
-| 4 | Text made from parts in a flow (gap 13 of `docs/dogfood/quiet-ledger.md`) | The repair shop's mail to its owner | The mail says only that a message came. Its words are read on the site, by people with the role `shop` |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
-| 6 | Rows from today on: a repeat that leaves out what has passed (beside §39.6's row 14) | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
@@ -3893,3 +3895,4 @@ the month grid on a phone, is fixed.
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
+| 16 | When a row was saved | The help desk's replies | The newest is first, and none says its day. A flow has no date to keep, and a page can't show the row's own |

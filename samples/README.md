@@ -17,6 +17,8 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
+Pictures are drawn by a program that is beside them, or are in the public domain with their source named, and never come from an image model.
+Only the zine has any today.
 
 **To start from one:** copy its folder, open the `.webcraft` file in WebCraft, and change it. To see it in a browser, run
 `webcraft-cli serve samples/links/links.webcraft --data links-data` and open `http://127.0.0.1:8080`. A sample that needs no server can
@@ -38,7 +40,8 @@ the keyboard and need no script.
 
 Three pages that share a masthead. Each colour has a night value, so the site follows the reader's system, and the button in the masthead
 changes it and remembers. Issue one is a carousel: it never moves by itself, and it works with its buttons, a finger, or the arrow keys
-once it has focus. The drawings are SVG files in `art/`, each with words for people who can't see it. The masthead is repeated on every
+once it has focus. The drawings are SVG files in `art/`, each with words for people who can't see it. `draw.py`
+makes them from plain shapes, with a fixed seed for where the rain, the leaves and the stars fall. The masthead is repeated on every
 page of the file, because pages can't share a part yet.
 
 ## The repair shop
@@ -84,8 +87,10 @@ night first. The list and the calendar both open a night's own page.
    answer, so nobody can use the form to find out who is on the list.
 5. On the crew's page, change or remove a night, and take someone off the letter when they ask. Each removal asks first and is for good.
 
-**What it can't do yet:** leave out nights that have passed ([`docs/design.md`](../docs/design.md) §39.9). WebCraft doesn't send the letter:
-it keeps who asked for it, in `venue-data/site.db` and in every copy you make of that folder.
+The front page lists what is still to come, tonight included, by the venue's own clock: `timeZone` in the file, which the
+window can't change yet. Nights that have passed stay in the calendar and on the crew's page.
+
+WebCraft doesn't send the letter: it keeps who asked for it, in `venue-data/site.db` and in every copy you make of that folder.
 
 ## The members' club
 

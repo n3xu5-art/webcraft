@@ -495,11 +495,16 @@
                               "type": "repeat",
                               "value": {
                                 "collection": "events",
+                                "filter": {
+                                  "field": "day",
+                                  "fromDay": 0
+                                },
                                 "group": {
                                   "field": "day",
                                   "by": "month",
                                   "level": 3
-                                }
+                                },
+                                "empty": "Nothing is booked yet. Ask for the letter and hear first."
                               }
                             },
                             "name": "Events by month",
