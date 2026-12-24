@@ -32,16 +32,27 @@ foreach ($i in 1..60) {
   if ($Editor.HasExited) { throw "webcraft.exe stopped with exit code $($Editor.ExitCode) before it showed a window" }
   if ($Editor.MainWindowTitle -like '*WebCraft*') { break }
 }
+if ($Editor.MainWindowTitle -notlike '*WebCraft*') { throw 'webcraft.exe showed no window in a minute' }
 Start-Sleep 10
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$Screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$Picture = [System.Drawing.Bitmap]::new($Screen.Width, $Screen.Height)
-[System.Drawing.Graphics]::FromImage($Picture).CopyFromScreen($Screen.Location, [System.Drawing.Point]::Empty, $Screen.Size)
+
+# The window's own words, as a screen reader hears them: the status line says the site is open.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$Window = [System.Windows.Automation.AutomationElement]::FromHandle($Editor.MainWindowHandle)
+$Said = $Window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+Write-Output "The window says: $($Said -join ' | ')"
+
+$Rect = $Window.Current.BoundingRectangle
+$Picture = [System.Drawing.Bitmap]::new([int]$Rect.Width, [int]$Rect.Height)
+[System.Drawing.Graphics]::FromImage($Picture).CopyFromScreen([int]$Rect.X, [int]$Rect.Y, 0, 0, $Picture.Size)
 $Picture.Save((Join-Path $Pictures 'app.png'))
+# An editor that draws nothing is one or two flat colours. Every fifth pixel each way is plenty to tell.
+$Colours = @{}
+for ($x = 0; $x -lt $Picture.Width; $x += 5) { for ($y = 40; $y -lt $Picture.Height; $y += 5) { $Colours[$Picture.GetPixel($x, $y).ToArgb()] = 1 } }
 
 $Editor.Refresh()
 if ($Editor.HasExited) { throw "webcraft.exe stopped with exit code $($Editor.ExitCode) after it showed its window" }
-if ($Editor.MainWindowTitle -notlike '*WebCraft*') { throw 'webcraft.exe showed no window in a minute' }
 if (-not $Editor.Responding) { throw 'webcraft.exe is not responding' }
+if ($Said -notcontains 'Opened: Test site') { throw 'the window does not say that the site is open' }
+if ($Colours.Count -lt 10) { throw "webcraft.exe drew an empty window ($($Colours.Count) colours)" }
 Stop-Process $Editor
-Write-Output "ok: the editor opened a site ($($Editor.MainWindowTitle))"
+Write-Output "ok: the editor opened a site ($($Colours.Count) colours)"

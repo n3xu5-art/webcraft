@@ -22,15 +22,41 @@ CLI="$(echo "$WORK"/webcraft-cli-*/webcraft-cli)"
 [[ -s "$WORK/site/index.html" ]]
 
 open -n "$WORK/WebCraft.app" --args "$SAMPLE"
+# Ask the Mac about the app's window, through the accessibility interface a screen reader uses.
+ask() { osascript -e "tell application \"System Events\" to tell process \"WebCraft\" to $1"; }
 windows=0
 for _ in {1..60}; do
-  windows="$(osascript -e 'tell application "System Events" to count windows of process "WebCraft"' 2>/dev/null || echo 0)"
+  windows="$(ask 'count windows' 2>/dev/null || echo 0)"
   (( windows > 0 )) && break
   sleep 1
 done
 sleep 10
-screencapture -x "$2/app.png"
-(( windows > 0 )) || { echo "error: WebCraft showed no window in a minute" >&2; exit 1; }
+if (( windows == 0 )); then
+  screencapture -x "$2/screen.png"
+  echo "error: WebCraft showed no window in a minute" >&2
+  exit 1
+fi
+frame="$(ask 'get {position, size} of window 1' | tr -d ' ')"
+screencapture -x -R "$frame" "$2/app.png"
+# The window's own words: the status line says the site is open.
+said="$(osascript <<'APPLESCRIPT' || true
+tell application "System Events" to tell process "WebCraft"
+  set said to ""
+  repeat with part in (entire contents of window 1)
+    try
+      if role of part is "AXStaticText" then set said to said & (value of part) & " | "
+    end try
+  end repeat
+  return said
+end tell
+APPLESCRIPT
+)"
+echo "The window says: $said"
+[[ "$said" = *"Opened: Test site"* ]] || { echo "error: the window doesn't say that the site is open" >&2; exit 1; }
+# An editor that draws nothing is one or two flat colours.
+sips -s format bmp "$2/app.png" --out "$WORK/app.bmp" >/dev/null
+colours="$(python3 -c 'import sys; d = open(sys.argv[1], "rb").read()[138:]; print(len({d[i:i + 4] for i in range(0, len(d) - 4, 4)}))' "$WORK/app.bmp")"
+(( colours > 50 )) || { echo "error: WebCraft drew an empty window ($colours colours)" >&2; exit 1; }
 pgrep -f "$WORK/WebCraft.app" >/dev/null || { echo "error: WebCraft stopped after it showed its window" >&2; exit 1; }
 pkill -f "$WORK/WebCraft.app"
-echo "ok: the app opened a site on $(uname -m), macOS $(sw_vers -productVersion)"
+echo "ok: the app opened a site ($colours colours) on $(uname -m), macOS $(sw_vers -productVersion)"
