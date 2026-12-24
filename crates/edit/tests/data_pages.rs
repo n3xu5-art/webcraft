@@ -223,7 +223,7 @@ fn a_repeat_with_a_filter_is_added_like_any_element() {
     let repeat = el(
         Tag::Repeat {
             collection: "posts".into(),
-            filter: Some(RepeatFilter { field: "title".into(), by: webcraft_model::FilterBy::Value("wanted".into()) }),
+            filter: Some(RepeatFilter { field: "title".into(), by: webcraft_model::FilterBy::Value("wanted".into()), and: None }),
             order: None,
             limit: Some(5),
             group: None,

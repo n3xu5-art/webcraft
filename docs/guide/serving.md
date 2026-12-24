@@ -215,6 +215,9 @@ script runs, so it works without JavaScript and under the onion profile. A stati
 - **Rows by a fixed value, and totals** (WC-38e). A repeat's filter takes a page's `value`, or `is` with a value of its own: the deals whose
   `stage` `is` `Quoted`. A `total` stands where a hole may, outside every repeat: how many rows there are, or with `sum` what a number field
   comes to, with the same filters. It counts every row, whatever limit you put on the rows drawn.
+- **What is mine** (WC-38g). On a page for people who sign in, a filter's `value` may be `person.id`: the rows whose person field is whoever is
+  looking. A flow stores `trigger.person.id` in that field. A filter may have an `and` with another one: mine, and still open. This is a shorter
+  list, not a lock: who may read the rows at all is the collection's `shownTo`.
 - **When there is nothing** (WC-38e). A repeat's `empty` is a line of words for no rows. A hole that is `needed` leaves out the paragraph it stands
   in when it has no value, so "Phone:" isn't drawn with no number after it.
 - **Choosing a row** (WC-38d). A choice list with `rows` offers every row of a collection by one of its fields: it sends the row's id, so the

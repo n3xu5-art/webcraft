@@ -195,12 +195,12 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             "rowFilter",
             one_of(vec![
                 obj(
-                    json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page; on an item page, id or a field of its row.")}),
+                    json!({"field": backend_name("A field of the collection."), "value": string("An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone."), "and": nullable(def("rowFilter"))}),
                     &["field", "value"],
-                    "Keeps the rows whose field equals that value.",
+                    "Keeps the rows whose field equals that value, and that pass and's filter too, if there is one.",
                 ),
                 obj(
-                    json!({"field": backend_name("A field of the collection."), "is": def("literal")}),
+                    json!({"field": backend_name("A field of the collection."), "is": def("literal"), "and": nullable(def("rowFilter"))}),
                     &["field", "is"],
                     "Keeps the rows whose field is this, whatever the page: a value the field can hold.",
                 ),

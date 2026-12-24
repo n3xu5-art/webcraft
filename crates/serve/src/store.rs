@@ -94,7 +94,8 @@ pub struct Db {
 ///   binds. A month grid reads [`GRID_BATCH`] rows at a time, going on from the last row read until the month is done.
 pub struct RowQuery<'a> {
     pub collection: &'a str,
-    pub filter: Option<(&'a str, &'a Value)>,
+    /// Each field and what it must equal.
+    pub filter: &'a [(&'a str, Value)],
     pub between: Option<(&'a str, &'a str, &'a str)>,
     pub order: Option<(&'a str, bool)>,
     pub after: Option<&'a str>,
@@ -533,9 +534,9 @@ impl Db {
         Ok(out)
     }
 
-    /// How many rows of `collection` there are, or what their number field `sum` comes to; only of those whose `filter` field equals its value,
-    /// when one is set. Read on the read-only connection.
-    pub async fn read_total(&self, collection: &str, filter: Option<(&str, &Value)>, sum: Option<&str>) -> Result<f64, DbFault> {
+    /// How many rows of `collection` there are, or what their number field `sum` comes to; only of those whose field equals its
+    /// value for each `filter`. Read on the read-only connection.
+    pub async fn read_total(&self, collection: &str, filter: &[(&str, Value)], sum: Option<&str>) -> Result<f64, DbFault> {
         let table = self.tables.get(collection).ok_or(DbFault::Other)?;
         // As in `read_rows`: a name is one of the table's own and quoted, and a value is a bind.
         let known = |name: &str| table.fields.iter().find(|(n, _)| n == name).map(|(_, k)| k).ok_or(DbFault::Other);
@@ -546,9 +547,10 @@ impl Db {
         };
         let mut sql = format!("SELECT {what} FROM {}", quote("collection name", collection)?);
         let mut binds = Vec::new();
-        if let Some((field, value)) = filter {
+        for (field, value) in filter {
             binds.push(to_bind(known(field)?, Some(value)));
-            sql.push_str(&format!(" WHERE {} = ?1", quote("field name", field)?));
+            let word = if binds.len() == 1 { "WHERE" } else { "AND" };
+            sql.push_str(&format!(" {word} {} = ?{}", quote("field name", field)?, binds.len()));
         }
         let row = prepared(&sql, binds).fetch_one(&self.reader).await.map_err(|e| fault(&e))?;
         let total: f64 = row.try_get_unchecked(0).map_err(|e| fault(&e))?;
@@ -575,7 +577,7 @@ impl Db {
             binds.len()
         };
         let mut wheres: Vec<String> = Vec::new();
-        if let Some((field, value)) = q.filter {
+        for (field, value) in q.filter {
             let kind = known(field).ok_or(DbFault::Other)?;
             let n = at(to_bind(kind, Some(value)), &mut binds);
             wheres.push(format!("{} = ?{n}", quote("field name", field)?));

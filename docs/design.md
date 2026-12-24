@@ -2057,7 +2057,7 @@ that carries values: an order's code, or where to pay. Both are one idea, **a pa
     else, naming both.
 
   The tips can be shown on the editors' workspace and never on a public page by mistake. Rows are never filtered per person in this
-  slice; "show each person their own orders" comes later, as a filter on `person.id`.
+  slice; "show each person their own orders" came with WC-38g (§39.7), as a filter on `person.id`.
 - **Escaping and limits.**
   - Every value is text-escaped, or attribute-escaped for an address, after the address rule.
   - A long text keeps its line breaks as `<br>`, and nothing else is ever interpreted.
@@ -3723,10 +3723,10 @@ contacts, writes down each call, and follows deals to an answer.
 | `leads` | name, email, company, message | the role `sales` |
 | `contacts` | name, company, email, phone | `sales` |
 | `activities` | contact, how (call, email, meeting, note), day, note, who wrote it | `sales` |
-| `deals` | contact, title, amount, stage (new, talking, quoted, won, lost), the day an answer is expected | `sales` |
+| `deals` | contact, title, amount, stage (new, talking, quoted, won, lost), the day an answer is expected, who has it | `sales` |
 
 - **Pages:** the public front page and its thanks page; then, for `sales`, Requests, Contacts, one contact with their history and deals,
-  Deals by month, a Board by stage (WC-38e), a Calendar, and one deal.
+  Deals by month, a Board by stage (WC-38e), a Calendar, My deals (WC-38g), and one deal.
 - **A contact has a page of its own** (WC-38b), opened from the list or from a deal, with an address to keep or send. Its forms, to log a
   call and to add a deal, carry the contact's id in a hidden field, and the flow reads that contact before it stores anything, so a
   form changed on its way stores nothing. (WC-38a found contacts by a code a person typed, since no list could link to a row yet.)
@@ -3762,7 +3762,7 @@ In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 
 |---|---|---|---|---|
 | 12 | Searching | None | data pages, SQL | WC-38f |
 | 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
-| 14 | "Mine", and today's date in a flow | No list of my deals, and no reminder that an answer is late (also the Quiet Ledger's gap 22) | nodes, data pages | WC-38g |
+| 14 | Today's date in a flow | No reminder that an answer is late (also the Quiet Ledger's gap 22) | nodes | WC-38g |
 | 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
 | 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
 | 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
@@ -3844,8 +3844,16 @@ Each is one pull request with its tests, and each changes the sample to use what
     dragging would need a script. A contact's page adds up their deals.
 - **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of
   and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it can't.
-- **WC-38g, mine and late:** a repeat filtered by who is asking (§24.1 left it for later), and today's date as a value in a flow, so a weekly or
-  daily schedule can tell the owner how many answers are late.
+- **WC-38g, mine (built 2026-12-24) and late:** a repeat filtered by who is asking (§24.1 left it for later), and today's date as a value in a
+  flow, so a weekly or daily schedule can tell the owner how many answers are late.
+  - **Mine:** a filter's `value` may be `person.id`, the name a flow has for whoever is signed in, for a field that is a person. The page must not be
+    for anyone. `serve` takes the id from the session as it judges who may open the page, and never from the address or a form.
+  - **It is a way to see less, not a lock.** Who may read a collection is still its `shownTo`: a page beside it may show everyone's rows.
+  - **`and`,** a second filter after the first, as many as are wanted: mine, and still open. An older build would drop it and draw too much, so a
+    file with one is version 3.
+  - The CRM's deals have who they are with. My deals lists the open ones by stage, and a deal's page has a button to take it over.
+  - **Handing a row to someone else** needs a list of the site's people to choose from, which no page has. It waits until a sample needs it.
+  - **Late** is still to build.
 - **WC-38h, starting from a sample:** File › New from a sample in the editor, rows to begin with that a person chooses to load, and samples 3, 4
   and 8. It follows WC-28c, so that what a sample opens with can be changed in the window.
 

@@ -2858,16 +2858,25 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "Keeps the rows whose field equals that value.",
+          "description": "Keeps the rows whose field equals that value, and that pass and's filter too, if there is one.",
           "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "field": {
               "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
               "pattern": "^[a-z][a-z0-9_]{0,31}$",
               "type": "string"
             },
             "value": {
-              "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page; on an item page, id or a field of its row.",
-              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "description": "An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone.",
               "type": "string"
             }
           },
@@ -2881,6 +2890,16 @@
           "additionalProperties": false,
           "description": "Keeps the rows whose field is this, whatever the page: a value the field can hold.",
           "properties": {
+            "and": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/rowFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "field": {
               "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
               "pattern": "^[a-z][a-z0-9_]{0,31}$",

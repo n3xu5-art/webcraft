@@ -250,7 +250,7 @@ fn filtered() -> Site {
     let repeat = Element {
         tag: Tag::Repeat {
             collection: "orders".into(),
-            filter: Some(RepeatFilter { field: "item".into(), by: webcraft_model::FilterBy::Value("wanted".into()) }),
+            filter: Some(RepeatFilter { field: "item".into(), by: webcraft_model::FilterBy::Value("wanted".into()), and: None }),
             order: None,
             limit: Some(10),
             group: None,
