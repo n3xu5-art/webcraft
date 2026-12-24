@@ -1,6 +1,6 @@
 //! Pages that show data (WC-28b, `docs/design.md` §24.1): what `serve` reads for a page and how the page is written.
 //!
-//! **Writing.** The page is the export's own HTML, from the tree [`webcraft_export::site_ir_fill`] builds at start, with holes, repeats
+//! **Writing.** The page is the export's own HTML, from the tree [`webcraft_export::site_ir_served`] builds at start, with holes, repeats
 //! and addresses as typed data on it. [`webcraft_export::fill`] is the one place a value becomes markup: every value is text-escaped, or
 //! attribute-escaped after the address rule, and no markup is ever read to find a hole. This module only decides *which* values.
 //!
@@ -162,7 +162,7 @@ impl DataPages {
             }
             plans.insert(page.slug.clone(), Plan { index, repeats, grid });
         }
-        let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_fill(site).map_err(|e| ServeError::new(e.to_string()))?) };
+        let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
         Ok(Self { ir, plans, months, max_rows: None })
     }

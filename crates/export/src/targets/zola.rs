@@ -112,19 +112,28 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
 /// `ir` with every address written as Zola serves the site: a page at its folder, anything else of the site's from
 /// the root ([`address`]). The head's markup is rewritten the same way.
 fn rebased(ir: &SiteIr) -> SiteIr {
-    let pages: BTreeSet<String> = ir.pages.iter().map(|p| p.file.clone()).collect();
-    let mut ir = ir.clone();
+    rebased_with(ir.clone(), &ir.pages.iter().map(|p| p.file.clone()).collect())
+}
+
+/// `ir` with every address of the site's own written from the root and each page still at its file (`about.html` is `/about.html`), so a
+/// page works at whatever address it is answered.
+pub(crate) fn from_root(ir: SiteIr) -> SiteIr {
+    SiteIr { stylesheet_href: "/style.css", ..rebased_with(ir, &BTreeSet::new()) }
+}
+
+/// `ir` with its addresses rewritten by [`address`], given the files of the pages that are at a folder.
+fn rebased_with(mut ir: SiteIr, pages: &BTreeSet<String>) -> SiteIr {
     for page in &mut ir.pages {
-        rebase_nodes(&mut page.body, &pages);
+        rebase_nodes(&mut page.body, pages);
     }
     for part in &mut ir.parts {
-        rebase_nodes(std::slice::from_mut(&mut part.node), &pages);
+        rebase_nodes(std::slice::from_mut(&mut part.node), pages);
     }
-    ir.head = rebased_markup(&ir.head, &pages);
+    ir.head = rebased_markup(&ir.head, pages);
     if let Some(sitemap) = &mut ir.sitemap {
         for path in &mut sitemap.paths {
             if let Some(file) = path.strip_prefix('/').filter(|f| !f.is_empty()) {
-                *path = address(file, &pages);
+                *path = address(file, pages);
             }
         }
     }
@@ -191,9 +200,9 @@ pub fn rebased_markup(markup: &str, pages: &BTreeSet<String>) -> String {
 
 /// Where `value` points once Zola has built the site, given the files of the site's pages: `index.html` is `/`, a
 /// page's file is its folder (`about.html` is `/about/`), and any other address relative to the site starts from
-/// the root. An address with a scheme, starting with `/` or `#`, or empty is kept. A query or fragment stays on.
+/// the root. An address with a scheme, starting with `/`, `#` or `?`, or empty is kept. A query or fragment stays on.
 pub fn address(value: &str, pages: &BTreeSet<String>) -> String {
-    let keep = value.is_empty() || value.starts_with('/') || value.starts_with('#') || has_scheme(value);
+    let keep = value.is_empty() || value.starts_with(['/', '#', '?']) || has_scheme(value);
     if keep {
         return value.to_owned();
     }

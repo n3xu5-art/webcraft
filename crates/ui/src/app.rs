@@ -575,7 +575,10 @@ impl App {
             }
             commands::HELP_TOUR => self.take_the_tour(ctx),
             commands::HELP_TOUR_SKIP => self.skip_the_tour(),
-            commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
+            commands::HELP_ABOUT => {
+                let what = tr("WebCraft writes plain HTML and CSS files that you own.");
+                self.files.tell(&format!("WebCraft {}. {what}", env!("CARGO_PKG_VERSION")));
+            }
             commands::APP_QUIT => self.guard(ctx, After::Quit),
             id if id.starts_with(commands::INSERT) => {
                 if let Some(index) = id.strip_prefix(commands::INSERT).and_then(|n| n.parse::<usize>().ok()) {

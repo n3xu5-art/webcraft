@@ -235,6 +235,17 @@ pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
     site_ir_for(site, Build::Live, true)
 }
 
+/// [`site_ir_fill`] with every address of the site's own written from the root, since `serve` answers a page deeper than its file: an item
+/// page at `/night/<id>`, a flow's answer at the form's action.
+pub fn site_ir_served(site: &Site) -> Result<ir::SiteIr, ExportError> {
+    site_ir_fill(site).map(targets::zola::from_root)
+}
+
+/// [`export`] for `webcraft-cli serve`: the same files, with the pages of [`site_ir_served`].
+pub fn export_served(site: &Site) -> Result<Vec<OutFile>, ExportError> {
+    html::render(&site_ir_served(site)?).map(|(files, _)| files)
+}
+
 /// What a build of the site is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Build {
@@ -388,6 +399,7 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
         parts,
         layout,
         stylesheet,
+        stylesheet_href: STYLESHEET,
         style_island: site.style_island.clone().filter(|text| !text.is_empty()).unwrap_or_default(),
         css_map,
         rules,

@@ -31,6 +31,8 @@ pub struct SiteIr {
     pub layout: Option<LayoutIr>,
     /// The contents of `style.css`.
     pub stylesheet: String,
+    /// Where an HTML page finds it: beside the page, or from the root for `serve` ([`crate::site_ir_served`]).
+    pub stylesheet_href: &'static str,
     /// Stylesheet rules kept as text, already written at the end of [`SiteIr::stylesheet`]. A Tailwind
     /// input is built separately and appends this again.
     pub style_island: String,
