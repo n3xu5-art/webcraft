@@ -122,6 +122,15 @@ fn help_has_take_the_tour_and_skip_the_tour_which_waits_for_a_tour() {
     assert_eq!(labels, ["Take the tour", "Skip the tour", "About WebCraft"]);
 }
 
+/// A nightly is told from a release by its version, which its build sets (`docs/nightly.md`).
+#[test]
+fn about_says_the_version() {
+    let (mut harness, log) = editor();
+    run_command(&mut harness, "help.about");
+    let said = log.borrow().told.join(" ");
+    assert!(said.starts_with(&format!("WebCraft {}. ", env!("CARGO_PKG_VERSION"))), "{said}");
+}
+
 // ---- The steps ----------------------------------------------------------------------------------------------------------------
 
 #[test]

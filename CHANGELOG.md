@@ -5,6 +5,9 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
+as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
+
 **Fixed:** `webcraft-cli serve` lost the look and the links of a page answered deeper than the front page: one row's own page, such as
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
