@@ -1352,7 +1352,7 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
         }
         // A link that `serve` fills in from a hole is made in the data slice's panel (WC-28c); here it is only named.
         Href::Hole(name) => note(ui, &format!("{} {name}", tr("The address comes from the site's data:"))),
-        Href::Row { page, .. } => note(ui, &format!("{} {page}", tr("The link goes to one row, on the page"))),
+        Href::Row { page: to, .. } => note(ui, &format!("{} {to}", tr("The link goes to one row, on the page"))),
         Href::Url(url) => {
             let typed = text_on_leave(state, ui, "url", tr("Address"), url, true);
             if let Some(text) = typed.commit {
