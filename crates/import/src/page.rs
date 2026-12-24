@@ -765,6 +765,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                         || n == NAME_ATTR
                         || allowed.contains(&n.as_str()) && !(n == "type" && matches!(kept.tag, Tag::Button) && v != "button")
                         || (n == "value" && matches!(kept.tag, Tag::Submit) && el.name == "input")
+                        || (n == "step" && v == "any" && matches!(kept.tag, Tag::Input { kind: webcraft_model::InputKind::Number, .. }))
                         || hooks && HOOK_ATTRS.contains(&n.as_str());
                     if n == "style" {
                         report.add(

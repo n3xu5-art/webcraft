@@ -8,6 +8,9 @@ a minor version can change the site file or the command line, and when it does, 
 **Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
 as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
 
+**Fixed:** a number field took whole numbers only in a browser, so an amount such as 120.50 couldn't be sent. It takes any number between
+its smallest and largest now; a Validate node still says when only whole numbers will do.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:
