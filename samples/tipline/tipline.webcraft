@@ -2892,6 +2892,7 @@
         "reader"
       ]
     },
-    "profile": "onion"
+    "profile": "onion",
+    "styleIsland": "article {\n  overflow-wrap: anywhere;\n}\n"
   }
 }

@@ -98,7 +98,7 @@ pub async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&st
     parse(&exchange(addr, &request_bytes(method, path, headers, body)).await, method == "HEAD")
 }
 
-/// An OpenPGP key that is the same on every run: anyone can make it from its number, so it is good for tests only.
+/// An OpenPGP key made from a number, so good for tests only.
 pub fn secret(seed: u64) -> SignedSecretKey {
     let mut sub = SubkeyParamsBuilder::default();
     sub.key_type(KeyType::ECDH(pgp::crypto::ecc_curve::ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::{Reply, exchange, open as unlock, parse, public, request_bytes, secret};
+use pgp::composed::SignedSecretKey;
 use webcraft_export::check::{Problem, check};
 use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
@@ -42,17 +43,20 @@ struct Server {
     running: Running,
     addr: SocketAddr,
     data: PathBuf,
+    /// Opens what the site seals.
+    key: SignedSecretKey,
     /// What a connection begins with: Tor's line, on an onion service.
     first: &'static str,
 }
 
-/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in. The first test key is in place, since a site
+/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in. A key is in place to seal to, since a site
 /// that seals what it is sent isn't served without one.
 async fn launch(name: &str, site: Site, file: &Path) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("samples-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
+    let key = secret(1);
     std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
-    std::fs::write(data.join("seal/tips.pub.asc"), public(&secret(1))).expect("writes the key");
+    std::fs::write(data.join("seal/tips.pub.asc"), public(&key)).expect("writes the key");
     let onion = site.profile == Profile::Onion;
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
     options.onion = onion;
@@ -61,7 +65,7 @@ async fn launch(name: &str, site: Site, file: &Path) -> Server {
     options.log = Arc::new(|_: &str| {});
     let running = start(site, options).await.unwrap_or_else(|why| panic!("{name}: {why}"));
     let addr = running.addr();
-    Server { running, addr, data, first: if onion { "PROXY TCP6 fc00:dead:beef:4dad::1:2 ::1 65535 80\r\n" } else { "" } }
+    Server { running, addr, data, key, first: if onion { "PROXY TCP6 fc00:dead:beef:4dad::1:2 ::1 65535 80\r\n" } else { "" } }
 }
 
 /// A sample whose staff sign in, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
@@ -408,6 +412,6 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     // The locked message is in the link itself, so only someone who may read the page has it.
     let link = desk.split_once("href=\"data:").and_then(|(_, rest)| rest.split('"').next()?.split_once(',')).expect("a link that holds the file").1;
     let locked = form_urlencoded::parse(format!("file={link}").as_bytes()).next().expect("a file").1.into_owned();
-    assert!(!desk.contains("boat") && unlock(&secret(1), &locked).contains("The bridge money went to a boat"), "{locked}");
+    assert!(!desk.contains("boat") && unlock(&s.key, &locked).contains("The bridge money went to a boat"), "{locked}");
     s.running.stop().await;
 }

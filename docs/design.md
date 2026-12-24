@@ -3822,3 +3822,4 @@ Gaps met while building the samples below the CRM, each worked around in the sam
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 8 | Room for a day's names in the month grid on a phone | The venue's calendar | At 320 pixels a name breaks after every letter: the list's indent wins over the grid's rule. The fix is one selector, and rates `events-calendar` again |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
+| 10 | Breaking a long word a visitor sent, such as a web address or a locked message | The tipline's desk, and any page that shows what was sent | The tipline has a rule of its own for it (`styleIsland`). Elsewhere such a word makes a phone scroll sideways |
