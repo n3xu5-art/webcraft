@@ -55,6 +55,9 @@ Each area has a pattern that's already in the code, so a new piece follows it an
 A narrow-screen menu, carousels and an events calendar (#206, `docs/design.md` §36.6); math, LaTeX pages, a sitemap, feeds and
 OPML (#203, §37.7). Comment on the issue to claim a slice; a briefed issue follows for each.
 
+Sample sites from one page to a platform (`samples/`), and what a CRM still needs: changing and removing rows, rows that link to each
+other, a board, search and CSV (#217, `docs/design.md` §39.7).
+
 ## Needs a design first (comment, don't code yet)
 
 Live-preview editing (#3), sign-in and roles (WC-24, `docs/design.md` §20: the slices are taken by the maintainers; ideas welcome), the onion profile (#28), reading FigCraft

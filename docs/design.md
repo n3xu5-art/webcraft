@@ -3660,3 +3660,146 @@ hundreds of languages; this section takes the ones that do something for a websi
 - **#203g, Atom feeds (built 2026-12-24):** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
   test.
 - **#203h, podcasts (built 2026-12-24):** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
+
+## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a built 2026-12-24)
+
+Issue #217 asks for a sales tool. Nova's decision (2026-12-24): "Webcraft should be capable of building a CRM, we can spec and start
+building that as one of the sample/example/template/prebuild projects, of which there should be many of various levels of complexity."
+So the CRM is a site made with WebCraft, never a feature inside it, and what it lacks is work on the node library and on data pages
+that every other site gets too. The project the issue links is not used: nothing is taken from it, code, wording or screens.
+
+### 39.1 What already exists
+
+- **A CRM's first half can be built today:** forms that reach flows (§18), rows shown on pages (§24), a list grouped by month and a
+  month grid (§36.4), and pages and flows for a role only (§20), with accounts the site keeps itself (§21.3).
+- **`docs/examples/` holds test sites,** one for each feature and named after its brief. They aren't written for a person to start from.
+- **`presets/blueprint` and the catalogue** give a look and parts of a page. Neither is a whole site with a backend.
+- **The Quiet Ledger** (`docs/dogfood/`) is a whole site, built to find gaps. Its list of gaps is where several of §39.6's began.
+
+### 39.2 The samples, from simple to complex
+
+Each one teaches one step past the one before. "Now" means it can be built with what WebCraft has today.
+
+| # | Sample | What it teaches | Tier (§17.2) | Can be built |
+|---|---|---|---|---|
+| 1 | One page: an event, or a page of links | Elements, text, colours | 1 | Now |
+| 2 | A portfolio or a zine | Several pages, breakpoints, light and dark, a carousel | 1 | Now |
+| 3 | A small business, with a contact form | A form, a flow, a collection | 2 | Now |
+| 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now; linking the list to each post needs WC-38b |
+| 5 | A venue's events | The month grid, lists by month, a sign-up form | 2 | Now |
+| 6 | A members' club | Accounts, roles, pages for some people | 3 | Now |
+| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a); §39.6 is the rest |
+| 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38c and WC-38g |
+| 9 | A tipline | The onion profile, sealing, the offline machine | 4 | Now |
+| 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
+| 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
+
+They are built in the order that finds the most missing pieces, not from the top: the CRM first, then 3, 4 and 8.
+
+### 39.3 Decided, for every sample
+
+- **A folder in `samples/`,** holding one `.webcraft` file and any files it names. `samples/README.md` says what each is for and how to
+  run it. The site file is the source: it is opened, changed and saved in WebCraft like anyone's, and no script writes it.
+- **It works, and a test says so.** `crates/serve/tests/samples.rs` opens every sample, exports it, serves it, and refuses one with any
+  problem but "only `serve` fills this page". A sample with a backend also has a test of what it is for.
+- **It uses only what every site can use.** A sample never gets a node, a tag or a rule of its own. When it needs one, that goes into
+  the model for everyone, or the sample does without and this section says so.
+- **No real person is in one.** Names are made up, addresses are at `example.org`, and the business is invented.
+- **Safe as it stands:** nobody can make an account without a code, nothing is sent to another site, and a form that takes a person's
+  details says who reads them.
+
+### 39.4 Decided: the CRM
+
+`samples/crm/crm.webcraft` is for a print shop with a few people selling. A stranger asks for a quote on the front page; the team keeps
+contacts, writes down each call, and follows deals to an answer.
+
+| Collection | Its fields | Who sees it |
+|---|---|---|
+| `leads` | name, email, company, message | the role `sales` |
+| `contacts` | name, code, company, email, phone | `sales` |
+| `activities` | contact, how (call, email, meeting, note), day, note, who wrote it | `sales` |
+| `deals` | contact and their name, title, amount, stage (new, talking, quoted, won, lost), the day an answer is expected | `sales` |
+
+- **Pages:** the public front page and its thanks page; then, for `sales`, Requests, Contacts, one contact with their history and deals,
+  Deals by month, a Calendar, and one deal.
+- **A contact is found by a code** the team chooses, such as `ada-park`. A person types it, so it isn't the row's id. The flow looks the
+  code up, and a `ForEach` over the one row found either goes on or, at `done`, says that nobody has that code. That is also how a
+  second contact with the same code is refused. It is a workaround, and a good one to read: it is made of nodes that exist.
+- **What is written down stays written down.** An activity has its day and who wrote it, taken from the session and never from the form.
+- **Not in it, on purpose:** sending mail to contacts. `Notify` writes to the site's owner only. Mail to other people needs their consent
+  kept and a way out, which is a design of its own. Payments are §39.2's shop's.
+
+### 39.5 Where people's details are, and who can read them
+
+- **They are rows in `site.db`,** a SQLite file in the folder given to `webcraft-cli serve --data`, on the machine that runs the site. The
+  `.webcraft` file never holds a row, so a designer, or an agent editing the site, sees the fields and never the people.
+- **On the site, only signed-in people with the role `sales` read them.** Each collection's `shownTo` says so, each page and flow asks for
+  the role, and `serve` judges both again when it draws a page. Accounts are by code only (`people add <name> --role sales`), and taking
+  the role away (`people revoke`) works from the next request.
+- **Whoever can read the data folder can read everything.** The file isn't encrypted, so its safety is the machine's: the disk, the
+  account `serve` runs under, and the backups, which hold the same details. Sealing (§27) isn't used, since a sealed value can't be
+  listed, searched or shown to the team.
+- **Nothing is copied elsewhere.** The mail to the owner says only that a request came. No value is in a log or in the status (§16.3).
+- **What a person can ask for:** to see what is kept about them, to have it corrected and to have it removed. The first can be done by
+  opening their contact. The other two need WC-38c, and until then only the operator can do them, in the database. The sample's README
+  says so first, because it is the reason not to keep real people in it yet.
+
+### 39.6 What is missing for a CRM
+
+In the order it hurts. "Where" is the layer that has to learn it.
+
+| # | Missing | What it means in the CRM today | Where | Slice |
+|---|---|---|---|---|
+| 1 | Changing a saved row | A deal can't move from Quoted to Won, and a wrong phone number stays wrong | nodes, `serve` | WC-38c |
+| 2 | Removing a saved row | Nobody's details can be deleted on the site | nodes, `serve` | WC-38c |
+| 3 | A link from a listed row to its page | A name in Contacts can't be opened: its code is typed instead. Only the month grid links to item pages | data pages | WC-38b |
+| 4 | Rows that belong to the row on an item page | A contact's page is a flow's answer, with no address to keep or send | data pages | WC-38b |
+| 5 | A form that already knows which row it is for | The code is typed again to log a call | forms, data pages | WC-38b |
+| 6 | A form filled with a row's values | Editing would start from empty fields | forms, data pages | WC-38c |
+| 7 | A value from the row a reference names | A deal keeps a copy of its contact's name, which goes stale | data pages | WC-38b |
+| 8 | Choosing from a collection's rows | No list of contacts to pick from | forms, data pages | WC-38d |
+| 9 | A field no two rows share | The check for a taken code is a flow's, not the table's | model, SQL | WC-38d |
+| 10 | Rows by a fixed value, counts and sums | No column of quoted deals, and no total | data pages, nodes | WC-38e |
+| 11 | Words for an empty list, and leaving out an empty value | An empty list shows nothing, and "Phone:" shows with no number | data pages | WC-38e |
+| 12 | Searching | None | data pages, SQL | WC-38f |
+| 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
+| 14 | "Mine", and today's date in a flow | No list of my deals, and no reminder that an answer is late (also the Quiet Ledger's gap 22) | nodes, data pages | WC-38g |
+| 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
+| 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
+| 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
+
+### 39.7 Slices
+
+Each is one pull request with its tests, and each changes the sample to use what it adds.
+
+- **WC-38a, the folder and the CRM's first part (built 2026-12-24):**
+  - `samples/`, its README, and the CRM of §39.4 made only of what WebCraft had. No crate's code changed.
+  - Tests (`crates/serve/tests/samples.rs`): every sample is served with nothing to mend; a request is read by `sales` and nobody else,
+    and the mail about it says nothing of it; no staff page or flow answers a stranger or a member without the role, and nothing is
+    stored; a contact's page shows that contact's history and deals only; an unknown code stores nothing; a deal is under its month and
+    linked from the calendar.
+- **WC-38b, rows that know each other:** a link to a listed row's own item page (`Href::Row`, refused when the collection has no item page or
+  it is stricter than the list); on an item page, a repeat filtered by a reference to that row; a hidden field filled with the row's
+  id; and a hole that follows one reference (`contact.name`). `shown_to` is judged for every collection a value comes from. The CRM's
+  contact becomes an item page and the typed codes go.
+- **WC-38c, changing and removing:** the nodes `Update` (the row, and one input for each field to change) and `Delete`, each refused for a row
+  that isn't there; a row that others refer to isn't removed until they are, unless the designer says to remove them too. A
+  form on an item page may start from the row's values. A delete asks first, on a page of its own, with no script.
+- **WC-38d, choosing:** a `select` whose options are a collection's rows, and `unique` on a field, kept by the table. Adding `unique` to a table
+  that already has two rows alike is refused with a sentence.
+- **WC-38e, the board:** a repeat filtered by a fixed value, a count and a sum as values a page can show, words for an empty list, and a line
+  left out when its value is missing. The CRM gets one column for each stage, in reading order, each with its total.
+- **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of
+  and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it can't.
+- **WC-38g, mine and late:** a repeat filtered by who is asking (§24.1 left it for later), and today's date as a value in a flow, so a weekly or
+  daily schedule can tell the owner how many answers are late.
+- **WC-38h, starting from a sample:** File › New from a sample in the editor, rows to begin with that a person chooses to load, and samples 3, 4
+  and 8. It follows WC-28c, so that what a sample opens with can be changed in the window.
+
+### 39.8 Not decided here
+
+- **The licence of the samples.** They are MIT OR Apache-2.0, as the repository is. Under CC0, a site begun from one would owe no
+  notice to anyone, which fits what a sample is for. It is Nova's to choose.
+- **Mail to contacts**, as §39.4 says.
+- **Fields the team adds while the site runs.** A CRM's fields are the designer's, changed in the site file, with a migration.
+- **Reading another CRM's database.** CSV comes first.
