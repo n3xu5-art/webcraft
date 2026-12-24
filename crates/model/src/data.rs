@@ -28,6 +28,8 @@
 //!   that answers with one gives it `id`, a row of its collection, and the visitor is sent to that row's address.
 //! - `shown_to` names a role that exists, and needs a provider, like any other [`Access`].
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
@@ -63,6 +65,12 @@ impl RepeatFilter {
     pub fn each(&self) -> impl Iterator<Item = &RepeatFilter> {
         std::iter::successors(Some(self), |f| f.and.as_deref())
     }
+
+    /// The input this searches by and the fields it looks in, when it is a search.
+    pub fn finds(&self) -> Option<(&str, impl Iterator<Item = &str>)> {
+        let FilterBy::Finds(Finds { input, also }) = &self.by else { return None };
+        Some((input, std::iter::once(&self.field).chain(also).map(String::as_str)))
+    }
 }
 
 /// What a [`RepeatFilter`]'s field must equal: `"value": "wanted"` or `"is": "Quoted"` beside its `field`.
@@ -80,6 +88,19 @@ pub enum FilterBy {
     BeforeDay(i32),
     /// The day this many days from today, or later.
     FromDay(i32),
+    /// The words a visitor typed in a search form of the page (WC-38f), each one the start of a word in one of the fields.
+    Finds(Finds),
+}
+
+/// A search: `"field": "name", "finds": {"input": "find", "also": ["company"]}`. With nothing typed, every row passes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finds {
+    /// The name of a text input of the page. The form it stands in sends to nothing else, so it is a search form: it asks for the page again.
+    pub input: String,
+    /// The fields looked in beside the filter's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }
 
 /// The feed of a page that shows data (#203g, `docs/design.md` §37.5): an entry for each row of `collection`, newest first by `date`,
@@ -278,6 +299,38 @@ fn who(access: &Access) -> String {
         Access::SignedIn => "signed-in people".to_owned(),
         Access::Role { name } => format!("people with the role {name:?}"),
     }
+}
+
+/// Every filter of a page's repeats and totals, with the collection it is of.
+fn filters_of(page: &Page) -> impl Iterator<Item = (&str, &RepeatFilter)> {
+    walk(&page.body)
+        .filter_map(|el| match &el.tag {
+            Tag::Repeat { collection, filter: Some(f), .. } | Tag::Total { collection, filter: Some(f), .. } => Some((collection.as_str(), f)),
+            _ => None,
+        })
+        .flat_map(|(collection, f)| f.each().map(move |f| (collection, f)))
+}
+
+/// The names of the inputs a page is searched by (WC-38f).
+pub fn search_inputs(page: &Page) -> BTreeSet<&str> {
+    filters_of(page).filter_map(|(_, f)| Some(f.finds()?.0)).collect()
+}
+
+/// The fields searched of each collection that a page of the site searches.
+pub fn searched(site: &Site) -> BTreeMap<&str, BTreeSet<&str>> {
+    let mut out: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (collection, f) in site.pages.iter().flat_map(filters_of) {
+        if let Some((_, fields)) = f.finds() {
+            out.entry(collection).or_default().extend(fields);
+        }
+    }
+    out
+}
+
+/// Whether `form` is a search form: it sends to nothing, and holds one of the page's `inputs` ([`search_inputs`]).
+pub fn is_search_form(form: &Element, inputs: &BTreeSet<&str>) -> bool {
+    matches!(&form.tag, Tag::Form { action, flow: None } if action.is_empty())
+        && walk(&form.children).any(|el| matches!(&el.tag, Tag::Input { name, .. } if inputs.contains(name.as_str())))
 }
 
 /// What a hole may name where it stands.
@@ -562,6 +615,12 @@ fn filter_ok(at: Option<(&Page, &Scope<'_>)>, place: &str, c: &Collection, f: &R
             return literal_ok(&field.kind, value)
                 .or_else(|why| fail(place, format!("{of} keeps the rows whose {:?} is a value it can't have: {why}", f.field)));
         }
+        FilterBy::Finds(finds) => {
+            return match at {
+                Some((page, _)) => finds_ok(page, c, f, finds).or_else(|why| fail(place, format!("{of} {why}"))),
+                None => fail(place, format!("{of} looks for what a visitor typed on a page, and a flow has none")),
+            };
+        }
         FilterBy::Value(value) => value,
     };
     let Some((page, scope)) = at else {
@@ -610,6 +669,42 @@ fn total_ok(
     }
     sum_ok(place, c, sum)?;
     shown_to_page(place, page, c)
+}
+
+/// A search of `c` (WC-38f): the fields are text, and the input is a text field of its own, alone in its name, in a form that sends to nothing.
+/// The sentence goes on from what is searched.
+fn finds_ok(page: &Page, c: &Collection, f: &RepeatFilter, finds: &Finds) -> Result<(), String> {
+    use FieldKind as K;
+    let input = &finds.input;
+    for name in std::iter::once(&f.field).chain(&finds.also) {
+        match c.field(name).map(|f| &f.kind) {
+            Some(K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Choice { .. }) => {}
+            Some(kind) => return Err(format!("looks for words in {name:?}, which is {}", kind_word(kind))),
+            None => return Err(format!("looks for words in {name:?}, which isn't a field of it")),
+        }
+    }
+    // The page's own addresses have these: the rows after one, and the month of a calendar.
+    if input == "month" || input.starts_with("after") {
+        return Err(format!("is searched by {input:?}, a name the page's own links use: call the input something else, such as find"));
+    }
+    let named = |body: &[Element]| {
+        let same = |el: &&Element| match &el.tag {
+            Tag::Input { name, .. } | Tag::Textarea { name, .. } | Tag::Select { name, .. } => name == input,
+            _ => false,
+        };
+        walk(body).filter(same).count()
+    };
+    let text = |el: &Element| matches!(&el.tag, Tag::Input { kind: InputKind::Text, name, value: None, from: None, .. } if name == input);
+    let names = BTreeSet::from([input.as_str()]);
+    let forms = walk(&page.body).filter(|el| is_search_form(el, &names) && walk(&el.children).any(text)).count();
+    match (named(&page.body), forms) {
+        (1, 1) => Ok(()),
+        (0, _) => Err(format!("is searched by the input {input:?}, which the page doesn't have")),
+        (1, _) => Err(format!(
+            "is searched by the input {input:?}, which must be a text input that starts empty, in a form with no action and no flow: it asks for the page again"
+        )),
+        _ => Err(format!("is searched by the input {input:?}, and the page has more than one: give one of them another name")),
+    }
 }
 
 /// What a total adds up, if it does: a number field.
@@ -676,7 +771,7 @@ fn feed_ok(site: &Site, page: &Page, place: &str, feed: &PageFeed) -> Result<(),
     if !page.access.is_anyone() || c.shown_to != Some(Access::Anyone) {
         return fail(place, format!("a feed is for anyone, so the page and {name:?} must both be shown to anyone"));
     }
-    let repeats = elements_of(&page.body).any(|el| matches!(&el.tag, Tag::Repeat { collection, .. } if collection == name));
+    let repeats = walk(&page.body).any(|el| matches!(&el.tag, Tag::Repeat { collection, .. } if collection == name));
     if !repeats {
         return fail(place, format!("the page has a feed of {name:?}, and no repeat of it: the feed is what the page lists"));
     }
@@ -707,16 +802,6 @@ fn feed_ok(site: &Site, page: &Page, place: &str, feed: &PageFeed) -> Result<(),
         Some(f) => fail(place, format!("the feed's date is {:?}, which is {}, not a date", feed.date, kind_word(&f.kind))),
         None => fail(place, format!("the feed's date is {:?}, which isn't a field of {name:?}", feed.date)),
     }
-}
-
-/// Every element of `body`, in document order, with an explicit stack.
-fn elements_of(body: &[Element]) -> impl Iterator<Item = &Element> {
-    let mut todo: Vec<&Element> = body.iter().rev().collect();
-    std::iter::from_fn(move || {
-        let el = todo.pop()?;
-        todo.extend(el.children.iter().rev());
-        Some(el)
-    })
 }
 
 /// A month grid on `page` (the `count`th): outside every repeat, the only one of its page, of a collection the site has and an item

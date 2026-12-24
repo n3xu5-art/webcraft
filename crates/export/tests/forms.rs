@@ -157,6 +157,20 @@ fn a_form_with_no_action_posts_to_its_own_page_and_the_check_says_so() {
 }
 
 #[test]
+fn a_form_that_a_list_is_searched_by_asks_for_its_page_again_and_needs_no_address() {
+    let filter: webcraft_model::RepeatFilter = serde_json::from_str(r#"{"field": "name", "finds": {"input": "find"}}"#).expect("a filter");
+    let total = Element::new(Tag::Total { collection: "people".into(), filter: Some(filter), sum: None }, "");
+    let mut s = page_of(form("", vec![labelled("Name", input(InputKind::Text, "find")), Element::new(Tag::Submit, "").with_text("Find"), total]));
+    s.backend.collections = serde_json::from_str(
+        r#"[{"name": "people", "shownTo": {"type": "anyone"}, "fields": [{"name": "name", "kind": {"type": "text", "max": 100}}]}]"#,
+    )
+    .expect("a collection");
+    let html = &export(&s).expect("exports").iter().find(|f| f.path == "index.html").expect("a page").contents.clone();
+    assert!(html.contains("<form role=\"search\">") && !html.contains("method") && !html.contains("action"), "{html}");
+    assert!(!check(&s).iter().any(|p| matches!(p, Problem::FormNoAction { .. })), "{:?}", check(&s));
+}
+
+#[test]
 fn the_check_reports_what_a_designer_can_be_part_way_through() {
     let unlabelled = page_of(form("/x", vec![Element::new(input(InputKind::Text, "name"), "Name"), Element::new(Tag::Submit, "").with_text("Send")]));
     assert!(

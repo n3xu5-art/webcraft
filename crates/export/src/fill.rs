@@ -417,15 +417,27 @@ impl<'a> Filling<'a> {
     }
 }
 
-/// The `?param=id` of a "More" link, the id percent-encoded.
-pub(crate) fn more_href(param: &str, id: &str) -> String {
+/// The name in [`PageFill::page`] of what a visitor typed in the search input `input` (WC-38f): no field or input of a page can have it.
+pub fn typed(input: &str) -> String {
+    format!("?{input}")
+}
+
+/// The `?param=id` of a "More" link, and after it what was searched for ([`typed`]), each value percent-encoded.
+pub(crate) fn more_href(param: &str, id: &str, page: &Row) -> String {
     let mut out = format!("?{}=", escape(param));
-    for b in id.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(b));
-        } else {
-            let _ = write!(out, "%{b:02X}");
+    let value = |out: &mut String, text: &str| {
+        for b in text.bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                out.push(char::from(b));
+            } else {
+                let _ = write!(out, "%{b:02X}");
+            }
         }
+    };
+    value(&mut out, id);
+    for (name, text) in page.iter().filter_map(|(name, v)| Some((name.strip_prefix('?')?, &v.text))) {
+        let _ = write!(out, "&amp;{}=", escape(name));
+        value(&mut out, text);
     }
     out
 }

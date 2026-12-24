@@ -447,11 +447,8 @@ impl Writer<'_> {
     /// Writes the children of a repeat once for each of its rows, then the link to the rows after them (WC-28b). Stops at
     /// the judge's [`fill::Judge::most_bytes`] (by default [`fill::MAX_OUTPUT`]): the rows left are a "More" link away.
     fn repeat(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
-        let rows = {
-            let Some(fill) = self.fill.as_mut() else { return Ok(()) };
-            fill.fill.repeats.get(&el.path)
-        };
-        let Some(rows) = rows else { return Ok(()) };
+        let Some(fill) = self.fill.as_ref().map(|f| f.fill) else { return Ok(()) };
+        let Some(rows) = fill.repeats.get(&el.path) else { return Ok(()) };
         let inner = depth.saturating_add(1);
         let mut last: Option<&str> = None;
         let mut cut = false;
@@ -488,7 +485,7 @@ impl Writer<'_> {
             && let Some(id) = last
         {
             let indent = self.indent(inner);
-            self.put(format_args!("{indent}<a href=\"{}\">{}</a>", fill::more_href(&rows.param, id), fill::MORE));
+            self.put(format_args!("{indent}<a href=\"{}\">{}</a>", fill::more_href(&rows.param, id, &fill.page), fill::MORE));
         }
         Ok(())
     }

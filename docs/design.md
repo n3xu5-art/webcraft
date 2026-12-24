@@ -3756,12 +3756,11 @@ contacts, writes down each call, and follows deals to an answer.
 ### 39.6 What is missing for a CRM
 
 In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
-9 were WC-38d's, 10 and 11 were WC-38e's, and 14 was WC-38g's; all
-five are built.
+9 were WC-38d's, 10 and 11 were WC-38e's, 12 was WC-38f's, and 14 was
+WC-38g's; all of them are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 12 | Searching | None | data pages, SQL | WC-38f |
 | 13 | CSV in and out | Contacts can't be brought from elsewhere, or taken away | `serve`, the command line | WC-38f |
 | 15 | One header for every page | The menu is repeated on every page of the file (gap 26) | model | its own design |
 | 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
@@ -3842,8 +3841,22 @@ Each is one pull request with its tests, and each changes the sample to use what
   - **File version 3** for the last two, since an older build would open the file and drop them.
   - The CRM's Board has a column for each stage, in reading order, each with its count and its worth. A stage is changed on the deal's own page:
     dragging would need a script. A contact's page adds up their deals.
-- **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of
-  and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it can't.
+- **WC-38f, finding (built 2026-12-24) and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV
+  (RFC 4180) out of and into a collection, with a report of the lines refused. A cell that a spreadsheet would run as a formula is written so it
+  can't.
+  - **A filter that `finds`** is one more way to filter a repeat or a total: it names a text input of the page, and the fields to look in. One box
+    can so narrow several lists and their totals, stand anywhere, and look as the designer wants. An older build refuses the file by itself.
+  - **The form of that input** has no action and no flow. It is written with `role="search"` and no method, so it asks for its own page again
+    with the words in the address: no script, and a search can be kept as a bookmark. The words are in the browser's history too. The box
+    keeps what was typed, and the "More" link carries it.
+  - **What is found:** rows with every word typed, each as the start of a word, in any of the fields. Capitals and accents don't count. A word is
+    letters and digits, so nothing typed is read as the index's own language. Nothing typed is every row, and signs alone are none.
+  - **The index** is an FTS5 table beside the collection, kept by triggers. It has the words and which rows they are in, and no copy of the
+    text. It is made anew at every start, so a changed site or a file that was vacuumed is never searched by an old one. It forgets a removed row's
+    words at once, as `secure_delete` does the row. For a million contacts it took about 5 seconds to make, and a search about 2 milliseconds.
+  - **Not covered:** a word in the middle of another, languages written without spaces (only the start of a run is found), and a word of the row that
+    a reference names, such as deals by their contact's name.
+  - **Moving** is still to build.
 - **WC-38g, mine and late (built 2026-12-24):** a repeat filtered by who is asking (§24.1 left it for later), and by today, so a page can show
   what is late and a daily schedule can tell the owner how many answers are.
   - **Mine:** a filter's `value` may be `person.id`, the name a flow has for whoever is signed in, for a field that is a person. The page must not be
@@ -3882,9 +3895,9 @@ the month grid on a phone, is fixed.
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
 | 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`) | The zine | It is repeated on each page |
-| 4 | Text made from parts in a flow (gap 13 of `docs/dogfood/quiet-ledger.md`) | The repair shop's mail to its owner | The mail says only that a message came. Its words are read on the site, by people with the role `shop` |
+| 4 | Text made from parts in a flow (gap 13 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-38g; the sample hasn't taken it up | The repair shop's mail to its owner | The mail says only that a message came. Its words are read on the site, by people with the role `shop` |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
-| 6 | Rows from today on: a repeat that leaves out what has passed (beside §39.6's row 14) | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
+| 6 | Rows from today on: a repeat that leaves out what has passed. Built since, in WC-38g; the sample hasn't taken it up | The venue's front page | Every night ever added is listed, soonest first, so past ones come before the next one |
 | 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |

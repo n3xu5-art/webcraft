@@ -8,6 +8,7 @@ mod common;
 use common::editor;
 use common::slice::slice_site;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use webcraft_edit::Document;
 use webcraft_model::{Element, Tag, forms_ok};
 use webcraft_ui::App;
@@ -169,4 +170,35 @@ fn a_text_areas_starting_text_takes_more_than_one_line_and_tab_leaves_it() {
     );
     let html = webcraft_export::export(harness.state().document().site()).unwrap().into_iter().map(|f| f.contents).collect::<String>();
     assert!(html.contains("Dear editor,\nthank you.</textarea>"), "{html}");
+}
+
+/// A form that a list is searched by (WC-38f) needs no action, and the window says why instead of asking for one.
+#[test]
+fn a_search_form_is_said_to_need_no_action() {
+    let element = |tag: &str| Element::new(serde_json::from_str(tag).expect("a tag"), "Search");
+    let form = element(r#"{"type": "form", "value": {"action": ""}}"#).with_children(vec![
+        element(r#"{"type": "input", "value": {"kind": "text", "name": "find"}}"#),
+        element(r#"{"type": "submit"}"#).with_text("Find"),
+    ]);
+    let total = element(r#"{"type": "total", "value": {"collection": "people", "filter": {"field": "name", "finds": {"input": "find"}}}}"#);
+    for (searched, says) in [(true, "searched by this form"), (false, "Not set.")] {
+        let mut site = slice_site();
+        site.backend.collections = serde_json::from_str(
+            r#"[{"name": "people", "shownTo": {"type": "anyone"}, "fields": [{"name": "name", "kind": {"type": "text", "max": 100}}]}]"#,
+        )
+        .expect("a collection");
+        let body = &mut site.pages[0].body;
+        body.push(form.clone());
+        if searched {
+            body.push(total.clone());
+        }
+        let at = body.iter().position(|e| e.name == "Search").expect("the form");
+        let (mut harness, _log) = editor();
+        harness.state_mut().open_document(Document::new(site), None);
+        harness.state_mut().document_mut().select(Some(vec![at])).unwrap();
+        harness.run();
+        for words in ["searched by this form", "Not set."] {
+            assert_eq!(harness.query_by_label_contains(words).is_some(), words == says, "{words:?}, searched: {searched}");
+        }
+    }
 }
