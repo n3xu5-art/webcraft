@@ -176,6 +176,7 @@ fn a_page_cannot_take_the_reserved_name_and_an_added_page_is_judged() {
         access,
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     assert!(doc.apply(Command::AddPage { index: 2, page: page("_webcraft", Access::Anyone) }).is_err());
     assert!(doc.apply(Command::EditPage { index: 1, slug: "_webcraft".into(), title: "T".into() }).is_err());
@@ -207,6 +208,7 @@ fn under_a_handover_sign_in_is_the_designers_alone() {
                 access: Access::SignedIn,
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         },
     ];

@@ -217,6 +217,7 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }
         | Command::SetPageItem { .. }
+        | Command::SetPageFeed { .. }
         | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }

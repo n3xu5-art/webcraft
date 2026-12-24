@@ -27,7 +27,7 @@ fn open_id(issuer: &str) -> ProviderKind {
 
 fn page(slug: &str, access: Access) -> Page {
     let body = vec![Element::new(Tag::Main, "Content").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text(slug)])];
-    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None, feed: None }
 }
 
 fn base(backend: Backend, pages: Vec<Page>) -> Site {

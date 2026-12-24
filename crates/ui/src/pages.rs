@@ -272,6 +272,7 @@ impl App {
                     access: Default::default(),
                     inputs: Vec::new(),
                     item: None,
+                    feed: None,
                 };
                 self.apply_page_command(Command::AddPage { index, page }).map_err(|why| why.to_string())?;
                 self.doc.set_page(index).map_err(|why| why.to_string())?;

@@ -15,6 +15,8 @@ tokio = { workspace = true }
 http-body = { workspace = true }
 tower = { workspace = true }
 sqlx = { workspace = true }
+# The Atom feed tests read the feed back as XML (#203g).
+craft-xml = { workspace = true }
 form_urlencoded = { workspace = true }
 serde_json = { workspace = true }
 # Escaping the text of an error page, as export does.
@@ -53,6 +55,8 @@ pgp = { workspace = true }
 rand08 = { workspace = true }
 proptest = { workspace = true }
 sqlx = { workspace = true }
+# The Atom feed tests read the feed back as XML (#203g).
+craft-xml = { workspace = true }
 # The stand-in OpenID provider in `tests/auth.rs` signs real RS256 and ES256 tokens with these two. Both are already in the lockfile
 # (openidconnect verifies with them); here only their signing side is switched on, in tests.
 rsa = { workspace = true }

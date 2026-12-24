@@ -42,6 +42,7 @@ fn cafe() -> Site {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
             Page {
                 slug: "menu".into(),
@@ -51,6 +52,7 @@ fn cafe() -> Site {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         ],
         breakpoints: vec![],

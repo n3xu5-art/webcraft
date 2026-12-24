@@ -49,6 +49,7 @@ fn site_with(profile: Profile, body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens,

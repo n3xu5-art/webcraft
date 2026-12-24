@@ -96,6 +96,7 @@ fn refusal(body: &[Element], path: &[usize], parent: &[usize], index: usize) -> 
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     })
     .err()
     .map(|e| e.why)

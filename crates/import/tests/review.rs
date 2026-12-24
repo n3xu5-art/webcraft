@@ -244,6 +244,7 @@ fn site_with(fill: &str, question: &str, note: &str, slot: &str, ratio: Option<(
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         ..slice::slice_site()
     }

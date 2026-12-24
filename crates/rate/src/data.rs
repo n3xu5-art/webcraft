@@ -70,6 +70,7 @@ pub fn add_sample(site: &mut Site) {
         access: Access::Anyone,
         inputs: Vec::new(),
         item: Some(EVENTS.to_owned()),
+        feed: None,
     });
 }
 

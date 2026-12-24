@@ -24,6 +24,7 @@ fn site(host: Option<HostRef>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

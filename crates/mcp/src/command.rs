@@ -474,6 +474,12 @@ pub fn command_schema() -> Value {
             "Sets who may see a page, as setFlowAccess does for a flow. A static export can't keep it private: only webcraft-cli serve does.",
         ),
         command(
+            "setPageFeed",
+            json!({"index": index("The page."), "feed": nullable(def("pageFeed"))}),
+            &["index", "feed"],
+            "Gives a page an Atom feed at /<slug>.atom, or takes it away with null. Refused unless the page and the collection are for anyone, the page repeats the collection, and the collection has an item page.",
+        ),
+        command(
             "setPageInputs",
             json!({"index": index("The page."), "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page."})}),
             &["index", "inputs"],

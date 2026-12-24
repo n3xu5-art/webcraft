@@ -29,7 +29,7 @@ fn repeat(collection: &str, children: Vec<Element>) -> Element {
 }
 
 fn page(slug: &str, access: Access, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None, feed: None }
 }
 
 fn main_of(children: Vec<Element>) -> Vec<Element> {

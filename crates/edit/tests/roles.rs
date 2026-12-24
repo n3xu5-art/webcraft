@@ -50,6 +50,7 @@ fn site(handover: bool) -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -78,6 +79,7 @@ fn site(handover: bool) -> Site {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
             about,
         ],
@@ -287,6 +289,7 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let with_island = Page {
         slug: "island".into(),
@@ -296,6 +299,7 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let plain = Page {
         slug: "plain".into(),
@@ -305,6 +309,7 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let mut handed = handed_over();
     for page in [with_code.clone(), with_island.clone()] {
@@ -351,6 +356,7 @@ fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         },
     );
@@ -366,6 +372,7 @@ fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         },
     );
@@ -665,7 +672,8 @@ fn some_command() -> impl Strategy<Value = Command> {
                 code: None,
                 access: Default::default(),
                 inputs: Vec::new(),
-                item: None
+                item: None,
+                feed: None
             }
         }),
         (small_path(), prop::collection::vec(Just(Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 }), 0..4))

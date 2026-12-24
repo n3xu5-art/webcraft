@@ -32,6 +32,7 @@ fn site_with(body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
@@ -163,6 +164,7 @@ fn an_id_is_unique_within_its_page_but_may_repeat_on_another() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     });
     assert!(review_ok(&site).is_ok());
 }

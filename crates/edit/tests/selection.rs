@@ -17,6 +17,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -26,6 +27,7 @@ fn site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,
@@ -53,7 +55,7 @@ fn site() -> Site {
 }
 
 fn page(slug: &str) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None }
+    Page { slug: slug.into(), title: slug.into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None, feed: None }
 }
 
 #[test]
@@ -107,6 +109,7 @@ fn remove_page_of_the_open_page_opens_the_one_before_it() {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     doc.apply(Command::AddPage { index: 2, page: story }).unwrap();
     doc.set_page(2).unwrap();

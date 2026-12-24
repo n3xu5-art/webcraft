@@ -515,6 +515,12 @@ pub enum Command {
         index: usize,
         item: Option<String>,
     },
+    /// Gives the page at `index` an Atom feed at `/<slug>.atom` (#203g, `docs/design.md` §37.5), or takes it away with `None`. The
+    /// page and its collection must be for anyone, and the page repeats the collection (`webcraft_model::data_pages_ok` judges it).
+    SetPageFeed {
+        index: usize,
+        feed: Option<webcraft_model::PageFeed>,
+    },
     /// Sets who a page may show the rows of `collection` to, or hides them again with `None` (WC-28a, `docs/design.md` §24.1). The
     /// designer's alone, as [`Command::SetRole`]: refused without `designer`, which is never read from JSON, so no agent, file or
     /// script can open data to a page. It is not in the agent tool schema.

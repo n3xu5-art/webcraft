@@ -21,6 +21,7 @@ fn untidy() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let lonely = Page {
         slug: "lonely".into(),
@@ -30,6 +31,7 @@ fn untidy() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,

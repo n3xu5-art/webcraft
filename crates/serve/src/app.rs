@@ -510,6 +510,18 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
     if !st.serves_pages() {
         return not_found();
     }
+    // A page's feed (#203g) is behind its page's gate.
+    if st.data.any()
+        && let Some(slug) = unescape(path).and_then(|p| st.data.feed_target(&st.site, &p))
+    {
+        if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == slug)) {
+            match auth.gate(st, headers, &page.access).await {
+                Gate::Open(_) => {}
+                refused => return auth::turn_away(&refused, false, path),
+            }
+        }
+        return crate::render::feed(st, &slug, *method == Method::HEAD).await;
+    }
     // A page that shows data is never in the table of files: it is drawn for each request, after the same gate as any page.
     if let Some(target) = data_target(st, path) {
         if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == target.slug)) {

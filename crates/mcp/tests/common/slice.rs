@@ -85,6 +85,7 @@ pub fn slice_site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -100,6 +101,7 @@ pub fn slice_site() -> Site {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     Site {
         style_island: None,

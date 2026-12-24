@@ -36,7 +36,16 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
         name: "Shop".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Shop".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "index".into(),
+                title: "Shop".into(),
+                body,
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+                feed: None,
+            },
             Page {
                 slug: "thanks".into(),
                 title: "Thanks".into(),
@@ -45,6 +54,7 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
                 access: Default::default(),
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         ],
         breakpoints: vec![],

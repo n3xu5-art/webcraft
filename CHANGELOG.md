@@ -21,6 +21,13 @@ a minor version can change the site file or the command line, and when it does, 
   readers' notes may be.
 - Dialogs, reports, the handover guide and the agent tools list everything and quote text whole, instead of stopping at a count.
 
+**Atom feeds.** A page that lists a collection's rows can offer an Atom feed at `/<slug>.atom`, set with `setPageFeed`: a title, a
+date and an optional summary for each entry, newest first, each linked to its row's item page. `webcraft-cli serve` answers it, and
+the page's head links to it. The page and the collection must be for anyone, and the site needs a public address.
+
+**Fixed:** an optional date-and-time field could never be left empty, because its database check refused an empty value. New
+databases allow it.
+
 **A sitemap.** When the site has a public address (Host details), export writes `sitemap.xml`, listing every page anyone may see,
 for every format, and `webcraft-cli serve` answers it. A mirror has its own address, and writes its own sitemap at it. Site settings
 › Sitemap turns it off. The site file keeps a mirror's `address`, and `"sitemap": false` when it is off.

@@ -432,6 +432,7 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SealForm { .. }
         | Command::SetPageInputs { .. }
         | Command::SetPageItem { .. }
+        | Command::SetPageFeed { .. }
         | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }

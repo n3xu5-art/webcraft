@@ -36,6 +36,7 @@ fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![],
         tokens: vec![Token {

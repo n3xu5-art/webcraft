@@ -424,7 +424,8 @@ fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
             if let Some((m, at)) = main {
                 body.insert(at.min(body.len()), m);
             }
-            let mut page = Page { slug: slug.clone(), title, body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
+            let mut page =
+                Page { slug: slug.clone(), title, body, code: None, access: Default::default(), inputs: Vec::new(), item: None, feed: None };
             unique_ids(&mut page);
             page
         })
@@ -538,6 +539,7 @@ pub fn site_with_colours() -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: Vec::new(),
         tokens,

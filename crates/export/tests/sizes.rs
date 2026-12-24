@@ -13,6 +13,7 @@ fn css_of(parent: Element) -> String {
         access: Default::default(),
         inputs: Vec::new(),
         item: None,
+        feed: None,
     };
     let site = Site {
         style_island: None,

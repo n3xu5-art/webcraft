@@ -2120,6 +2120,16 @@
             }
           ]
         },
+        "feed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pageFeed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "inputs": {
           "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page.",
           "items": {
@@ -2171,6 +2181,45 @@
       "required": [
         "syntax",
         "source"
+      ],
+      "type": "object"
+    },
+    "pageFeed": {
+      "additionalProperties": false,
+      "description": "The page's Atom feed, at /<slug>.atom: an entry for each row, linked to the row on the collection's item page. The page and the collection must be for anyone.",
+      "properties": {
+        "collection": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows are the entries: one the page repeats, shown to anyone.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "date": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The date or date-and-time field that dates an entry; newest first.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The text field that is an entry's summary.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The text field that is an entry's title.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection",
+        "title",
+        "date"
       ],
       "type": "object"
     },

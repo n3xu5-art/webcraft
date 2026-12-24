@@ -44,6 +44,7 @@ fn site(auth: bool) -> Site {
                 access: if auth { Access::SignedIn } else { Access::Anyone },
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
             Page {
                 slug: "about".into(),
@@ -53,6 +54,7 @@ fn site(auth: bool) -> Site {
                 access: Access::Anyone,
                 inputs: Vec::new(),
                 item: None,
+                feed: None,
             },
         ],
         breakpoints: vec![],

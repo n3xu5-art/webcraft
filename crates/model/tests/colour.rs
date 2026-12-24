@@ -35,6 +35,7 @@ fn site(tokens: Vec<Token>, body: Vec<Element>) -> Site {
             access: Default::default(),
             inputs: Vec::new(),
             item: None,
+            feed: None,
         }],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
         tokens,
