@@ -409,9 +409,11 @@ What ArtCraft says it is going for, and what that means here:
 - **More Rust, more speed; tests and CI** (roadmap): as the gate already does.
 - **The icon:** the Craft apps' newer icons are an animal drawn like a fine engraving, grey and
   white with hatched shading, on one saturated colour in a rounded square (FigCraft's chameleon,
-  VectorCraft's dragon, PhotoCraft's fox, DesignCraft's cat). WebCraft's is a spider in that
-  direction (Nova, 11-19): an original drawing, on a violet no other app uses, with a faint web
-  behind it (`assets/icon/`).
+  VectorCraft's dragon, PhotoCraft's fox, DesignCraft's cat). WebCraft's is a tarantula in that
+  direction, on indigo with its web behind it, by Rebolon, who proposed WebCraft on
+  storytold/artcraft#3029 (chosen by Nova, 12-23; it replaced the orb-weaver drawn 11-19). It is a
+  bitmap, 512 px at most, with no SVG; see `ATTRIBUTION.md` for its source and licence
+  (`assets/icon/`).
 
 ### 11.6 Order
 
