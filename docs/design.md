@@ -3666,7 +3666,7 @@ hundreds of languages; this section takes the ones that do something for a websi
   test.
 - **#203h, podcasts (built 2026-12-24):** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
 
-## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a to WC-38c built 2026-12-24)
+## 39. Sample projects, and a CRM (issue #217, designed 2026-12-24 by C, WC-38a to WC-38d built 2026-12-24)
 
 Issue #217 asks for a sales tool. Nova's decision (2026-12-24): "Webcraft should be capable of building a CRM, we can spec and start
 building that as one of the sample/example/template/prebuild projects, of which there should be many of various levels of complexity."
@@ -3693,7 +3693,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
 | 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
-| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to c); §39.6 is the rest |
+| 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to d); §39.6 is the rest |
 | 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38g |
 | 9 | A tipline | The onion profile, sealing, a page for the people who read it, the offline machine | 4 | Built (`samples/tipline`) |
 | 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
@@ -3732,6 +3732,7 @@ contacts, writes down each call, and follows deals to an answer.
   form changed on its way stores nothing. (WC-38a found contacts by a code a person typed, since no list could link to a row yet.)
 - **What is written down stays written down.** An activity has its day and who wrote it, taken from the session and never from the form. It
   goes only when its contact does.
+- **A deal is added from its contact's page, or from the deals** (WC-38d), where the contact is chosen by name. No two contacts have one email.
 - **Changing and removing** (WC-38c) are on pages of their own, reached from the contact, the deal or the request. Removing a contact takes
   their deals and history too, and the page that asks lists them.
 - **Not in it, on purpose:** sending mail to contacts. `Notify` writes to the site's owner only. Mail to other people needs their consent
@@ -3754,13 +3755,11 @@ contacts, writes down each call, and follows deals to an answer.
 
 ### 39.6 What is missing for a CRM
 
-In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, and 1, 2 and 6 were
-WC-38c's; both are built.
+In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, and 8
+and 9 were WC-38d's; all three are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 8 | Choosing from a collection's rows | No list of contacts to pick from | forms, data pages | WC-38d |
-| 9 | A field no two rows share | Two contacts can be added with one email, and nothing says so | model, SQL | WC-38d |
 | 10 | Rows by a fixed value, counts and sums | No column of quoted deals, and no total | data pages, nodes | WC-38e |
 | 11 | Words for an empty list, and leaving out an empty value | An empty list shows nothing, and "Phone:" shows with no number | data pages | WC-38e |
 | 12 | Searching | None | data pages, SQL | WC-38f |
@@ -3814,8 +3813,23 @@ Each is one pull request with its tests, and each changes the sample to use what
     waits until someone needs it.
   - The CRM gained a change page for contacts and deals, and a page that asks for contacts, deals and requests. What was written down about
     a contact goes with them and can't be changed by itself (§39.4).
-- **WC-38d, choosing:** a `select` whose options are a collection's rows, and `unique` on a field, kept by the table. Adding `unique` to a table
-  that already has two rows alike is refused with a sentence.
+- **WC-38d, choosing (built 2026-12-24):** a `select` whose options are a collection's rows, and `unique` on a field, kept by the table.
+  - **`Select.rows { collection, label }`.** Each option sends a row's id and shows its `label`, a required field with one short value, in the
+    order of those words with capitals aside. So the form's field is a reference, and the flow needs no `Get` to learn that the row is there:
+    the table refuses one that has gone, and the answer says so in words. The page is as strict as the collection's `shownTo`.
+  - **An option with an empty value,** first in its list, is no choice made. It works in every list, so a list may now start from a field that
+    may be left out. The importer keeps one too.
+  - **The row a form holds stays chosen** even when it isn't among the options (another service's row that is gone, or an operator's
+    `pages.rows`): it is shown by its id, never changed to the first of the list.
+  - **Two rows with one name look the same in the list.** A second field beside the name waits until someone needs it.
+  - **`Field.unique`,** for a kind that is one short value. No value isn't alike, and an email's capitals don't count. A flow that would store
+    a value twice is refused with the field's name and never the value.
+  - **An index of its own, not a column's rule.** The export writes `migrations/0002_unique.sql`, so the first migration is as it was, and
+    `serve` makes and drops the indexes as it starts. A data folder already in use can therefore take a field that became unique; two rows
+    alike are named by their ids, and nothing is changed.
+  - **It tells whoever may use the form that a value is taken.** On a form anyone can send, that says who is in the list, so the guide warns
+    of it. The CRM's is on a page for the team.
+  - The CRM adds a deal from the deals, for a contact chosen by name, can give a deal to another contact, and keeps one contact for an email.
 - **WC-38e, the board:** a repeat filtered by a fixed value, a count and a sum as values a page can show, words for an empty list, and a line
   left out when its value is missing. The CRM gets one column for each stage, in reading order, each with its total.
 - **WC-38f, finding and moving:** a search box over the text fields a page names, through SQLite's own full-text index, and CSV (RFC 4180) out of

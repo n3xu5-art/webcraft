@@ -368,6 +368,31 @@ fn field_kinds_are_judged() {
 
 // ---- next ---------------------------------------------------------------------------------------------------------------
 
+#[test]
+fn a_collections_field_may_be_unique_when_it_is_one_short_value() {
+    let site =
+        |kind: FieldKind| site(Backend { collections: vec![collection("things", vec![Field::new("code", kind).unique()])], ..Backend::default() });
+    let fits = [
+        text(20),
+        FieldKind::Email,
+        FieldKind::Url,
+        number(),
+        FieldKind::Date,
+        FieldKind::DateTime,
+        FieldKind::Choice { options: vec!["a".into()] },
+        FieldKind::Ref { collection: "things".into() },
+        FieldKind::Person,
+    ];
+    for kind in fits {
+        let site = site(kind);
+        backend_ok(&site).unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(webcraft_model::file::file_version(&site), 3, "an older build would drop it");
+    }
+    for kind in [long(), FieldKind::Bool, FieldKind::Sealed, FieldKind::List { of: Box::new(text(20)) }] {
+        assert!(refused(&site(kind)).contains("can't be unique"));
+    }
+}
+
 fn chain(links: &[(&str, Port, &str)]) -> Site {
     let mut nodes: Vec<Node> = Vec::new();
     for (from, port, to) in links {

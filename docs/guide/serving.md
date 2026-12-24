@@ -212,6 +212,14 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   server stopped or with SQLite's own `.backup`: a copy is the only way back from a mistake, and it keeps what was removed since, so
   delete old copies when someone asks to be forgotten. Rows in another service's database that refer to a removed row aren't found; what
   they show of it is then empty.
+- **Choosing a row** (WC-38d). A choice list with `rows` offers every row of a collection by one of its fields: it sends the row's id, so the
+  flow gets a reference. Give it a first choice with an empty value ("Choose a contact") when nothing should be chosen to begin with. A
+  row that has gone since the page was opened is refused in words.
+- **A field that is unique** (WC-38d) is refused when another row has the value already; the answer names the field and never the value. An
+  email's capitals don't count, and rows with no value are never alike. When you make a field unique in a site that is in use, `serve`
+  checks the rows it has as it starts: if two are alike it names them by their ids and doesn't start, so change one of them first.
+  On a form anyone can send, a refusal tells a stranger that the value is there, so keep unique fields to forms for people you know, or to
+  values that are nobody's secret.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **An Atom feed** (#203g). A page that repeats a collection can have a `feed`, set with the `setPageFeed` command. It names the

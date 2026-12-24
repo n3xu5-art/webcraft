@@ -48,8 +48,8 @@ pub use backend::{
     MAX_BACKEND_NAME, MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_LITERAL_CHARS, MAX_LONG_TEXT, MAX_NODES, MAX_OPTION_CHARS,
     MAX_OPTIONS, MAX_SERVICES, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, PERSON_ID_CHARS, PERSON_NAME_CHARS, Port, Response,
     SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage, ValueSource, Want, assignable, backend_ok, checkable,
-    form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase, kind_word, literal_ok, messages_ok, name_ok, output_kind,
-    request_fields, trigger_fields, unknown_kind, untaken_messages,
+    form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase, kind_word, literal_ok, may_be_unique, messages_ok, name_ok,
+    output_kind, request_fields, trigger_fields, unknown_kind, untaken_messages,
 };
 
 pub use component::{
@@ -106,7 +106,7 @@ pub use video::{
 
 pub use data::{
     GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
-    collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, site_has_starts, time_zone_ok,
+    collections_shown, data_pages_ok, followed, hole_in, hole_of_src, page_has_data, site_has_data, site_needs_version_3, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -342,6 +342,15 @@ impl Element {
     }
 }
 
+/// The rows a [`Tag::Select`] offers (WC-38d, `docs/design.md` §39.7): one option for each row of `collection`, which sends the row's id and
+/// shows its field `label`, in the order of those words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectRows {
+    pub collection: String,
+    pub label: String,
+}
+
 /// The HTML element. Images must say what they show or that they are decorative; links say where
 /// they go. Anything that needs an attribute carries it, so a missing one can't be represented.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -523,9 +532,12 @@ pub enum Tag {
         /// The hole whose value is chosen to begin with, as an input's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<String>,
+        /// The rows it chooses among when `webcraft-cli serve` draws the page (WC-38d), after its own option, if it has one: the empty one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<SelectRows>,
     },
     /// An `<option>` of its parent `select`: the words a reader sees are the element's text, and `value` is what the form
-    /// sends.
+    /// sends. An empty value is no choice made ("Choose one"), and stands first.
     #[serde(rename = "option")]
     SelectOption {
         value: String,

@@ -108,6 +108,8 @@ pub struct PageFill {
     pub repeats: BTreeMap<Vec<usize>, Rows>,
     /// The month grid of the page (#206f), by its path. A grid with no entry draws nothing.
     pub grids: BTreeMap<Vec<usize>, Grid>,
+    /// The rows each choice list offers (WC-38d), by its path: each row's id and its words, in order.
+    pub options: BTreeMap<Vec<usize>, Vec<(String, String)>>,
 }
 
 /// The words of the link to the month before.
@@ -356,6 +358,19 @@ impl<'a> Filling<'a> {
         if text.is_empty() { text } else { format!("&#10;{}", escape(&text).replace('\n', "&#10;")) }
     }
 
+    /// The options of the choice list at `path`, one a line, the one that is the value of `from` chosen. A value that is no row's here (it is
+    /// gone, or the operator's limit left it out) stays chosen as itself, so a form sent as it was opened never changes it to another row.
+    pub fn option_lines(&self, path: &[usize], from: Option<&str>) -> Vec<String> {
+        let rows = self.fill.options.get(path).map(Vec::as_slice).unwrap_or_default();
+        let chosen = from.and_then(|name| self.value(name)).map(|v| v.text.as_str()).filter(|id| !id.is_empty());
+        let kept = chosen.filter(|id| !rows.iter().any(|(row, _)| row == id));
+        let line = |id: &str, words: &str| {
+            let selected = if chosen == Some(id) { " selected" } else { "" };
+            format!("<option value=\"{}\"{selected}>{}</option>", escape(id), escape(words))
+        };
+        kept.iter().map(|id| line(id, id)).chain(rows.iter().map(|(id, words)| line(id, words))).collect()
+    }
+
     /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
     /// (counted, so the caller logs it).
     pub fn attr(&mut self, hole: &crate::ir::AttrHole) -> Option<String> {
@@ -413,6 +428,19 @@ mod tests {
     }
 
     const MESSAGE: &str = "-----BEGIN PGP MESSAGE-----\n\nwV4D+abc/1=\n=AbCd\n-----END PGP MESSAGE-----\n";
+
+    #[test]
+    fn the_row_a_choice_list_holds_stays_chosen_and_every_word_is_text() {
+        let mut fill = page(&[("who", "b", false)]);
+        let rows = |ids: &[&str]| ids.iter().map(|id| ((*id).to_owned(), format!("<{id}>"))).collect();
+        fill.options.insert(vec![0], rows(&["a", "b"]));
+        let lines = |fill: &PageFill, from| Filling::new(fill, &Nothing).option_lines(&[0], from);
+        assert_eq!(lines(&fill, Some("who")), ["<option value=\"a\">&lt;a&gt;</option>", "<option value=\"b\" selected>&lt;b&gt;</option>"]);
+        assert!(!lines(&fill, None).concat().contains("selected"));
+        // Its row isn't among them: it is kept, not changed to the first.
+        fill.options.insert(vec![0], rows(&["a"]));
+        assert_eq!(lines(&fill, Some("who"))[0], "<option value=\"b\" selected>b</option>");
+    }
 
     fn page(row: &[(&str, &str, bool)]) -> PageFill {
         let mut fill = PageFill::default();

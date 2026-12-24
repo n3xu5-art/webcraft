@@ -200,6 +200,9 @@ pub enum Data {
     Attr(Box<AttrHole>),
     /// A text area starts with the value of this name.
     Text(String),
+    /// A choice list's options are the rows its path is given (see [`crate::fill::PageFill::options`]), after its own; the one whose id is the
+    /// value of this name, if it has one, is chosen.
+    Options(Option<String>),
 }
 
 /// An attribute filled with the value of `name`, after `lead` (`/contact/`, for a link to a row): an address only if it passes the

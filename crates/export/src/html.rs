@@ -560,6 +560,15 @@ impl Writer<'_> {
                 self.put(format_args!("{inner}{line}"));
             }
             self.put(format_args!("{indent}</{}>", el.tag));
+        } else if let (Some(fill), Some(Data::Options(from))) = (self.fill.as_ref(), &el.data) {
+            let lines = fill.option_lines(&el.path, from.as_deref());
+            self.put(format_args!("{indent}{open}"));
+            el.children.iter().try_for_each(|child| self.node(child, depth.saturating_add(1), page))?;
+            let inner = self.indent(depth.saturating_add(1));
+            for line in lines {
+                self.put(format_args!("{inner}{line}"));
+            }
+            self.put(format_args!("{indent}</{}>", el.tag));
         } else if childless {
             self.put(format_args!("{indent}{open}"));
         } else if repeat {

@@ -35,7 +35,7 @@ pub const VERSION: u32 = 3;
 /// tag, and says the file is too new rather than that it is broken), else 1. The one place that decides it, so a
 /// later feature that an older build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if crate::site_has_starts(site) {
+    if crate::site_needs_version_3(site) {
         3
     } else if site.backend.services.is_empty()
         && !crate::site_has_data(site)

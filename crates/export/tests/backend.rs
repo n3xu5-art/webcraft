@@ -171,3 +171,17 @@ fn the_migration_is_one_table_per_collection_with_its_checks() {
 fn the_same_site_is_written_as_the_same_text() {
     assert_eq!(files(&example()), files(&example()));
 }
+
+#[test]
+fn the_unique_fields_are_a_migration_of_their_own_and_only_when_there_are_any() {
+    let mut site = example();
+    let email = site.backend.collections[0].fields.iter_mut().find(|f| f.name == "email").expect("an email");
+    email.unique = true;
+    let with = files(&site);
+    let unique = with.iter().find(|f| f.path == "migrations/0002_unique.sql").expect("written");
+    let index = "\nCREATE UNIQUE INDEX \"messages.email.unique\" ON \"messages\" (\"email\" COLLATE NOCASE);\n";
+    assert!(unique.contents.ends_with(index), "{}", unique.contents);
+    // The rest is as it was, so a database made before still takes the first migration.
+    let rest: Vec<_> = with.iter().filter(|f| f.path != unique.path).cloned().collect();
+    assert_eq!(rest, files(&example()));
+}

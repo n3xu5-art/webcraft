@@ -784,11 +784,11 @@ impl<'a> Walk<'a> {
             Tag::Textarea { id, .. } if !self.labelled(id.as_deref()) => {
                 self.found.push(Problem::UnlabelledControl { page: self.page.to_owned(), path: path.clone() });
             }
-            Tag::Select { id, .. } => {
+            Tag::Select { id, rows, .. } => {
                 if !self.labelled(id.as_deref()) {
                     self.found.push(Problem::UnlabelledControl { page: self.page.to_owned(), path: path.clone() });
                 }
-                if !el.children.iter().any(|c| matches!(c.tag, Tag::SelectOption { .. })) {
+                if rows.is_none() && !el.children.iter().any(|c| matches!(c.tag, Tag::SelectOption { .. })) {
                     self.found.push(Problem::EmptySelect { page: self.page.to_owned(), path: path.clone() });
                 }
             }

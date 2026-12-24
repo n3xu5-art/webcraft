@@ -114,8 +114,8 @@ fn every_control() -> Site {
             labelled("Subscribe to the newsletter", input(InputKind::Checkbox, "subscribe")),
             radio("Window"),
             radio("Counter"),
-            labelled("Topic", Tag::Select { name: "topic".into(), id: None, required: false, from: None }).with_children(vec![
-                Element::new(Tag::Select { name: "topic".into(), id: None, required: false, from: None }, "Field")
+            labelled("Topic", Tag::Select { name: "topic".into(), id: None, required: false, from: None, rows: None }).with_children(vec![
+                Element::new(Tag::Select { name: "topic".into(), id: None, required: false, from: None, rows: None }, "Field")
                     .with_children(vec![option("booking", "A booking"), option("other", "Something else")]),
             ]),
             Element::new(Tag::Label { control: Some("message".into()) }, "Message label").with_text("Message"),
@@ -181,7 +181,7 @@ fn the_check_reports_what_a_designer_can_be_part_way_through() {
     let empty_select = page_of(form(
         "/x",
         vec![
-            labelled("Pick", Tag::Select { name: "p".into(), id: None, required: false, from: None }),
+            labelled("Pick", Tag::Select { name: "p".into(), id: None, required: false, from: None, rows: None }),
             Element::new(Tag::Submit, "").with_text("Send"),
         ],
     ));

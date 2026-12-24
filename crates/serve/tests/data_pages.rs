@@ -243,7 +243,7 @@ async fn paging_with_more_is_stable_when_new_rows_arrive_between_requests() {
 fn filtered() -> Site {
     let mut site = blog();
     let thanks = site.pages.iter_mut().find(|p| p.slug == "thanks").expect("a page");
-    thanks.inputs.push(webcraft_model::Field { name: "wanted".into(), kind: FieldKind::Text { max: 100 }, required: false });
+    thanks.inputs.push(webcraft_model::Field::new("wanted", FieldKind::Text { max: 100 }));
     let template = thanks.body[0].children[0].clone();
     let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
     let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
@@ -583,7 +583,7 @@ fn by_month(lang: &str, zone: Option<&str>) -> Site {
     site.lang = lang.to_owned();
     site.time_zone = zone.map(str::to_owned);
     let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
-    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::DateTime, required: true });
+    posts.fields.push(webcraft_model::Field::new("when", FieldKind::DateTime).required());
     let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
     for el in &mut index.body[0].children {
         if let Tag::Repeat { group, .. } = &mut el.tag {
@@ -892,7 +892,7 @@ fn with_feed() -> Site {
         public: Some("https://blog.example.org/".into()),
     });
     let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
-    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::DateTime, required: false });
+    posts.fields.push(webcraft_model::Field::new("when", FieldKind::DateTime));
     let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
     index.title = "Notes & news".into();
     index.feed = Some(webcraft_model::PageFeed {
@@ -1051,7 +1051,7 @@ async fn a_feed_with_no_rows_is_still_a_feed_and_a_date_is_the_start_of_its_day_
     site.time_zone = Some("America/New_York".into());
     let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
     posts.fields.retain(|f| f.name != "when");
-    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::Date, required: false });
+    posts.fields.push(webcraft_model::Field::new("when", FieldKind::Date));
     let s = launch("feed-dates", site).await;
     let empty = get(&s, "/index.atom").await;
     assert_eq!(empty.status, 200, "{}", empty.text());
@@ -1086,8 +1086,8 @@ async fn without_a_public_address_there_is_no_feed_and_no_link_to_one() {
 fn with_podcast() -> Site {
     let mut site = with_feed();
     let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
-    posts.fields.push(webcraft_model::Field { name: "audio".into(), kind: FieldKind::Text { max: 200 }, required: false });
-    posts.fields.push(webcraft_model::Field { name: "transcript".into(), kind: FieldKind::Text { max: 200 }, required: false });
+    posts.fields.push(webcraft_model::Field::new("audio", FieldKind::Text { max: 200 }));
+    posts.fields.push(webcraft_model::Field::new("transcript", FieldKind::Text { max: 200 }));
     let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
     if let Some(feed) = &mut index.feed {
         feed.audio = Some("audio".into());
