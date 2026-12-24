@@ -2,6 +2,8 @@
 
 One page for each thing you do. Start with the first and go as far as you need.
 
+To start from a whole site instead, see the [samples](../../samples/README.md).
+
 ## Making a site
 
 1. [Getting started](getting-started.md): install, the window, open and save, your first edit, export, keyboard basics.

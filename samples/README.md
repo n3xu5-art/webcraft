@@ -1,0 +1,28 @@
+# Sample sites
+
+Whole sites to open, take apart and start from. Each is one `.webcraft` file, made only of what any site can use. What is planned, from
+one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
+
+| Sample | What it is | What it shows |
+|---|---|---|
+| [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
+
+The people and businesses in them are made up.
+
+## The CRM
+
+**It is a first part. Don't keep real people's details in it yet:** nothing saved can be changed or removed on the site, so you couldn't
+correct or delete someone who asked.
+
+1. Run it: `webcraft-cli serve samples/crm/crm.webcraft --data crm-data`. The front page is at `http://127.0.0.1:8080`.
+2. Make a code for yourself: `webcraft-cli people samples/crm/crm.webcraft --data crm-data add kit --role sales`. Accounts are by code only.
+3. On the front page, choose "Sales team: see requests", then make an account with that name and code.
+4. Ask for a quote from the front page, as a customer would, and find it in Requests.
+5. In Contacts, add Ada Park with the code `ada-park`, open her by that code, and log a call.
+6. In Deals, add a deal for `ada-park`. It is listed under its month, and on its day in the Calendar.
+
+**Where the details are:** in `crm-data/site.db`, on the machine that runs it, and nowhere else. People with the role `sales` read them on the
+site. Anyone who can read that folder, or a backup of it, can read them too: the file isn't encrypted.
+
+**What it can't do yet:** move a deal to another stage, change or remove anything saved, open a contact from the list, search, total the
+deals, or read and write CSV. [`docs/design.md`](../docs/design.md) §39.6 has the whole list and what comes next.

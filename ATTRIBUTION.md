@@ -10,5 +10,8 @@ change that adds it.
 | `assets/icon/webcraft-32.svg`, `assets/icon/webcraft-32.png` | WebCraft contributors, simplified from Rebolon's icon above (2026-12-24) | Drawn in this repository: the same tarantula and web, redrawn as a bold shape with less detail, in tones sampled from Rebolon's icon; the PNG is rendered from the SVG with cairosvg | As Rebolon's icon above: a derivative of it, with no licence named | The icon at 32 px, where the full drawing turns to a grey shape. |
 | `assets/icon/webcraft-16.svg`, `assets/icon/webcraft-16.png` | as the 32 px row | Drawn in this repository on a 16 unit grid, without the web, in the same tones; rendered with cairosvg | As Rebolon's icon above: a derivative of it, with no licence named | The icon at 16 px. |
 
+The sample sites in `samples/` are contributor-original: their pages, words, people and businesses were made up for this repository
+(2026-12-24), and they hold no image, font or file from elsewhere.
+
 The test site in `crates/export/tests/` is contributor-original text. Its image paths
 (`hero.png`, `rule.png`) are names only; no image files are committed.

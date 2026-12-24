@@ -1,0 +1,247 @@
+//! The sample sites of `samples/` (`docs/design.md` §39): each one opens, exports and is served, and the CRM does what its page says,
+//! against a real server on a free port. Every person here is made up, at `example.org`.
+
+mod common;
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use common::{Reply, request};
+use webcraft_export::check::{Problem, check};
+use webcraft_model::file::from_json;
+use webcraft_model::{Provider, ProviderKind, SignUp, Site};
+use webcraft_serve::{Options, Running, start};
+
+const PASSWORD: &str = "correct horse battery staple";
+/// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed.
+const STAFF: [(&str, &[(&str, &str)]); 4] = [
+    ("/contacts/find", &[("code", "ada-park")]),
+    ("/contacts/add", &[("name", "Ada Park"), ("code", "ada-park")]),
+    ("/contacts/log", &[("code", "ada-park"), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
+    ("/deals/add", &[("code", "ada-park"), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
+];
+
+/// Every `.webcraft` file of `samples/`, one folder down.
+fn samples() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let inside = |dir: &Path| -> Vec<PathBuf> { std::fs::read_dir(dir).expect("a folder").map(|e| e.expect("an entry").path()).collect() };
+    let mut files: Vec<PathBuf> = inside(&root).iter().filter(|p| p.is_dir()).flat_map(|p| inside(p)).collect();
+    files.retain(|p| p.extension().is_some_and(|e| e == "webcraft"));
+    files.sort();
+    files
+}
+
+fn open(file: &Path) -> Site {
+    let text = std::fs::read_to_string(file).expect("reads");
+    from_json(&text).unwrap_or_else(|why| panic!("{}: {why}", file.display()))
+}
+
+struct Server {
+    running: Running,
+    addr: SocketAddr,
+    data: PathBuf,
+}
+
+async fn launch(name: &str, site: Site) -> Server {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("samples-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.limits.set_posts(0, 0);
+    options.log = Arc::new(|_: &str| {});
+    let running = start(site, options).await.unwrap_or_else(|why| panic!("{name}: {why}"));
+    let addr = running.addr();
+    Server { running, addr, data }
+}
+
+/// The CRM, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
+async fn crm(name: &str) -> Server {
+    let mut site = open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft"));
+    let closed = Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Closed }, label: "Sign in".into() };
+    assert_eq!(site.backend.auth, [closed], "a stranger can't make an account");
+    site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
+    launch(name, site).await
+}
+
+impl Server {
+    async fn get(&self, path: &str, cookie: &str) -> Reply {
+        request(self.addr, "GET", path, &[("Cookie", cookie)], b"").await
+    }
+
+    async fn post(&self, path: &str, cookie: &str, pairs: &[(&str, &str)]) -> Reply {
+        let body = form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
+        let headers = [("Cookie", cookie), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")];
+        request(self.addr, "POST", path, &headers, body.as_bytes()).await
+    }
+
+    async fn count(&self, table: &str) -> i64 {
+        let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", self.data.join("site.db").display())).await.expect("opens");
+        let sql = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{table}\""));
+        let n: i64 = sqlx::query_scalar(sql).fetch_one(&pool).await.expect("counts");
+        pool.close().await;
+        n
+    }
+
+    /// Makes an account and gives the cookie of its session.
+    async fn sign_up(&self, name: &str) -> String {
+        let path = "/_webcraft/auth/local/sign-up";
+        let page = self.get(path, "").await;
+        let browser = format!("webcraft-signin={}", cookie(&page, "webcraft-signin"));
+        let text = page.text();
+        let token = text.split_once("name=\"t\" value=\"").and_then(|(_, rest)| rest.split('"').next()).expect("a token");
+        let made = self.post(path, &browser, &[("t", token), ("name", name), ("password", PASSWORD), ("again", PASSWORD)]).await;
+        assert_eq!(made.status, 200, "{}", made.text());
+        format!("webcraft-session={}", cookie(&made, "webcraft-session"))
+    }
+
+    /// Makes an account and gives it the role `sales`, as `webcraft-cli people grant` does.
+    async fn seller(&self, name: &'static str) -> String {
+        let session = self.sign_up(name).await;
+        let data = self.data.clone();
+        tokio::task::spawn_blocking(move || {
+            let who = webcraft_serve::admin::list(&data).expect("lists").into_iter().find(|p| p.name.as_deref() == Some(name)).expect("the account");
+            webcraft_serve::admin::grant(&data, &["sales".to_owned()], &who.id, "sales").expect("granted");
+        })
+        .await
+        .expect("joins");
+        session
+    }
+}
+
+fn cookie(reply: &Reply, name: &str) -> String {
+    let start = format!("{name}=");
+    reply.all("set-cookie").iter().find_map(|c| c.strip_prefix(&start)?.split(';').next()).expect("the cookie").to_owned()
+}
+
+#[tokio::test]
+async fn every_sample_is_served_and_has_nothing_to_mend() {
+    let files = samples();
+    assert!(!files.is_empty());
+    for file in files {
+        let name = file.file_stem().and_then(|s| s.to_str()).expect("a name").to_owned();
+        let site = open(&file);
+        webcraft_export::export(&site).unwrap_or_else(|why| panic!("{name}: {why}"));
+        // That a page needs `serve` is not something to mend.
+        let mend: Vec<Problem> = check(&site).into_iter().filter(|p| !matches!(p, Problem::DataPage { .. })).collect();
+        assert!(mend.is_empty(), "{name}: {mend:?}");
+        let s = launch(&name, site).await;
+        assert_eq!(s.get("/", "").await.status, 200, "{name}");
+        s.running.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn a_request_for_a_quote_is_read_by_the_sales_team_and_nobody_else() {
+    let s = crm("crm-request").await;
+    let asked = [("name", "Ada <b>Park</b>"), ("email", "ada@example.org"), ("company", ""), ("message", "200 posters\nby March")];
+    assert_eq!(s.post("/quote", "", &asked).await.status, 200);
+
+    let out = s.get("/leads.html", "").await;
+    assert_eq!(out.status, 303);
+    assert!(out.header("location").is_some_and(|l| l.starts_with("/_webcraft/auth/sign-in")));
+    let member = s.sign_up("sam").await;
+    let refused = s.get("/leads.html", &member).await;
+    assert!(refused.status == 403 && !refused.text().contains("ada@example.org"), "{}", refused.text());
+
+    let seller = s.seller("kit").await;
+    let read = s.get("/leads.html", &seller).await;
+    assert_eq!(read.status, 200);
+    for shown in ["Ada &lt;b&gt;Park&lt;/b&gt;", "ada@example.org", "200 posters<br>by March"] {
+        assert!(read.text().contains(shown), "{shown} in {}", read.text());
+    }
+
+    // The mail to the owner says that something came, never what.
+    let mails: Vec<PathBuf> = std::fs::read_dir(s.data.join("outbox")).expect("an outbox").map(|e| e.expect("an entry").path()).collect();
+    assert_eq!(mails.len(), 1);
+    let mail = std::fs::read_to_string(&mails[0]).expect("reads");
+    assert!(!mail.contains("Ada") && !mail.contains("example.org") && !mail.contains("posters"), "{mail}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
+    let s = crm("crm-refused").await;
+    let member = s.sign_up("sam").await;
+    for who in ["", member.as_str()] {
+        let refused = if who.is_empty() { 303 } else { 403 };
+        for (path, sent) in STAFF {
+            assert_eq!(s.post(path, who, sent).await.status, refused, "{path}");
+        }
+        for page in ["leads", "contacts", "contact", "deals", "calendar", "code-taken", "no-contact"] {
+            assert_eq!(s.get(&format!("/{page}.html"), who).await.status, refused, "{page}");
+        }
+    }
+    for table in ["contacts", "activities", "deals"] {
+        assert_eq!(s.count(table).await, 0, "{table}");
+    }
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_contact_keeps_its_own_history_and_deals() {
+    let s = crm("crm-contact").await;
+    let kit = s.seller("kit").await;
+    let add = |name: &'static str, code: &'static str| [("name", name), ("code", code), ("company", "Lantern Cafe"), ("email", ""), ("phone", "")];
+    for contact in [add("Ada Park", "ada-park"), add("Bo Reyes", "bo-reyes")] {
+        let added = s.post("/contacts/add", &kit, &contact).await;
+        assert_eq!((added.status, added.header("location")), (303, Some("/contacts.html")), "{}", added.text());
+    }
+    // A code names one contact, since it is how the forms find one.
+    let taken = s.post("/contacts/add", &kit, &add("Another Ada", "ada-park")).await;
+    assert!(taken.text().contains("That code is taken"), "{}", taken.text());
+    assert_eq!(s.count("contacts").await, 2);
+
+    for (code, day, note) in
+        [("ada-park", "2027-01-05", "Wants matte paper"), ("ada-park", "2027-01-09", "Sent a sample"), ("bo-reyes", "2027-01-06", "Left a message")]
+    {
+        let logged = s.post("/contacts/log", &kit, &[("code", code), ("how", "Call"), ("day", day), ("note", note)]).await;
+        assert!(logged.status == 200 && logged.text().contains(note), "it answers with the contact's page: {}", logged.text());
+    }
+    let deal = [("code", "ada-park"), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
+    assert_eq!(s.post("/deals/add", &kit, &deal).await.header("location"), Some("/deals.html"));
+
+    let ada = s.post("/contacts/find", &kit, &[("code", "ada-park")]).await.text();
+    let (newest, oldest) = (ada.find("Sent a sample"), ada.find("Wants matte paper"));
+    assert!(newest.is_some() && newest < oldest, "newest first: {ada}");
+    // A label and its value may be on two lines of the HTML, which a browser shows as one.
+    let read = ada.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(read.contains("Contact: Ada Park") && read.contains("Written by: kit") && read.contains("Deal: Spring posters"), "{ada}");
+    assert!(!ada.contains("Left a message") && !ada.contains("Bo Reyes"), "another contact's history: {ada}");
+    let bo = s.post("/contacts/find", &kit, &[("code", "bo-reyes")]).await.text();
+    assert!(bo.contains("Left a message") && !bo.contains("Spring posters"), "{bo}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn nothing_is_kept_for_a_contact_that_is_not_there() {
+    let s = crm("crm-missing").await;
+    let kit = s.seller("kit").await;
+    for (path, sent) in STAFF.iter().filter(|(path, _)| *path != "/contacts/add") {
+        let r = s.post(path, &kit, sent).await;
+        assert!(r.text().contains("No contact has that code"), "{path}: {}", r.text());
+    }
+    assert_eq!((s.count("activities").await, s.count("deals").await), (0, 0));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_deal_is_listed_under_its_month_and_on_the_calendar() {
+    let s = crm("crm-deals").await;
+    let kit = s.seller("kit").await;
+    s.post("/contacts/add", &kit, &[("name", "Ada Park"), ("code", "ada-park")]).await;
+    for (title, expected) in [("Zine run", "2027-03-02"), ("Spring posters", "2027-02-10")] {
+        let deal = [("code", "ada-park"), ("title", title), ("amount", "120"), ("stage", "New"), ("expected", expected)];
+        assert_eq!(s.post("/deals/add", &kit, &deal).await.status, 303, "{title}");
+    }
+    let list = s.get("/deals.html", &kit).await.text();
+    let places: Vec<Option<usize>> = ["February 2027", "Spring posters", "March 2027", "Zine run"].iter().map(|t| list.find(t)).collect();
+    assert!(places.iter().all(Option::is_some) && places.is_sorted(), "by month, soonest first: {list}");
+
+    let month = s.get("/calendar.html?month=2027-02", &kit).await.text();
+    assert!(month.contains("Spring posters") && !month.contains("Zine run"), "{month}");
+    let link = month.split_once("href=\"/deal/").and_then(|(_, rest)| rest.split('"').next()).expect("a link to the deal");
+    let deal = s.get(&format!("/deal/{link}"), &kit).await;
+    assert!(deal.status == 200 && deal.text().contains("Spring posters") && deal.text().contains("Ada Park"), "{}", deal.text());
+    assert_eq!(s.get(&format!("/deal/{link}"), "").await.status, 303, "a deal's own page is for the sales team too");
+    s.running.stop().await;
+}
