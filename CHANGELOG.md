@@ -5,6 +5,9 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**A VPN service's site to start from.** `samples/tunnel` has accounts with up to five devices each, hands every device an address, shows the settings to copy into
+WireGuard, and has a script that gives the devices to your servers. The site carries no traffic and never asks for a private key.
+
 **A search engine to start from.** `samples/finder` searches the sites that its keepers picked. `webcraft-cli gather` reads their pages into it: slowly, as each
 site's `robots.txt` says, leaving out what asks to be left out, and removing what is gone. It keeps no searches.
 

@@ -1286,3 +1286,72 @@ async fn the_search_finds_pages_of_the_sites_its_keepers_picked_and_forgets_one_
     assert!(s.read("/sites.html", "").await.contains("Nowhere yet.") && s.read("/desk.html", &kit).await.contains("Lamps"));
     s.running.stop().await;
 }
+
+/// A key as WireGuard writes one: 32 bytes, here all alike.
+fn wireguard_key(of: u8) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode([of; 32])
+}
+
+#[tokio::test]
+async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
+    let s = staffed("tunnel", "tunnel").await;
+    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("ada").await, s.staff("kit", "operator").await);
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/tunnel/tunnel.webcraft");
+    let rows = async |import: Option<String>| {
+        let (site, data) = (open(&file), s.data.clone());
+        let moved = tokio::task::spawn_blocking(move || match import {
+            Some(text) => webcraft_serve::rows::import(&site, &data, "seats", &text, false, false).map(|done| done.added.to_string()),
+            None => webcraft_serve::rows::export(&site, &data, "devices"),
+        });
+        moved.await.expect("joins").expect("moves")
+    };
+    let add = async |who: &str, name: &str, key: u8| s.sent("/devices/add", who, &[("name", name), ("key", &wireguard_key(key))]).await;
+    assert!(add(&sam, "Phone", 1).await.contains("There is no room just now") && s.count("devices").await == 0);
+    let seats: String = (2..9).map(|n| format!("10.66.0.{n},no\n")).collect();
+    assert_eq!(rows(Some(format!("address,taken\n{seats}"))).await, "7");
+
+    for n in 1..=5 {
+        let mine = add(&sam, &format!("Device {n}"), n).await;
+        assert!(mine.contains(&format!("Address = 10.66.0.{}", n + 1)) && mine.contains(&format!("Devices so far: {n}")), "{mine}");
+    }
+    assert!(add(&sam, "Sixth", 6).await.contains("You have 5 devices"), "as many as one person may have");
+    // Two devices with one key would be one device to WireGuard, whoever they are. A refusal takes no address.
+    assert!(add(&ada, "Copy", 1).await.contains("same as one"), "{}", add(&ada, "Copy", 1).await);
+    let hers = add(&ada, "Laptop", 7).await;
+    assert!(hers.contains("Address = 10.66.0.7") && !hers.contains("Device 1"), "only her own: {hers}");
+
+    // Taken off by its owner alone, and its address goes round again.
+    let id = s.first("/devices.html", &sam, "/device/").await;
+    assert!(s.sent("/devices/drop", &ada, &[("device", &id)]).await.contains("That isn't your device") && s.count("devices").await == 6);
+    assert!(!s.sent("/devices/drop", &sam, &[("device", &id)]).await.contains("10.66.0.2"));
+    assert!(s.read("/desk.html", &kit).await.contains("Devices: 5") && s.read("/desk.html", &kit).await.contains("Addresses left: 2"));
+    assert_eq!((s.get("/desk.html", &sam).await.status, s.get("/devices.html", "").await.status), (403, 303));
+
+    // What the operator gives the servers: every device that has a key, and nothing of what isn't one.
+    assert_eq!(s.post("/devices/add", &sam, &[("name", "Sly"), ("key", "x= PostUp = sh")]).await.header("location"), Some("/devices.html"));
+    let csv = rows(None).await;
+    let script = file.with_file_name("peers.py");
+    let (peers, left_out) = tokio::task::spawn_blocking(move || {
+        use std::io::Write as _;
+        use std::process::{Command, Stdio};
+        let mut run =
+            Command::new("python3").arg(script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("python3");
+        run.stdin.take().expect("open").write_all(csv.as_bytes()).expect("writes");
+        let out = run.wait_with_output().expect("ends");
+        (String::from_utf8(out.stdout).expect("UTF-8"), String::from_utf8(out.stderr).expect("UTF-8"))
+    })
+    .await
+    .expect("joins");
+    assert_eq!(peers.matches("[Peer]").count(), 5, "{peers}");
+    assert!(peers.contains(&format!("PublicKey = {}\nAllowedIPs = 10.66.0.7/32\n", wireguard_key(7))) && !peers.contains("PostUp"), "{peers}");
+    assert!(left_out.starts_with("left out: the device in row ") && left_out.lines().count() == 1, "{left_out}");
+
+    // Servers are the operator's, and anyone can read them.
+    let server =
+        [("place", "Reykjavik, Iceland"), ("state", "Open"), ("endpoint", "is.example.org:51820"), ("key", &wireguard_key(9)), ("about", "")];
+    assert_eq!((s.post("/desk/servers/add", &sam, &server).await.status, s.post("/desk/servers/add", &kit, &server).await.status), (403, 303));
+    let read = s.read("/servers.html", "").await;
+    assert!(read.contains("Endpoint = is.example.org:51820") && read.contains("AllowedIPs = 0.0.0.0/0, ::/0"), "{read}");
+    s.running.stop().await;
+}

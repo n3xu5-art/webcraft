@@ -16,6 +16,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
 | [`forum/`](forum/forum.webcraft) | A forum over Tor | Boards, threads and answers that count themselves, a search, taking back what you wrote, reports that name no one, a desk for moderators, a public log of what they did |
 | [`finder/`](finder/finder.webcraft) | A search engine for sites that people picked | A search with the best match first, links to other sites, pages gathered by the operator's own command, asking to be left out |
+| [`tunnel/`](tunnel/tunnel.webcraft) | A VPN service's site | Accounts with a few devices each, an address for each from a list the operator brings in, settings to copy, a script that hands the devices to WireGuard |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late, a search |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -197,6 +198,41 @@ to find it and not to show it. Leave out whoever asks, the day they ask: "Leave 
 
 **What it can't do yet:** read an onion site, or a page that only a script draws; or know that two words mean one thing
 ([`docs/design.md`](../docs/design.md) §39.10).
+
+## The VPN service's site
+
+Culvert is where people add their devices and copy their settings. **The site carries no traffic.** The tunnel is [WireGuard](https://www.wireguard.com) on
+servers that you run, and this sample stops at their door: it has no server in it, and you need to know how to run one.
+
+1. Run it: `webcraft-cli serve samples/tunnel/tunnel.webcraft --data tunnel-data`.
+2. Bring in the addresses that devices may have, one row each. This makes 253 of them:
+
+   ```sh
+   { echo address,taken; seq -f '10.66.0.%g,no' 2 254; } > seats.csv
+   webcraft-cli rows samples/tunnel/tunnel.webcraft --data tunnel-data import seats seats.csv
+   ```
+
+3. Make a code for yourself: `webcraft-cli people samples/tunnel/tunnel.webcraft --data tunnel-data add kit --role operator`.
+4. Choose "For the people who run it", make an account with that name and code, and add a server: its place, its address and port, and its public key.
+5. Ask other people in with a code each: `webcraft-cli people samples/tunnel/tunnel.webcraft --data tunnel-data invite`.
+6. Under My devices, add a device with the public key that WireGuard made on it. It gets the first free address. Each person can have five.
+7. Give the servers their devices, from the machine's own timer, every few minutes:
+
+   ```sh
+   webcraft-cli rows samples/tunnel/tunnel.webcraft --data tunnel-data export devices | python3 samples/tunnel/peers.py > peers.conf
+   ```
+
+   Put the server's own `[Interface]` part above that, and load it with `wg syncconf`. `peers.py` lets nothing through but a real key and a real address, since what a
+   person typed goes into your server's settings.
+
+**The site never sees a private key.** It says so where a person would paste one, and asks for the other.
+
+**What you know about people:** a name they made up, and for each device its name, its public key and its address in the tunnel. Which device an address belongs to is
+what a VPN has to know, and it is also what someone may ask you for. The page "What it keeps" is a promise made in your name: change it until it is true for the
+servers you run. In many places a VPN service has duties of its own, so ask someone who knows the law where you are.
+
+**What it can't do yet:** take a payment ([`docs/design.md`](../docs/design.md) §41), check that a key is a key while the person is still there, or hand out the settings
+as one file or a code to scan (§39.10).
 
 ## The CRM
 
