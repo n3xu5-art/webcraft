@@ -1,8 +1,8 @@
 # Nightly builds
 
 Until the beta, the newest code is built every night and published as a pre-release named "WebCraft nightly" on
-[the releases page](https://github.com/n3xu5-art/webcraft/releases). A night is skipped when nothing changed on `main`, or when a check
-failed there. The newest 14 are kept.
+[the releases page](https://github.com/n3xu5-art/webcraft/releases). A night is skipped when nothing changed on `main`, or when a test
+or a build of it fails. The newest 14 are kept.
 
 <!-- notes -->
 ## Before you use one
@@ -32,8 +32,8 @@ file's checksum, and `gh attestation verify <file> -R n3xu5-art/webcraft` shows 
 ## How it's made
 
 The Release workflow (`.github/workflows/release.yml`) does it each night, and by hand with `nightly` ticked. `packaging/nightly-pick.sh`
-decides whether there is one to make, `packaging/nightly-version.sh` gives the build its version (`0.1.0-nightly.20261225`), and
-`packaging/nightly.sh` publishes it and deletes the ones past the fourteenth. It is all of the downloads or none: if one doesn't build or
+decides whether there is one to make, the tests of CI run on that commit, `packaging/nightly-version.sh` gives the build its version (`0.1.0-nightly.20261225`), and
+`packaging/nightly.sh` publishes it and deletes the ones past the fourteenth. It is all of the downloads or none: if a test fails, or one doesn't build or
 doesn't open, the last nightly stays the newest.
 
 To stop them, turn the Release workflow's schedule off: remove `schedule` from that file.

@@ -10,7 +10,7 @@ name: Release
 #
 #   a pull request that touches the packaging   builds and checks, with a nightly's version, and publishes nothing
 #   every night, on main                        builds, checks and publishes a nightly, when main has changed
-#                                               since the last one and CI passed on it
+#                                               since the last one, once every test passes on it
 #   by hand, on main, with `nightly` ticked     the same, now
 #   by hand, on main, with `draft` ticked       builds, checks and makes the draft, at v<version in Cargo.toml>
 #
@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       nightly:
-        description: "Publish a nightly now, if main has changed and its checks passed. Only on main"
+        description: "Publish a nightly now, if main has changed. Only on main"
         type: boolean
         default: false
 
@@ -49,14 +49,19 @@ jobs:
   git-sources:
     uses: storytold/craft-common-actions/.github/workflows/git-sources.yml@main
 
-  # Whether to build, and as which version. A nightly needs a commit no nightly was made of, with CI green on it.
+  # CI on the very commit being released, since CI on main skips commits when they come quickly and may not have got to it.
+  # A pull request has its own.
+  tests:
+    name: Tests
+    needs: pick
+    if: needs.pick.outputs.go == 'true' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/check.yml
+
+  # Whether to build, and as which version. A nightly needs a commit no nightly was made of.
   pick:
     name: What to build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
     outputs:
       go: ${{ steps.pick.outputs.go }}
       version: ${{ steps.pick.outputs.version }}
@@ -245,7 +250,7 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [linux, flatpak, macos, windows, web, check]
+    needs: [tests, linux, flatpak, macos, windows, web, check]
     if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -277,7 +282,7 @@ jobs:
   # Publishes at once, all of the downloads or none: a build or a check that fails leaves the last nightly up.
   nightly:
     name: Publish the nightly
-    needs: [pick, linux, flatpak, macos, windows, web, check]
+    needs: [pick, tests, linux, flatpak, macos, windows, web, check]
     if: needs.pick.outputs.version != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
