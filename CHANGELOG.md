@@ -5,6 +5,16 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**A marketplace to start from.** `samples/market` has shops, orders that go from asked for to arrived, disputes that a mediator settles, reviews that only a finished
+order can give, reports, and a public log of what its keepers did. It takes no payment yet, and says so.
+
+**Rows that only the people they name can see.** A collection can be shown to the people that fields of each row name, such as an order's buyer and seller, and to a role.
+Every page keeps to it: someone else's order is answered as if it weren't there, and a list that would show them is refused in the file. In the site file it is
+`"shownTo": {"type": "named", "fields": ["buyer", "seller"], "role": "mediator"}`.
+
+**Parts of a page that show only when they should.** A hole can have a condition: the value is this, isn't this, or is whoever is signed in. What holds it is left out
+otherwise, so a seller sees "It is on its way" on an order they agreed to, and the buyer doesn't. The club's log shows its links to change an entry only to whoever wrote it.
+
 **A VPN service's site to start from.** `samples/tunnel` has accounts with up to five devices each, hands every device an address, shows the settings to copy into
 WireGuard, and has a script that gives the devices to your servers. The site carries no traffic and never asks for a private key.
 

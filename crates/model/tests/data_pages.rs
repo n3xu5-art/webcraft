@@ -7,9 +7,9 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
 use webcraft_model::{
-    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, InputKind, Literal, Method, Node, NodeKind, Page, Port,
-    Provider, ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok, form_fields,
-    inputs_of, page_has_data, page_title, site_has_data,
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, FilterBy, Flow, GroupBy, Href, Input, InputKind, Literal, Method, Node, NodeKind,
+    Page, Port, Provider, ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, SelectRows, Site, Tag, Trigger, backend_ok, content_ok,
+    form_fields, inputs_of, page_has_data, page_title, site_has_data,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -21,7 +21,7 @@ fn el(tag: Tag, name: &str) -> Element {
 }
 
 fn hole(name: &str) -> Element {
-    el(Tag::Hole { name: name.into(), needed: false }, "")
+    el(Tag::Hole { name: name.into(), needed: false, when: None }, "")
 }
 
 fn repeat(collection: &str, children: Vec<Element>) -> Element {
@@ -874,7 +874,7 @@ fn words_for_no_rows_are_one_line_and_a_needed_hole_takes_one_line_with_it() {
     for words in ["", " a", "a\nb"] {
         assert!(refused(&empty(words)).contains("one line"), "{words:?}");
     }
-    let needed = || el(Tag::Hole { name: "title".into(), needed: true }, "");
+    let needed = || el(Tag::Hole { name: "title".into(), needed: true, when: None }, "");
     let mut row = repeat_tag("posts", None, None, None);
     row.children = vec![el(Tag::P, "").with_text("Title: ").with_children(vec![needed()])];
     let good = repeating(row.clone(), vec![]);
@@ -1061,6 +1061,100 @@ fn a_page_shows_a_collection_only_if_it_is_shown_to_someone_and_the_page_is_at_l
     item.item = Some("posts".into());
     backend_ok(&site_with(Some(Anyone), item.clone())).expect("a public collection on a public item page");
     assert!(refused(&site_with(Some(SignedIn), item)).contains("at least as strict"));
+}
+
+/// A collection shown to the people its rows name: `posts` with a `writer` and a `reader`, and a role that sees every row.
+#[test]
+fn rows_for_the_people_they_name_are_shown_to_nobody_else() {
+    let named = |fields: &[&str], role: Option<&str>| Access::Named {
+        fields: fields.iter().map(|f| (*f).to_owned()).collect(),
+        role: role.map(str::to_owned),
+    };
+    let role = |n: &str| Access::Role { name: n.into() };
+    let site = |page: Page| {
+        let mut site = site_with(Some(named(&["writer", "reader"], Some("editor"))), page);
+        site.backend.collections[0].fields.extend(["writer", "reader", "other"].map(|f| Field::new(f, FieldKind::Person)));
+        site
+    };
+    let asks = |field: &str| RepeatFilter { field: field.into(), by: FilterBy::Value("person.id".into()), and: None };
+    let list = |access: Access, filter: Option<RepeatFilter>| {
+        let mut page = list_page(access);
+        let Tag::Repeat { filter: f, .. } = &mut page.body[0].children[0].tag else { panic!("a repeat") };
+        *f = filter;
+        page
+    };
+    let open = RepeatFilter { field: "title".into(), by: FilterBy::Is(Literal::Text("Open".into())), and: Some(Box::new(asks("reader"))) };
+    for good in [list(Access::SignedIn, Some(asks("writer"))), list(Access::SignedIn, Some(open)), list(role("editor"), None)] {
+        backend_ok(&site(good)).expect("theirs, or the role's");
+    }
+    for bad in [list(Access::SignedIn, None), list(Access::SignedIn, Some(asks("other"))), list(role("writer"), None)] {
+        let why = refused(&site(bad));
+        assert!(why.contains("the people each row names in writer and reader"), "{why}");
+    }
+    assert!(refused(&site(list(Access::Anyone, None))).contains("at least as strict"));
+    // One row is judged when it is asked for; a count of them is judged as a list is.
+    let mut item = page("post", Access::SignedIn, main_of(vec![el(Tag::P, "").with_children(vec![hole("title")])]));
+    item.item = Some("posts".into());
+    let good = site(item);
+    backend_ok(&good).expect("an item page");
+    assert_eq!(from_json(&to_json(&good).expect("writes")).expect("reads"), good);
+    let count = el(Tag::Total { collection: "posts".into(), filter: None, sum: None }, "");
+    let all = page("index", Access::SignedIn, main_of(vec![el(Tag::P, "").with_children(vec![count])]));
+    assert!(refused(&site(all)).contains("the people each row names"));
+
+    // It names fields that hold a person, a role the site has, and only a collection has it.
+    for fields in [&[][..], &["title"], &["writer", "gone"]] {
+        let mut site = site(page("index", Access::Anyone, main_of(vec![])));
+        site.backend.collections[0].shown_to = Some(named(fields, None));
+        assert!(refused(&site).contains("which of its fields hold a person"), "{fields:?}");
+    }
+    let mut ghost = site(page("index", Access::Anyone, main_of(vec![])));
+    ghost.backend.collections[0].shown_to = Some(named(&["writer"], Some("ghost")));
+    assert!(refused(&ghost).contains("\"ghost\""));
+    assert!(refused(&site(page("index", named(&["writer"], None), main_of(vec![])))).contains("only a collection has rows"));
+
+    let row = |f: &str| (f == "writer").then_some("w1");
+    let judge = |to: &Access, id: &str, roles: &[&str]| to.row_is_for(id, &roles.iter().map(|r| (*r).to_owned()).collect::<Vec<_>>(), row);
+    let to = named(&["writer", "reader"], Some("editor"));
+    assert!(judge(&to, "w1", &[]) && judge(&to, "x", &["editor"]) && !judge(&to, "x", &["writer"]) && !judge(&to, "", &[]));
+    assert!(judge(&Access::SignedIn, "x", &[]), "any other is the page's to judge");
+}
+
+/// A hole with `when` stands beside what is there only for some rows, or for one person.
+#[test]
+fn what_stands_beside_a_condition_is_judged_with_it() {
+    let site = |access: Access, name: &str, by: FilterBy| {
+        let when = el(Tag::Hole { name: name.into(), needed: false, when: Some(by) }, "");
+        let mut item = page("post", access, main_of(vec![el(Tag::Section, "").with_children(vec![when, el(Tag::P, "").with_text("Yours")])]));
+        item.item = Some("posts".into());
+        let mut site = site_with(Some(Access::Anyone), item);
+        site.backend.collections[0].fields.push(Field::new("writer", FieldKind::Person));
+        site
+    };
+    let text = |t: &str| Literal::Text(t.into());
+    let asking = || FilterBy::Value("person.id".into());
+    for (access, name, by) in [
+        (Access::Anyone, "title", FilterBy::Is(text("Paid"))),
+        (Access::Anyone, "title", FilterBy::IsNot(text(""))),
+        (Access::SignedIn, "writer", asking()),
+    ] {
+        let good = site(access, name, by);
+        backend_ok(&good).expect("a condition it can meet");
+        content_ok(&good).expect("a section holds it");
+        assert_eq!(file_version(&good), 3, "an older build would show it to everyone");
+        assert_eq!(from_json(&to_json(&good).expect("writes")).expect("reads"), good);
+    }
+    for (access, name, by, says) in [
+        (Access::Anyone, "title", FilterBy::Is(Literal::Bool(true)), "a value it can't have"),
+        (Access::Anyone, "writer", asking(), "the page is for anyone"),
+        (Access::SignedIn, "title", asking(), "not a person"),
+        (Access::SignedIn, "title", FilterBy::Value("path".into()), "one of is, isNot"),
+        (Access::Anyone, "title", FilterBy::BeforeDay(1), "one of is, isNot"),
+        (Access::Anyone, "gone", FilterBy::Is(text("x")), "gone"),
+    ] {
+        let why = refused(&site(access, name, by));
+        assert!(why.contains(says), "{why}");
+    }
 }
 
 #[test]

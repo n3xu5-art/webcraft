@@ -98,7 +98,8 @@ impl Server {
     async fn request(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
         let mut raw = self.first.as_bytes().to_vec();
         raw.extend(request_bytes(method, path, headers, body));
-        parse(&exchange(self.addr, &raw).await, false)
+        // On the heap: a long test awaits hundreds of these, and its own future has to fit the stack of its thread.
+        parse(&Box::pin(exchange(self.addr, &raw)).await, false)
     }
 
     async fn get(&self, path: &str, cookie: &str) -> Reply {
@@ -844,7 +845,11 @@ async fn a_swim_is_changed_only_by_who_wrote_it_and_taken_out_by_a_keeper() {
     for words in ["Flat calm", "One seal"] {
         assert_eq!(s.post("/log", &sam, &[("day", "2027-01-05"), ("water", "6.5"), ("words", words)]).await.status, 303);
     }
-    // Everyone may read the page the form is on. The flow asks who wrote the swim that is kept, so it is no use to send another's.
+    // The links to change a swim stand beside it only for whoever wrote it, and anyone else who has the address may read the page it leads to.
+    for (who, links) in [(&sam, 2), (&ada, 0), (&kit, 0)] {
+        assert_eq!(s.get("/members.html", who).await.text().matches("/swim-edit/").count(), links);
+    }
+    // The flow asks who wrote the swim that is kept, so it is no use to send another's.
     let mut form = s.opened_from("/members.html", &sam, "/swim-edit/").await;
     set(&mut form, "words", "Two seals");
     let ask = s.opened_from("/members.html", &sam, "/swim-remove/").await;
@@ -1353,5 +1358,107 @@ async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
     assert_eq!((s.post("/desk/servers/add", &sam, &server).await.status, s.post("/desk/servers/add", &kit, &server).await.status), (403, 303));
     let read = s.read("/servers.html", "").await;
     assert!(read.contains("Endpoint = is.example.org:51820") && read.contains("AllowedIPs = 0.0.0.0/0, ::/0"), "{read}");
+    s.running.stop().await;
+}
+
+/// An order on the market is its buyer's, its seller's and the mediators', and each has only the buttons that are theirs at that moment.
+#[tokio::test]
+async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobody_else() {
+    let s = staffed("market", "market").await;
+    let (sam, bo, ada) = (s.sign_up("sam").await, s.sign_up("bobby").await, s.sign_up("ada").await);
+    let (kit, mia) = (s.staff("kit", "keeper").await, s.staff("mia", "mediator").await);
+    let thing = |stock: &'static str| {
+        [("title", "Oak spoon"), ("kind", "Made by hand"), ("words", "Eleven inches, oiled."), ("price", "42000"), ("stock", stock)]
+    };
+    // Without a shop there is nothing to add to. Its name is on it, and not its owner's.
+    s.post("/things/add", &sam, &thing("1")).await;
+    assert_eq!(s.count("things").await, 0);
+    let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere")];
+    assert!(s.sent("/shops/open", &sam, &shop).await.contains("Spoon Bench"));
+    assert!(s.sent("/things/add", &sam, &thing("1")).await.contains("Price in sats: 42000"));
+    let id = s.first("/", "", "/thing/").await;
+    let public = s.read(&format!("/thing/{id}"), "").await;
+    assert!(public.contains("Order it") && !public.contains("sam") && !public.contains("It isn't for sale now"), "{public}");
+
+    // One was made, so one is sold; and nobody buys from their own shop.
+    let ask = async |who: &str| s.post("/orders/ask", who, &[("thing", &id), ("address", "7 Quay Street")]).await;
+    assert!(ask(&sam).await.text().contains("You can't order that now"));
+    let path = ask(&bo).await.header("location").expect("the order").to_owned();
+    assert!(ask(&ada).await.text().contains("You can't order that now") && s.count("orders").await == 1);
+
+    // Anyone else is told that it isn't there, a keeper too, and no list of theirs has it.
+    for (who, status) in [(&bo, 200), (&sam, 200), (&mia, 200), (&ada, 404), (&kit, 404)] {
+        assert_eq!(s.get(&path, who).await.status, status);
+    }
+    assert_eq!(s.get(&path, "").await.status, 303, "to sign in");
+    assert!(!s.read("/orders.html", &ada).await.contains("Oak spoon") && s.read("/orders.html", &sam).await.contains("For bobby"));
+    assert_eq!((s.get("/disputes.html", &kit).await.status, s.get("/disputes.html", &mia).await.status), (403, 200));
+
+    let order = path.trim_start_matches("/order/").to_owned();
+    let act = async |who: &str, flow: &str, words: &str| s.sent(&format!("/orders/{flow}"), who, &[("order", &order), ("words", words)]).await;
+    let sees = async |who: &str, buttons: &[&str]| {
+        let page = s.read(&path, who).await;
+        let all = [
+            "Yes, I will send it",
+            "No, call it off",
+            "Take the order back",
+            "It is on its way<",
+            "It came, and it is right",
+            "Ask a mediator",
+            "Send it<",
+            "It is right now",
+            "Call the order off",
+            "Send the review",
+        ];
+        let there: Vec<&str> = all.into_iter().filter(|b| page.contains(&format!(">{}<", b.trim_end_matches('<')))).collect();
+        assert_eq!(there, buttons, "{page}");
+    };
+    sees(&sam, &["Yes, I will send it", "No, call it off"]).await;
+    sees(&bo, &["Take the order back"]).await;
+    // The page leaves a button out, and the flow behind it refuses all the same.
+    for (who, flow) in [(&bo, "agree"), (&sam, "sent"), (&sam, "take-back"), (&bo, "arrived"), (&ada, "agree"), (&mia, "say-wrong")] {
+        assert!(act(who, flow, "x").await.contains("That can't be done now"), "{flow}");
+    }
+    act(&sam, "agree", "").await;
+    sees(&sam, &["It is on its way<", "Ask a mediator"]).await;
+    act(&sam, "sent", "").await;
+    sees(&bo, &["It came, and it is right", "Ask a mediator"]).await;
+    assert!(act(&bo, "say-wrong", "It came in two halves.").await.contains("In dispute"));
+    sees(&bo, &["Send it<", "It is right now"]).await;
+    sees(&sam, &["Send it<", "Call the order off"]).await;
+    act(&sam, "say-more", "It left here whole.").await;
+
+    // The mediator reads both sides where they wrote, and decides. The address goes with the order's end.
+    let desk = s.first("/disputes.html", &mia, "/settle/").await;
+    let page = s.read(&format!("/settle/{desk}"), &mia).await;
+    assert!(["two halves", "left here whole", "7 Quay Street", "Said yes"].iter().all(|t| page.contains(t)), "{page}");
+    let settle = [("order", order.as_str()), ("decision", "They share it, as the words say"), ("words", "Half each.")];
+    assert_eq!(s.post("/disputes/settle", &kit, &settle).await.status, 403);
+    let settled = s.sent("/disputes/settle", &mia, &settle).await;
+    assert!(settled.contains("Half each.") && !settled.contains("Quay Street") && !settled.contains(">Settle it<"), "{settled}");
+    assert!(s.sent("/disputes/settle", &mia, &settle).await.contains("You can't settle that one"));
+
+    // The buyer reviews it once, without a name.
+    sees(&sam, &[]).await;
+    let review = [("order", order.as_str()), ("verdict", "Not good"), ("words", "Broke on the way.")];
+    assert!(s.sent("/orders/review", &sam, &review).await.contains("That can't be done now"));
+    let shop = s.sent("/orders/review", &bo, &review).await;
+    assert!(shop.contains("Not good: 1") && shop.contains("Good: 0") && shop.contains("Broke on the way.") && !shop.contains("bobby"), "{shop}");
+    assert!(s.sent("/orders/review", &bo, &review).await.contains("That can't be done now"));
+    sees(&bo, &[]).await;
+
+    // A keeper reads a report that says nothing of who sent it, takes the thing down and closes the shop, each with a public reason.
+    s.sent("/things/report", &ada, &[("thing", &id), ("what", "It isn't allowed here"), ("more", "")]).await;
+    let desk = s.read("/keepers.html", &kit).await;
+    assert!(desk.contains("It isn't allowed here") && !desk.contains("ada") && !desk.contains("Quay"), "{desk}");
+    s.sent("/keepers/take-down", &kit, &[("thing", &id), ("why", "Not a spoon.")]).await;
+    s.sent("/things/put-back", &sam, &[("thing", &id)]).await;
+    assert!(!s.read("/find.html", "").await.contains("Oak spoon") && s.read(&format!("/thing/{id}"), "").await.contains("It isn't for sale now"));
+    let shop = s.hidden(&format!("/shop-edit/{}", s.first("/my-shop.html", &sam, "/shop-edit/").await), &sam, "shop").await;
+    s.sent("/keepers/shut", &kit, &[("shop", &shop), ("why", "Sold a fork.")]).await;
+    assert!(s.sent("/things/add", &sam, &thing("3")).await.contains("Your shop is closed"));
+    assert!(s.read(&format!("/shop/{shop}"), "").await.contains("The keepers closed this shop"));
+    let log = s.read("/log.html", "").await;
+    assert!(log.contains("Not a spoon.") && log.contains("Sold a fork.") && !log.contains("Spoon Bench"), "{log}");
     s.running.stop().await;
 }

@@ -19,10 +19,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use craft_html::escape;
+use webcraft_model::{FilterBy, Literal};
 
 use crate::ExportError;
 use crate::html;
-use crate::ir::{Data, ElementIr, Node, SiteIr};
+use crate::ir::{Data, ElementIr, Node, SiteIr, When};
 
 /// The most bytes of a filled page written before it is cut short (1 MiB).
 pub const MAX_OUTPUT: usize = 1024 * 1024;
@@ -126,6 +127,8 @@ pub struct PageFill {
     pub options: BTreeMap<Vec<usize>, Vec<(String, String)>>,
     /// The number each total comes to (WC-38e), as text, by its path.
     pub totals: BTreeMap<Vec<usize>, String>,
+    /// The id of whoever is signed in, on a page that isn't for anyone.
+    pub asking: Option<String>,
 }
 
 /// The words of the link to the month before.
@@ -376,18 +379,31 @@ impl<'a> Filling<'a> {
     /// What stands in place of `el` as markup, when it is a hole or a total.
     pub fn in_place(&self, el: &ElementIr) -> Option<Result<String, ExportError>> {
         match &el.data {
-            Some(Data::Hole { name, .. }) => Some(self.hole(name)),
+            Some(Data::Hole(hole)) if hole.when.is_some() => Some(Ok(String::new())),
+            Some(Data::Hole(hole)) => Some(self.hole(&hole.name)),
             Some(Data::Total) => Some(Ok(self.fill.totals.get(&el.path).map(|t| escape(t)).unwrap_or_default())),
             _ => None,
         }
     }
 
-    /// Whether `el` is left out because a hole it holds needs a value and has none.
+    /// Whether `el` is left out because a hole it holds needs a value and has none, or has another than it asks for.
     pub fn lacks(&self, el: &ElementIr) -> bool {
         el.children.iter().any(|child| match child {
-            Node::Element(ElementIr { data: Some(Data::Hole { name, needed: true }), .. }) => self.value(name).is_none_or(|v| v.text.is_empty()),
+            Node::Element(ElementIr { data: Some(Data::Hole(hole)), .. }) => {
+                let text = self.value(&hole.name).map_or("", |v| v.text.as_str());
+                (hole.needed && text.is_empty()) || hole.when.as_ref().is_some_and(|by| !self.passes(text, by))
+            }
             _ => false,
         })
+    }
+
+    /// Whether the value shown as `text` is what a hole's `when` asks for.
+    fn passes(&self, text: &str, when: &When) -> bool {
+        match when {
+            When::Is(value) => value == text,
+            When::IsNot(value) => value != text,
+            When::Asking => self.fill.asking.as_deref().is_some_and(|id| id == text),
+        }
     }
 
     /// What a text area starts with, as its content: every line break a character reference, so the page stays one line for each element, and
@@ -433,6 +449,20 @@ impl<'a> Filling<'a> {
             self.refused = self.refused.saturating_add(1);
             None
         }
+    }
+}
+
+/// A hole's condition, its value written as a page shows it. The model refuses every other kind of filter.
+pub(crate) fn when(by: &FilterBy) -> When {
+    let text = |value: &Literal| match value {
+        Literal::Text(t) => t.clone(),
+        Literal::Number(n) => show_number(*n),
+        Literal::Bool(b) => (if *b { "yes" } else { "no" }).to_owned(),
+    };
+    match by {
+        FilterBy::Is(value) => When::Is(text(value)),
+        FilterBy::IsNot(value) => When::IsNot(text(value)),
+        _ => When::Asking,
     }
 }
 

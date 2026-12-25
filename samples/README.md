@@ -17,6 +17,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`forum/`](forum/forum.webcraft) | A forum over Tor | Boards, threads and answers that count themselves, a search, taking back what you wrote, reports that name no one, a desk for moderators, a public log of what they did |
 | [`finder/`](finder/finder.webcraft) | A search engine for sites that people picked | A search with the best match first, links to other sites, pages gathered by the operator's own command, asking to be left out |
 | [`tunnel/`](tunnel/tunnel.webcraft) | A VPN service's site | Accounts with a few devices each, an address for each from a list the operator brings in, settings to copy, a script that hands the devices to WireGuard |
+| [`market/`](market/market.webcraft) | A marketplace | Orders that only their two sides and a mediator can open, buttons that show only to whoever may press them, disputes, reviews from finished orders, reports, a public log. No payment yet |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late, a search |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -233,6 +234,29 @@ servers you run. In many places a VPN service has duties of its own, so ask some
 
 **What it can't do yet:** take a payment ([`docs/design.md`](../docs/design.md) §41), check that a key is a key while the person is still there, or hand out the settings
 as one file or a code to scan (§39.10).
+
+## The marketplace
+
+Lantern Row is a street of small shops: anyone can open one, and anyone can order from it. **It takes no payment yet.** An order goes its whole way, disputes too, and no
+money moves. [`docs/design.md`](../docs/design.md) §41 has the design for paying in crypto with escrow, and nothing here should be used to sell things until that is built.
+
+1. Run it: `webcraft-cli serve samples/market/market.webcraft --data market-data --onion`, behind Tor, or without `--onion` after changing the site's profile.
+2. Make a code for someone who watches what is sold: `webcraft-cli people samples/market/market.webcraft --data market-data add kitty --role keeper`.
+3. Make one for someone who settles disputes: the same with `add mia --role mediator`. Let these be two people who don't also sell.
+4. Ask buyers and sellers in with a code each: `webcraft-cli people samples/market/market.webcraft --data market-data invite`.
+5. As a seller, open a shop under My shop and add a thing. As a buyer, find it and choose "Order it".
+6. The seller says yes, then that it is on its way. The buyer says that it came, or asks a mediator. Every step is written on the order's page, with who and when.
+7. The mediator's page lists what is in dispute, and what has waited too long: agreed and not sent for 7 days, or sent and not a word for 21. Nothing decides by itself.
+8. When an order has ended, its buyer can review it, once. The shop's page counts them.
+
+**Who can open an order:** its buyer, its seller and the mediators. It is a rule of the collection (`shownTo`, by the people a row names), so a page made later can't show
+orders to anyone else by mistake. A keeper is told that there is no such page. Where an order goes is wiped when it ends.
+
+**What you can still read:** whoever runs the machine can read its database, addresses of orders that haven't ended too. Say so to the people who use it.
+
+**What can't be sold** is a page of the site. Read it, and add what the law says where you are: whoever runs a market answers for it.
+
+**What it can't do yet:** take a payment, take pictures from a seller, seal an address so that only the seller can read it, or tell someone that their order moved.
 
 ## The CRM
 

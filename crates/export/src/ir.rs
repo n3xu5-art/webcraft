@@ -189,15 +189,30 @@ pub struct ElementIr {
     pub inline: bool,
 }
 
+/// What a value must be, as it is shown, for what stands beside it to be there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum When {
+    Is(String),
+    IsNot(String),
+    /// Whoever is signed in: [`crate::fill::PageFill::asking`].
+    Asking,
+}
+
+/// A hole, boxed where it is kept as an [`AttrHole`] is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HoleIr {
+    pub name: String,
+    /// The element that holds it is left out when there is no value.
+    pub needed: bool,
+    /// The hole writes nothing, and the element that holds it is left out unless the value passes.
+    pub when: Option<When>,
+}
+
 /// What an element of a data page stands for, as typed data: the writer never reads markup to find it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Data {
-    /// A hole: the element is replaced by the value of this name, as text.
-    Hole {
-        name: String,
-        /// The element that holds it is left out when there is no value.
-        needed: bool,
-    },
+    /// A hole: the element is replaced by the value of its name, as text.
+    Hole(Box<HoleIr>),
     /// A total: the element is replaced by the number its path is given (see [`crate::fill::PageFill::totals`]).
     Total,
     /// A repeat: the element's children are written once for each row its path is given (see [`crate::fill::PageFill`]).

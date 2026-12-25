@@ -582,14 +582,14 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
         let mut who = None;
         if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == target.slug)) {
             match auth.gate(st, headers, &page.access).await {
-                Gate::Open(person) => who = person.map(|p| p.id),
+                Gate::Open(person) => who = person,
                 refused => {
                     st.status.page(&target.slug).inspect(|c| c.refused());
                     return auth::turn_away(&refused, false, path);
                 }
             }
         }
-        return crate::render::page(st, &target, query, &BTreeMap::new(), who.as_deref(), *method == Method::HEAD).await;
+        return crate::render::page(st, &target, query, &BTreeMap::new(), who.as_ref(), *method == Method::HEAD).await;
     }
     // A file of `media/` that only a podcast's episode names (#203h): sent while a row names it, and nothing else of the folder.
     if st.data.any()
@@ -770,11 +770,11 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
                 && let Some(access) = st.page_access.get(&format!("{slug}.html"))
             {
                 match auth.gate(st, &headers, access).await {
-                    Gate::Open(person) => who = person.map(|p| p.id),
+                    Gate::Open(person) => who = person,
                     refused => return auth::turn_away(&refused, json, "/"),
                 }
             }
-            answer(st, flow, done.answer, who.as_deref()).await
+            answer(st, flow, done.answer, who.as_ref()).await
         }
         Err(Stop::Refused(r)) => refused(json, &r),
         Err(Stop::NotFound) => {
@@ -824,7 +824,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
 }
 
-async fn answer(st: &AppState, flow: &Flow, answer: Answer, who: Option<&str>) -> Response {
+async fn answer(st: &AppState, flow: &Flow, answer: Answer, who: Option<&crate::people::Person>) -> Response {
     let mut r = match answer {
         // A page that shows data is drawn with what the flow gave it (WC-28b); any other is the page as exported.
         Answer::Page { page, values } if st.data.has(&page) => {

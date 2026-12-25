@@ -100,6 +100,7 @@ pub(crate) fn who_words(access: &Access) -> String {
         Access::Anyone => tr("anyone").to_owned(),
         Access::SignedIn => tr("signed-in people").to_owned(),
         Access::Role { name } => format!("{} {name}", tr("people with the role")),
+        Access::Named { fields, .. } => format!("{} {}", tr("the people each row names in"), fields.join(", ")),
     }
 }
 
@@ -114,7 +115,8 @@ pub(crate) fn access_entries(site: &Site) -> Vec<String> {
 pub(crate) fn access_index(site: &Site, access: &Access) -> usize {
     match access {
         Access::Anyone => 0,
-        Access::SignedIn => 1,
+        // The rule by row has no entry of its own yet: the words beside the choice say it.
+        Access::SignedIn | Access::Named { .. } => 1,
         Access::Role { name } => site.backend.roles.iter().position(|r| r == name).map_or(0, |at| at.saturating_add(2)),
     }
 }
@@ -173,7 +175,7 @@ fn kind_in_sentence(kind: &ProviderKind) -> &'static str {
 pub(crate) fn page_lock_words(access: &Access) -> Option<String> {
     match access {
         Access::Anyone => None,
-        Access::SignedIn => Some(tr("members only").to_owned()),
+        Access::SignedIn | Access::Named { .. } => Some(tr("members only").to_owned()),
         Access::Role { name } => Some(format!("{} {name}", tr("for"))),
     }
 }

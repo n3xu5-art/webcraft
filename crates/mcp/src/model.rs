@@ -238,6 +238,18 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             ]),
         ),
         (
+            "holeWhen",
+            one_of(vec![
+                obj(json!({"is": def("literal")}), &["is"], "The value is this: one the field can hold."),
+                obj(json!({"isNot": def("literal")}), &["isNot"], "The value is anything but this, or there is none."),
+                obj(
+                    json!({"value": {"const": "person.id"}}),
+                    &["value"],
+                    "The value, of a person field, is whoever is signed in. On a page that isn't for anyone.",
+                ),
+            ]),
+        ),
+        (
             "islandSyntax",
             one_of_strings(
                 &["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja", "html"],
@@ -412,7 +424,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "hole",
                     obj(
-                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to."), "needed": boolean("Leaves out the element that holds this hole when there is no value, so a paragraph \"Phone:\" isn't drawn with no number after it. Not directly in a repeat, main, table cell, summary or label.")}),
+                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page. A dot follows one reference: contact.name is the name of the row that contact refers to."), "needed": boolean("Leaves out the element that holds this hole when there is no value, so a paragraph \"Phone:\" isn't drawn with no number after it. Not directly in a repeat, main, table cell, summary or label."), "when": nullable(def("holeWhen"))}),
                         &["name"],
                         "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
                     ),
@@ -925,6 +937,15 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     json!({"name": backend_name("One of the site's roles.")}),
                     &["name"],
                     "A signed-in person with this role, which the site must declare. Never for a flow started by a schedule or a message.",
+                ),
+                typed(
+                    "named",
+                    json!({
+                        "fields": {"type": "array", "items": string("A person field of the collection."), "minItems": 1, "description": "The fields that name the people a row is for."},
+                        "role": nullable(backend_name("A role that sees every row, if there is one.")),
+                    }),
+                    &["fields"],
+                    "Only as a collection's shownTo: each row is for the people it names, such as an order's buyer and seller. An item page answers anyone else as if the row weren't there, and a repeat or total has a filter that keeps the rows where one of those fields is person.id, unless the page is for the role.",
                 ),
             ]),
         ),

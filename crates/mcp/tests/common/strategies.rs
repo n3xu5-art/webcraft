@@ -139,7 +139,7 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         (text(), prop_oneof![text().prop_map(Alt::Text), Just(Alt::Decorative)]).prop_map(|(src, alt)| Tag::Img { src, alt }),
         prop::sample::select(vec![Scope::Col, Scope::Row]).prop_map(|scope| Tag::Th { scope }),
         (syntax(), text()).prop_map(|(syntax, source)| Tag::Island { syntax, source }),
-        (text(), any::<bool>()).prop_map(|(name, needed)| Tag::Hole { name, needed }),
+        (text(), any::<bool>()).prop_map(|(name, needed)| Tag::Hole { name, needed, when: None }),
         (
             name(),
             prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter {
