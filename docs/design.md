@@ -1458,34 +1458,36 @@ What the first third-party feature measured, and where the build settled what §
 
 17a first; each brief is written in full when the one before lands.
 
-### 15.9 Who gets to see the data (Nova, 2026-12-24, not built)
+### 15.9 Who gets to see the data (Nova, 2026-12-24, built 2026-12-25)
 
 `AS54` says how safe and usable a part is. It doesn't say in words the thing a person asks first: **who finds out about me?** Nova liked the idea of
 rating every catalogue item on that, and showing it on its label. It matters most for parts made by others, such as a card payment, which §41 says are never made
 or endorsed here: the label shows what the part is, and being listed is no recommendation.
 
-The label is one line, from the first of these that is true, worst first:
+The label is one line, "Visitors' data: ...", from the first of these that is true, worst first:
 
 | Label | When |
 |---|---|
-| **Not known** | It runs code nobody here can look into, and there is no record of a run. Never shown as if it were good |
-| **Tells others who you are** | Another party gets a name, a mail address, an account, or anything it could know the same person by on another site |
-| **Tells others what you do** | Another party gets what a person types, picks or buys |
-| **Others see you visit** | Another party is contacted at all, so it has the person's network address and the time |
-| **Only this site** | What a person gives is kept by the site's own server, and nobody else is contacted |
-| **Nobody** | It keeps nothing and contacts no one |
+| **not known who gets it** | It is code nobody here can look into (a code island, a page's own code), or there is no record of a run. Never shown as if it were good |
+| **others can learn who they are** | Another party gets a name, a mail address, an account, or anything it could know the same person by on another site. A frame of another party that the run can't look into may keep such a thing, so it counts. So does signing in through someone else |
+| **others learn what they do** | Another party gets what a person types, picks or buys |
+| **others see them visit** | Another party is contacted at all, so it has the person's network address and the time |
+| **only this site gets what they give** | What a person gives is kept by the site's own server, and nobody else is contacted |
+| **nobody gets any** | It contacts no one. What it keeps, if anything, stays on the person's own device, as the light and dark switch's choice does |
 
-- **Under the line, in the details:** each party by name, what it gets, and when: as the page opens, or only after the person presses something.
-- **What Webcraft works out by itself, first:**
-  - every address contacted, every cookie and stored key, and each form field that left for another address, all from the rating run in a real browser (§15.3);
-  - for a part of a back end, the addresses it was granted (§23) and which fields are wired into it, read from the file with nothing run.
-- **What only its maker can say** (how long a party keeps it, whom it passes it on to) is printed as the maker's claim, never as a finding, and never makes the line better.
-- **The run sees what is sent, never what is done with it after.** The label says "gets", not "misuses" and not "protects".
-- **Two marks beside it: "Made by",** with the maker's name, or "Webcraft" for our own; **and the date of the run,** since another party can change its side any day.
-- **A page's label is its worst part's,** as with the digits, and Problems names the part.
+- **It is worked out from two things, and nothing is run for it** (`crates/catalogue/src/sees.rs`): what the rating run saw in a real browser and wrote in the record (each address
+  contacted, what was stored, whether a frame was closed to it), and what the site file says (forms, pictures at another address, ways to sign in, what a component of the
+  back end may send to and which fields are wired into it). So there is no second record that could disagree with the first.
+- **"once they press something"** is added when the run saw nobody contacted before the visitor acted.
+- **A page's label is its worst part's, and a site's is the worst of its pages, its ways to sign in and its components.** The line names that part.
+- **Where it stands:** beside the rating in Insert, Properties and Problems, in `webcraft-cli rating`, and in `list_widgets` and `site_rating` for agents.
+- **"Made by"** stands in an entry's details: WebCraft, or whoever else, with the date of the run, since another party can change its side any day. Each address and what it gets
+  is in the dialog that asks before a part of another party is added, as before.
+- **The run sees what is sent, never what is done with it after.** The label says "gets" and "can learn", not "misuses" and not "protects".
 
-It is one slice after the samples: `gets` in `rating.json`, written only by the run; the line in Insert, Properties, Problems and `list_widgets`; and a check that
-fails when a record and a run disagree.
+**Not covered, and the label doesn't say so by itself:** where a link leads, since a visitor chooses to go there; what whoever runs the site does with what the site
+gets; and a part that lies differently to the run than to a visitor. When other people can offer parts (2027), what only the maker can say, such as how long it keeps things, is
+printed as the maker's claim, and never makes the line better.
 
 ## 16. Breadth before depth (Nova, 2026-12-03)
 

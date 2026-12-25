@@ -9,7 +9,7 @@
 use chrono::NaiveDate;
 use webcraft_model::{Site, Tag};
 
-use crate::{Axis, Basis, Check, ElementRating, Item, Kind, Part, PartKind, Rating, SiteRating, Verdict, get};
+use crate::{Axis, Basis, Check, ElementRating, Item, Kind, Part, PartKind, Rating, Seen, Sees, SiteRating, Verdict, get};
 
 /// Marks `english` as text a person reads and returns it unchanged: the same marking as the editor's `tr`, so that a
 /// translation can map both in one place.
@@ -92,6 +92,38 @@ pub fn told(rating: &Rating) -> String {
     format!("{rating}: {}", meaning(rating))
 }
 
+/// Who gets to see a visitor's data, in a few words that go on from "Visitors' data:".
+pub fn sees_words(sees: Sees) -> &'static str {
+    match sees {
+        Sees::Nobody => tr("nobody gets any"),
+        Sees::Site => tr("only this site gets what they give"),
+        Sees::Visit => tr("others see them visit"),
+        Sees::Does => tr("others learn what they do"),
+        Sees::Who => tr("others can learn who they are"),
+        Sees::Unknown => tr("not known who gets it"),
+    }
+}
+
+/// "Visitors' data: others can learn who they are.": the line for one answer.
+pub fn sees_line(sees: Sees) -> String {
+    format!("{} {}.", tr("Visitors' data:"), sees_words(sees))
+}
+
+/// The line for a site, with the part it is down to: "Visitors' data: others can learn who they are, because of the video “Tour” on About."
+pub fn site_sees_line(site: &Site, seen: &Seen) -> String {
+    match &seen.by {
+        Some(by) => format!("{} {}, {} {}.", tr("Visitors' data:"), sees_words(seen.sees), tr("because of"), part_sentence(site, by)),
+        None => sees_line(seen.sees),
+    }
+}
+
+/// The line for a catalogue entry, which says too when another party is contacted only once the visitor does something.
+fn item_sees_words(item: &Item) -> String {
+    let sees = item.sees();
+    let waits = if sees >= Sees::Visit && item.waits() { tr(", once they press something") } else { "" };
+    format!("{}{waits}", sees_words(sees))
+}
+
 /// The name of an axis's level, as the details view lists it.
 fn level_name(axis: Axis, level: u8) -> &'static str {
     match (axis, level) {
@@ -142,7 +174,8 @@ fn check_row(check: &Check) -> String {
 /// out. A line each, in order.
 pub fn details_header(item: &Item) -> Vec<String> {
     let rating = item.rating();
-    let mut lines = vec![widget_row(item)];
+    let maker = item.maker().unwrap_or(tr("WebCraft"));
+    let mut lines = vec![widget_row(item), format!("{} {maker}.", tr("Made by"))];
     match &item.record {
         Some(record) => {
             lines.push(format!(
@@ -165,9 +198,9 @@ pub fn details_rows(item: &Item) -> Vec<String> {
     item.record.as_ref().map(|r| r.checks.iter().map(check_row).collect()).unwrap_or_default()
 }
 
-/// The row a widget has in the Widget… list: its name, its code and the code's words.
+/// The row a widget has in the Widget… list: its name, its code, the code's words, and who gets to see a visitor's data.
 pub fn widget_row(item: &Item) -> String {
-    format!("{} \u{2014} {}", item.entry.name, told(&item.rating()))
+    format!("{} \u{2014} {}. {} {}", item.entry.name, told(&item.rating()), tr("Visitors' data:"), item_sees_words(item))
 }
 
 /// What an element is called in a sentence, as the editor's Insert and Tag box call it, in lower case.
@@ -231,6 +264,7 @@ fn kind_phrase(part: &Part) -> String {
         (PartKind::PageCode, _) => tr("the page's own code").to_owned(),
         (PartKind::StyleIsland, _) => tr("the stylesheet code").to_owned(),
         (PartKind::Component { .. }, _) => tr("the component").to_owned(),
+        (PartKind::SignIn { .. }, _) => tr("the way to sign in").to_owned(),
         (PartKind::Element { .. }, Some(tag)) => {
             format!("{} {}", tr("the"), kind_name(tag))
         }

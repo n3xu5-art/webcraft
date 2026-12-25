@@ -17,6 +17,7 @@ mod entry;
 mod place;
 mod rating;
 mod record;
+mod sees;
 mod signature;
 pub mod words;
 
@@ -24,6 +25,7 @@ pub use entry::{Entry, EntryError, Kind, Origin, Store, element_id, id_ok, read_
 pub use place::{PlaceError, place};
 pub use rating::{Basis, ElementRating, PageRating, Part, PartKind, Rated, SiteRating, rate_element, rate_page, rate_site};
 pub use record::{Axis, Check, Letters, Rating, Record, RecordError, StoppedBy, TOP_A, TOP_S, Verdict, weaker};
+pub use sees::{Seen, Sees, element_sees, page_sees, site_sees};
 pub use signature::signature;
 
 mod embedded {

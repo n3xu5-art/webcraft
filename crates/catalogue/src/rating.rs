@@ -41,6 +41,8 @@ pub enum PartKind {
     /// A component node of the backend (WC-27a): WebAssembly WebCraft can't look inside, `X` on both axes like any code it can't see. It
     /// belongs to no page: `Part::page` is empty and `Part::name` is the node's id.
     Component { flow: String, node: String },
+    /// A way to sign in that another party runs. It sets no digit: only who sees a visitor's data ([`crate::site_sees`]).
+    SignIn { id: String },
 }
 
 /// The part of a page that set a digit.
@@ -324,7 +326,7 @@ impl Accum {
     }
 }
 
-fn part(page: &str, path: &[usize], el: &Element, kind: PartKind) -> Part {
+pub(crate) fn part(page: &str, path: &[usize], el: &Element, kind: PartKind) -> Part {
     Part { page: page.to_owned(), path: path.to_vec(), kind, name: name_of(el), tag: Some(el.tag.clone()) }
 }
 

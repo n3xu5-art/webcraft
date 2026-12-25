@@ -36,6 +36,9 @@ struct WidgetOut {
     name: String,
     code: String,
     meaning: String,
+    /// Who gets to see a visitor's data because of it.
+    #[serde(rename = "visitorsData")]
+    visitors_data: &'static str,
     /// The day it was rated; `None` when it hasn't been.
     rated: Option<String>,
 }
@@ -72,11 +75,14 @@ struct PageOut {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SiteOut {
     /// `None` when there is nothing on the site to rate.
     code: Option<String>,
     meaning: Option<String>,
     said: String,
+    /// Who gets to see a visitor's data, and because of what.
+    visitors_data: String,
     parts: Vec<PartOut>,
     pages: Vec<PageOut>,
 }
@@ -89,6 +95,7 @@ fn part_out(sets: &'static str, part: &Part) -> PartOut {
         PartKind::PageCode => "page code",
         PartKind::StyleIsland => "stylesheet code",
         PartKind::Component { .. } => "component",
+        PartKind::SignIn { .. } => "sign-in",
     };
     PartOut { sets, page: part.page.clone(), path: part.path.clone(), kind, name: part.name.clone() }
 }
@@ -118,6 +125,7 @@ impl App {
                 name: w.entry.name.clone(),
                 code: w.rating().to_string(),
                 meaning: webcraft_catalogue::words::meaning(&w.rating()),
+                visitors_data: webcraft_catalogue::words::sees_words(w.sees()),
                 rated: w.record.as_ref().map(|r| r.date.clone()),
             })
             .collect();
@@ -174,6 +182,7 @@ impl App {
             code: (!nothing).then(|| rated.rated.rating.to_string()),
             meaning: (!nothing).then(|| webcraft_catalogue::words::meaning(&rated.rated.rating)),
             said,
+            visitors_data: self.site_sees_line(),
             parts,
             pages: rated.pages.iter().map(|p| PageOut { page: p.page.clone(), code: p.rated.rating.to_string() }).collect(),
         })

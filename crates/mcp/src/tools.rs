@@ -306,7 +306,7 @@ pub fn tool_list() -> Vec<Value> {
             "list_widgets",
             "The rated widgets",
             "Lists the catalogue's widgets (a navigation bar, a card, a question-and-answer list) with each one's id, name, rating, what the \
-             rating means in words and the day it was rated. A rating is a code like AS42-JD: the first digit is accessibility (0 to 5), \
+             rating means in words, who gets to see a visitor's data because of it (visitorsData) and the day it was rated. A rating is a code like AS42-JD: the first digit is accessibility (0 to 5), \
              the second security and privacy (0 to 4), X is not rated, and letters say needs JavaScript (J), contacts another origin (T), \
              stores something on the device (D) or checked by a person (M). Every digit is decided by checks a machine ran, not by hand. \
              min keeps only the widgets at or above it on both digits (min: \"AS32\"); a digit that isn't rated is below every digit. Changes \
@@ -334,7 +334,7 @@ pub fn tool_list() -> Vec<Value> {
             "site_rating",
             "The site's rating",
             "Says how the whole site rates: its code (the weakest of its pages, each the weakest of its parts), what the code means in \
-             words, the part that sets each digit (so you know what to change to raise it) and every page's code. A hand-drawn page of text \
+             words, the part that sets each digit (so you know what to change to raise it), every page's code, and who gets to see a visitor's data and because of what. A hand-drawn page of text \
              and images can rate well; its links and buttons hold it at A2; widgets placed from the catalogue and left as they were rate \
              what they were rated; code WebCraft can't check makes a page X. Changes nothing.",
             object(json!({}), &[]),

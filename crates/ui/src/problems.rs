@@ -295,6 +295,7 @@ impl App {
         let report: Vec<String> = self.problem_state.export_report.iter().map(|r| r.sentence.clone()).collect();
         // The site's rating comes first, in words (`docs/design.md` §15.5), with or without problems.
         ui.label(rating_line);
+        ui.label(self.site_sees_line());
         if sentences.is_empty() && not_kept.is_empty() && report.is_empty() {
             ui.label(tr("No problems found."));
             ui.label(crate::tips::with_shortcut(&ctx, tr("When you are ready, write the site out with Export…"), crate::commands::FILE_EXPORT));

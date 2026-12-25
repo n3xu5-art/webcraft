@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Who gets to see your visitors' data.** Beside its rating, each widget and element now says it in words, from "nobody gets any" to "others can learn who they are", and
+so does the whole site, with the part it is down to. It comes from what the rating run saw in a real browser and from the site's own file: pictures from other addresses,
+signing in through someone else, and what a component may send. It is in Insert, Properties, Problems and `webcraft-cli rating`.
+
 **A marketplace to start from.** `samples/market` has shops, orders that go from asked for to arrived, disputes that a mediator settles, reviews that only a finished
 order can give, reports, and a public log of what its keepers did. It takes no payment yet, and says so.
 

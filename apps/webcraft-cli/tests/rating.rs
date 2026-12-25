@@ -60,6 +60,7 @@ fn it_prints_the_code_the_words_and_the_part_that_sets_the_digit() {
     let mut lines = text.lines();
     assert_eq!(lines.next(), Some("AS24: structure and colour contrast checked; works with no script at all"));
     assert_eq!(lines.next(), Some("This site rates AS24 because of the link \u{201c}Home link\u{201d} on Home."));
+    assert_eq!(lines.next(), Some("Visitors' data: nobody gets any."));
     assert_eq!(lines.next(), None);
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
@@ -72,8 +73,9 @@ fn json_has_the_code_the_words_the_parts_and_each_pages_code() {
     let value: Value = serde_json::from_slice(&out.stdout).expect("json");
     assert_eq!(value["code"], "AS54");
     assert!(value["meaning"].as_str().is_some_and(|m| m.contains("keyboard and screen reader names checked")), "{value}");
-    assert_eq!(value["pages"][0], serde_json::json!({"page": "index", "code": "AS54"}));
+    assert_eq!(value["pages"][0], serde_json::json!({"page": "index", "code": "AS54", "visitorsData": "nobody gets any"}));
     assert_eq!(value["parts"][0]["sets"], "accessibility");
+    assert_eq!(value["visitorsData"], serde_json::json!({"sees": "nobody gets any", "said": "Visitors' data: nobody gets any.", "by": null}));
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
 

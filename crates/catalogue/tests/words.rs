@@ -70,8 +70,10 @@ fn a_widgets_row_and_details_say_the_code_and_the_words_never_the_code_alone() {
     assert!(row.contains("works with no script at all"));
     let header = details_header(nav);
     assert_eq!(header[0], row);
-    assert!(header[1].starts_with("Rated on 20") && header[1].contains("Measured in the Blueprint preset"), "{header:?}");
-    assert_eq!(header.len(), 2, "no letters, so none spelled out");
+    assert!(row.ends_with(". Visitors' data: nobody gets any"), "{row}");
+    assert_eq!(header[1], "Made by WebCraft.");
+    assert!(header[2].starts_with("Rated on 20") && header[2].contains("Measured in the Blueprint preset"), "{header:?}");
+    assert_eq!(header.len(), 3, "no letters, so none spelled out");
     let rows = details_rows(nav);
     assert_eq!(rows.len(), nav.record.as_ref().expect("a record").checks.len());
     assert!(rows.iter().all(|r| r.contains(": passed. ") || r.contains(": failed. ") || r.contains(": couldn't be decided. ")), "{rows:?}");
@@ -86,13 +88,13 @@ fn a_widgets_row_and_details_say_the_code_and_the_words_never_the_code_alone() {
 fn an_item_with_letters_spells_each_one_out_and_one_without_a_record_says_so() {
     let switch = item("mode-switch");
     let header = details_header(switch);
-    assert_eq!(header.len(), 4, "{header:?}");
-    assert_eq!(header[2], "J: needs JavaScript for some of what it does");
-    assert_eq!(header[3], "D: stores something on the reader's device");
+    assert_eq!(header.len(), 5, "{header:?}");
+    assert_eq!(header[3], "J: needs JavaScript for some of what it does");
+    assert_eq!(header[4], "D: stores something on the reader's device");
     let unrated = Item { record: None, ..item("card").clone() };
-    assert_eq!(details_header(&unrated)[1], "It hasn't been rated yet.");
+    assert_eq!(details_header(&unrated)[2], "It hasn't been rated yet.");
     assert!(details_rows(&unrated).is_empty());
-    assert_eq!(widget_row(&unrated), "Card \u{2014} ASXX: accessibility not rated; security not rated");
+    assert_eq!(widget_row(&unrated), "Card \u{2014} ASXX: accessibility not rated; security not rated. Visitors' data: not known who gets it");
 }
 
 #[test]

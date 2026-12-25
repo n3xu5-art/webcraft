@@ -550,10 +550,11 @@ pub fn check_live(address: &str, json: bool, strict: bool, external: bool) -> Ou
 
 /// How the site rates, in words (the same words as the editor's Problems area), or as JSON.
 pub fn rating(site: &Path, json: bool) -> Outcome {
-    use webcraft_catalogue::{Part, PartKind, rate_site, words};
+    use webcraft_catalogue::{Part, PartKind, page_sees, rate_site, site_sees, words};
     let doc = open(site)?;
     let rated = rate_site(doc.site());
     let said = words::site_line(doc.site(), &rated);
+    let seen = site_sees(doc.site());
     let nothing = rated.parts == 0;
     if json {
         let part = |sets: &str, by: &Part| {
@@ -564,21 +565,31 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
                 PartKind::PageCode => "page code",
                 PartKind::StyleIsland => "stylesheet code",
                 PartKind::Component { .. } => "component",
+                PartKind::SignIn { .. } => "sign-in",
             };
             json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
         };
         let parts: Vec<Value> =
             rated.rated.a_by.iter().map(|by| part("accessibility", by)).chain(rated.rated.s_by.iter().map(|by| part("security", by))).collect();
-        let pages: Vec<Value> = rated.pages.iter().map(|p| json!({"page": p.page, "code": p.rated.rating.to_string()})).collect();
+        // The rating's pages are the site's, in order.
+        let seen_on = doc.site().pages.iter().map(|p| words::sees_words(page_sees(p).sees));
+        let pages: Vec<Value> = rated
+            .pages
+            .iter()
+            .zip(seen_on)
+            .map(|(p, sees)| json!({"page": p.page, "code": p.rated.rating.to_string(), "visitorsData": sees}))
+            .collect();
         let code = (!nothing).then(|| rated.rated.rating.to_string());
         let meaning = (!nothing).then(|| words::meaning(&rated.rated.rating));
-        let out = json!({"code": code, "meaning": meaning, "said": said, "parts": parts, "pages": pages});
+        let data = json!({"sees": words::sees_words(seen.sees), "said": words::site_sees_line(doc.site(), &seen), "by": seen.by.iter().map(|by| part("visitorsData", by)).next()});
+        let out = json!({"code": code, "meaning": meaning, "said": said, "parts": parts, "pages": pages, "visitorsData": data});
         say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
     } else {
         if !nothing {
             say(&words::told(&rated.rated.rating))?;
         }
         say(&said)?;
+        say(&words::site_sees_line(doc.site(), &seen))?;
     }
     Ok(ExitCode::SUCCESS)
 }

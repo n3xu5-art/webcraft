@@ -342,10 +342,10 @@ impl App {
             lang: &lang,
         };
         let mode = self.canvas_mode();
-        let mut rating_line = self.element_rating_line(&path);
+        let mut rating_lines = self.element_rating_lines(&path);
         // A third-party record ages: its line says how long ago it was rated (`docs/design.md` §15.3).
         if let Tag::Video { load, .. } = &element.tag
-            && let Some(line) = rating_line.as_mut()
+            && let Some((line, _)) = rating_lines.as_mut()
             && let Some(item) = webcraft_catalogue::get(match load {
                 webcraft_model::VideoLoad::Player => "youtube-player",
                 webcraft_model::VideoLoad::PosterFirst => "youtube-poster-first",
@@ -365,10 +365,11 @@ impl App {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
-            if let Some(line) = &rating_line {
+            if let Some((line, seen)) = &rating_lines {
                 // Read-only, and in words: never a colour or a code alone (`docs/design.md` §15.5).
                 group(ui, tr("Rating"), |ui| {
                     ui.label(line);
+                    ui.label(seen);
                 });
             }
             who_group(ui, state, &facts, site.handover, &mut edits);
