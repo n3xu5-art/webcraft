@@ -14,6 +14,7 @@ webcraft-cli outline read feeds.opml > add.json    # an OPML outline as commands
 webcraft-cli outline write site.webcraft --page index --path 0 [--title T] [--out feeds.opml]
 webcraft-cli rows site.webcraft --data DIR export contacts --out contacts.csv   # a collection's rows, for a spreadsheet
 webcraft-cli rows site.webcraft --data DIR import contacts contacts.csv [--try] [--partly]
+webcraft-cli gather site.webcraft pages --data DIR --about https://…   # the pages of the sites it lists, for a search
 ```
 
 `rows` is in [serving.md](serving.md#rows-out-to-a-spreadsheet-and-in-from-one).

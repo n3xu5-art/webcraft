@@ -108,30 +108,33 @@ fn columns<'a>(c: &'a Collection, names: &[String]) -> Result<Vec<Option<&'a Fie
 /// The values of a line for `fields`, some or all of the collection's, by the rule a form's are read by. A blank cell is no value.
 fn values_of(fields: &[Field], cells: &BTreeMap<&str, &str>) -> Result<BTreeMap<String, Option<Value>>, Refusal> {
     let mut pairs = Vec::new();
-    let mut sealed = BTreeMap::new();
+    let mut read_here = BTreeMap::new();
     for f in fields {
         let cell = cells.get(f.name.as_str()).copied().unwrap_or_default();
         let wrong = || Refusal::new(&f.name, format!("must be {}", expect(&f.kind)));
         match &f.kind {
             _ if cell.trim().is_empty() => {}
-            // A spreadsheet writes TRUE and FALSE.
-            FieldKind::Bool => match cell.trim().to_lowercase().as_str() {
-                "yes" | "true" | "1" => pairs.push((f.name.clone(), "yes".to_owned())),
-                "no" | "false" | "0" => pairs.push((f.name.clone(), "no".to_owned())),
-                _ => return Err(wrong()),
-            },
+            // A spreadsheet writes TRUE and FALSE. A form can't say no where a yes is required, and a row can.
+            FieldKind::Bool => {
+                let on = match cell.trim().to_lowercase().as_str() {
+                    "yes" | "true" | "1" => true,
+                    "no" | "false" | "0" => false,
+                    _ => return Err(wrong()),
+                };
+                read_here.insert(f.name.clone(), Value::Bool(on));
+            }
             FieldKind::List { .. } => pairs.extend(cell.lines().map(|item| (f.name.clone(), meant(item).to_owned()))),
             // No form can carry one, but a file that was saved from here does.
             FieldKind::Sealed => {
                 let value = Value::Text(meant(cell).replace("\r\n", "\n"));
-                sealed.insert(f.name.clone(), Some(value).filter(|v| fits(&f.kind, v)).ok_or_else(wrong)?);
+                read_here.insert(f.name.clone(), Some(value).filter(|v| fits(&f.kind, v)).ok_or_else(wrong)?);
             }
             _ => pairs.push((f.name.clone(), meant(cell).to_owned())),
         }
     }
-    let sent: Vec<Field> = fields.iter().filter(|f| !sealed.contains_key(&f.name)).cloned().collect();
+    let sent: Vec<Field> = fields.iter().filter(|f| !read_here.contains_key(&f.name)).cloned().collect();
     let mut read = from_pairs(&sent, &pairs)?;
-    read.append(&mut sealed);
+    read.append(&mut read_here);
     // A form leaves out a box that isn't ticked; a blank cell only says nothing.
     Ok(fields
         .iter()
@@ -140,7 +143,7 @@ fn values_of(fields: &[Field], cells: &BTreeMap<&str, &str>) -> Result<BTreeMap<
 }
 
 /// Opens the database that has `collection`, which must be there: a site that was never served has no rows to move.
-async fn open<'a>(site: &'a Site, data: &Path, collection: &str) -> Result<(Db, &'a Collection), ServeError> {
+pub(crate) async fn open<'a>(site: &'a Site, data: &Path, collection: &str) -> Result<(Db, &'a Collection), ServeError> {
     let Some(c) = site.backend.collection(collection) else {
         let all: Vec<&str> = site.backend.collections.iter().map(|c| c.name.as_str()).collect();
         return Err(ServeError::new(format!("the site has no collection {collection:?}; it has: {}", all.join(", "))));

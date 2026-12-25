@@ -280,7 +280,7 @@ impl Judge for SiteJudge<'_> {
     fn url_ok(&self, value: &str) -> bool {
         // `Url::parse` strips a tab or a newline and trims a space, which a browser does too; none of that is let through.
         !value.chars().any(|c| c.is_control() || c.is_whitespace())
-            && Url::parse(value).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| !h.is_empty()))
+            && Url::parse(value).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()))
     }
 
     fn file_ok(&self, path: &str) -> bool {

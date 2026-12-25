@@ -5,6 +5,16 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**A search engine to start from.** `samples/finder` searches the sites that its keepers picked. `webcraft-cli gather` reads their pages into it: slowly, as each
+site's `robots.txt` says, leaving out what asks to be left out, and removing what is gone. It keeps no searches.
+
+**The best match first.** A list with a search and no order of its own shows the rows where the words stand out most, more so in the field that is searched. With
+nothing typed it is newest first, as before.
+
+**Links to `http://` sites from data.** A link whose address comes from a row may lead to one, as an onion site has nothing else. It was drawn without an address.
+
+**No, in a file of rows.** `webcraft-cli rows import` takes "no" for a yes-or-no field that must be filled in. It said the field was missing.
+
 **A forum to start from.** `samples/forum` is a forum for Tor: boards, threads and answers, no script and no email. People can take back what they
 wrote, a report names no one, and what a moderator does is written where everyone can read it, with the reason.
 

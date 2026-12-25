@@ -173,7 +173,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "hole",
                     string(
-                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there. contact.name follows the reference contact.",
+                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// or http:// address is let through there. contact.name follows the reference contact.",
                     ),
                 ),
                 variant(

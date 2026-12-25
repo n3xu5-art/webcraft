@@ -77,6 +77,8 @@ pub struct Db {
     /// `SELECT COUNT(*)` of each collection, built with the other statements.
     counts: BTreeMap<String, String>,
     tables: BTreeMap<String, Table>,
+    /// The fields in each collection's index of words, in the order of its columns.
+    indexed: BTreeMap<String, Vec<String>>,
     /// The folder the file is in.
     dir: PathBuf,
     /// Whether the tables of messages between services (`crate::messages`) are in the file.
@@ -121,7 +123,7 @@ impl<'a> Match<'a> {
 
 /// What a repeat of a page asks of a collection (WC-28b).
 ///
-/// - **Order:** newest first (the row stored last first) unless `order` names a field and a direction, then by that field and by when
+/// - **Order:** newest first (the row stored last first), or with a search whose words were typed, the best match first; unless `order` names a field and a direction, then by that field and by when
 ///   each was stored, the same way, so two rows with one value always come in the same order. A cursor is a row's id.
 /// - **Cursor:** with `after`, only the rows that come after that row in this order, so a row stored since the page was drawn never shifts
 ///   the rows after the cursor. A cursor that names no row gives none.
@@ -357,7 +359,7 @@ fn clause(table: &Table, collection: &str, m: &Match<'_>, binds: &mut Vec<Bind>)
 impl Db {
     /// Gives each collection that a page searches its index of words (WC-38f): SQLite's FTS5 over the `searched` fields, kept by triggers as rows
     /// come, change and go. They are made anew at every start, so they always fit the site and the rows, whatever was done to the file since.
-    pub async fn index_words(&self, searched: &BTreeMap<&str, BTreeSet<&str>>) -> Result<(), ServeError> {
+    pub async fn index_words(&mut self, searched: &BTreeMap<&str, BTreeSet<&str>>) -> Result<(), ServeError> {
         let failed = |_| ServeError::new("the indexes a search needs couldn't be made");
         let mut tx = self.pool.begin().await.map_err(failed)?;
         // The index's own tables go with it, so only it is named: a virtual table, and the triggers beside it.
@@ -392,7 +394,9 @@ impl Db {
         for sql in run {
             prepared(&sql, Vec::new()).execute(&mut *tx).await.map_err(failed)?;
         }
-        tx.commit().await.map_err(failed)
+        tx.commit().await.map_err(failed)?;
+        self.indexed = searched.iter().map(|(c, fields)| ((*c).to_owned(), fields.iter().map(|&f| f.to_owned()).collect())).collect();
+        Ok(())
     }
 
     /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it, when the site has collections.
@@ -462,7 +466,7 @@ impl Db {
         for c in collections {
             counts.insert(c.name.clone(), format!("SELECT COUNT(*) FROM {}", quoted("collection name", &c.name)?));
         }
-        Ok(Db { pool, reader, counts, tables, dir: dir.to_path_buf(), messaging })
+        Ok(Db { pool, reader, counts, tables, indexed: BTreeMap::new(), dir: dir.to_path_buf(), messaging })
     }
 
     /// The one read-write connection, for the tables `crate::people` keeps.
@@ -682,7 +686,24 @@ impl Db {
             let b = at(Bind::Text(below.to_owned()), &mut binds);
             wheres.push(format!("{f} >= ?{a} AND {f} < ?{b}"));
         }
+        // How well each row found matches (FTS5's bm25, less is better), a word in the field that is searched counting as eight elsewhere. It is
+        // worked out once for the statement, and named as no field can be.
+        let best = q.filter.iter().find(|m| m.how == MATCH).filter(|_| q.order.is_none());
+        let with = match best {
+            Some(m) => {
+                let Value::Text(asked) = &m.value else { return Err(DbFault::Other) };
+                let index = format!("\"{FIND_PREFIX}{}\"", q.collection);
+                let weigh = |f: &String| if f == m.field { ", 8.0" } else { ", 1.0" };
+                let weights: String = self.indexed.get(q.collection).ok_or(DbFault::Other)?.iter().map(weigh).collect();
+                let k = at(Bind::Text(asked.clone()), &mut binds);
+                format!("WITH _found AS MATERIALIZED (SELECT rowid AS _row, bm25({index}{weights}) AS _match FROM {index} WHERE {index} MATCH ?{k}) ")
+            }
+            None => String::new(),
+        };
+        let how_well = |row: &str| format!("(SELECT _match FROM _found WHERE _row = {row})");
+        let own = how_well(&format!("{t}.rowid"));
         let order = match q.order {
+            None if best.is_some() => format!("{own}, rowid DESC"),
             None => "rowid DESC".to_owned(),
             Some((field, desc)) => {
                 known(field).ok_or(DbFault::Other)?;
@@ -696,6 +717,10 @@ impl Db {
             let stored = format!("(SELECT rowid FROM {t} WHERE \"id\" = ?{k})");
             let after = match q.order {
                 // Newest first: everything stored before the cursor's row. A cursor that names no row gives no rows.
+                None if best.is_some() => {
+                    let last = how_well(&stored);
+                    format!("({own} > {last} OR ({own} = {last} AND rowid < {stored}))")
+                }
                 None => format!("rowid < {stored}"),
                 // By a field, the cursor's row's (field, when it was stored) is the place to resume from, and NULL sorts before every value.
                 Some((field, desc)) => {
@@ -722,7 +747,7 @@ impl Db {
             None => String::new(),
         };
         let filter = if wheres.is_empty() { String::new() } else { format!(" WHERE {}", wheres.join(" AND ")) };
-        let sql = format!("SELECT {columns} FROM {t}{filter} ORDER BY {order}{tail}");
+        let sql = format!("{with}SELECT {columns} FROM {t}{filter} ORDER BY {order}{tail}");
         let rows = prepared(&sql, binds).fetch_all(&self.reader).await.map_err(|e| fault(&e))?;
         let wanted = limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(usize::MAX);
         let more = rows.len() > wanted;

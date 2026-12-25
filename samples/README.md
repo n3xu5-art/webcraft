@@ -15,6 +15,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`helpdesk/`](helpdesk/helpdesk.webcraft) | A radio station's help desk | A queue in order of how bad it is, a state moved by buttons, who has what and giving it to someone else, notes that only some people read |
 | [`forum/`](forum/forum.webcraft) | A forum over Tor | Boards, threads and answers that count themselves, a search, taking back what you wrote, reports that name no one, a desk for moderators, a public log of what they did |
+| [`finder/`](finder/finder.webcraft) | A search engine for sites that people picked | A search with the best match first, links to other sites, pages gathered by the operator's own command, asking to be left out |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows that link to each other and can be chosen by name, changed and removed, a field no two rows share, a list by month, a calendar, a board with totals, lists of what is mine and what is late, a search |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -172,6 +173,30 @@ not only removed. Know which, and to whom, before the first one comes.
 
 **What it can't do yet:** answers to an answer, pictures, or hiding the links that only a moderator can use
 ([`docs/design.md`](../docs/design.md) §39.9 and §39.10).
+
+## The search engine
+
+Stoneturner searches a few good places and says which. People pick the sites, a command reads their pages, and the site searches what was read.
+It keeps no searches: what someone types is in the page's address, which their own browser remembers and this site doesn't write down.
+
+1. Run it: `webcraft-cli serve samples/finder/finder.webcraft --data finder-data`.
+2. Make a code for yourself: `webcraft-cli people samples/finder/finder.webcraft --data finder-data add kit --role keeper`.
+3. Choose "For the people who keep the list", and make an account with that name and code.
+4. Add a site you run or know well, with "Look in it" ticked.
+5. Read its pages: `webcraft-cli gather samples/finder/finder.webcraft pages --data finder-data --about https://your-search.example.org/about.html`.
+   The address is your own page about the search. Each site is sent it, so that the people who run it can see who is reading.
+6. Search. A word in a title counts for more than one in the text.
+7. Run the same command once a day from the machine's own timer (cron, or a systemd timer). It brings pages up to date and removes what is gone.
+
+**It asks before it reads.** `robots.txt` is obeyed, and so are `noindex` and `nofollow`, on a page or in its headers. It asks for one page at a time, two
+seconds apart or as far apart as the site says, stays on the site and in the folder it was given, and stops at 200 pages of a site unless you
+say more (`--most`). It never reads a site on your own machine or network, unless you say `--near`.
+
+**What you owe the sites you read:** the title, an opening line and the words of each page are kept in `finder-data/site.db`. That is a copy of someone's work, kept
+to find it and not to show it. Leave out whoever asks, the day they ask: "Leave it out" removes every page kept from a site at once.
+
+**What it can't do yet:** read an onion site, or a page that only a script draws; or know that two words mean one thing
+([`docs/design.md`](../docs/design.md) §39.10).
 
 ## The CRM
 

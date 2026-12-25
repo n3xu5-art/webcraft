@@ -376,3 +376,36 @@ fn files_without_components_are_written_byte_for_byte_as_before() {
     }
     assert!(seen >= 4, "the examples were found ({seen})");
 }
+
+/// An address a page or a name may lead to is only the internet's: never this machine, its network, or a cloud's own.
+#[test]
+fn an_address_of_this_machine_or_its_network_is_not_public() {
+    for ip in ["93.184.215.14", "100.63.0.1", "172.32.0.1", "2606:2800:21f::1", "::ffff:8.8.8.8"] {
+        assert!(webcraft_model::is_public(ip.parse().expect("an address")), "{ip}");
+    }
+    for ip in [
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "198.18.0.1",
+        "192.0.0.8",
+        "203.0.113.5",
+        "224.0.0.1",
+        "255.255.255.255",
+        "::1",
+        "::",
+        "fc00::1",
+        "fe80::1",
+        "ff02::1",
+        "::ffff:127.0.0.1",
+        "2001:db8::1",
+        "2002:7f00:1::",
+        "64:ff9b::7f00:1",
+    ] {
+        assert!(!webcraft_model::is_public(ip.parse().expect("an address")), "{ip}");
+    }
+}
