@@ -13,7 +13,7 @@ fn el(tag: Tag, name: &str) -> Element {
 }
 
 fn hole(name: &str) -> Element {
-    el(Tag::Hole { name: name.into(), needed: false }, "")
+    el(Tag::Hole { name: name.into(), needed: false, when: None }, "")
 }
 
 /// A site with sign-in, the role `editor`, a hidden collection `posts` and a page `index` that holds a main.
@@ -112,7 +112,7 @@ fn the_designer_opens_a_collection_to_a_page_and_each_step_is_one_undo() {
         },
     );
     // A hole is made with the ordinary tag commands.
-    done(&mut doc, Command::SetTag { path: vec![0, 0, 0, 0], tag: Tag::Hole { name: "id".into(), needed: false } });
+    done(&mut doc, Command::SetTag { path: vec![0, 0, 0, 0], tag: Tag::Hole { name: "id".into(), needed: false, when: None } });
     assert_eq!(backend_ok(doc.site()), Ok(()));
     // Hiding the collection again is refused while a page still shows it, and nothing is made.
     let (site, undoable) = (doc.site().clone(), doc.can_undo());

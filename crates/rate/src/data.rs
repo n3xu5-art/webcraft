@@ -59,9 +59,9 @@ pub fn add_sample(site: &mut Site) {
         shown_to: Some(Access::Anyone),
     });
     let mut heading = Element::new(Tag::Heading(1), "Event title");
-    heading.children.push(Element::new(Tag::Hole { name: "title".to_owned(), needed: false }, ""));
+    heading.children.push(Element::new(Tag::Hole { name: "title".to_owned(), needed: false, when: None }, ""));
     let mut place = Element::new(Tag::P, "Event place");
-    place.children.push(Element::new(Tag::Hole { name: "place".to_owned(), needed: false }, ""));
+    place.children.push(Element::new(Tag::Hole { name: "place".to_owned(), needed: false, when: None }, ""));
     let main = Element::new(Tag::Main, "Event").with_children(vec![heading, place]);
     site.pages.push(Page {
         slug: ITEM_PAGE.to_owned(),

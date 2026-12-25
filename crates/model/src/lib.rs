@@ -572,6 +572,10 @@ pub enum Tag {
         /// Whether the element that holds it is left out when there is no value (WC-38e): "Phone:" with no number after it.
         #[serde(default, skip_serializing_if = "is_false")]
         needed: bool,
+        /// Shows nothing, and leaves out the element that holds it unless the value is this (`"is": "Paid"`), isn't (`"isNot"`), or is whoever is
+        /// signed in (`"value": "person.id"`): a button for the seller of an order that is paid.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<FilterBy>,
     },
     /// How many rows of `collection` there are, or with `sum` what that number field of theirs comes to (WC-38e, `docs/design.md` §39.7), as
     /// text where a hole may stand, but not inside a repeat. `filter` keeps the rows a repeat's would. `webcraft-cli serve` works it out as it

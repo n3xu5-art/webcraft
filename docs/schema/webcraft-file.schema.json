@@ -46,6 +46,41 @@
             "name"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Only as a collection's shownTo: each row is for the people it names, such as an order's buyer and seller. An item page answers anyone else as if the row weren't there, and a repeat or total has a filter that keeps the rows where one of those fields is person.id, unless the page is for the role.",
+          "properties": {
+            "fields": {
+              "description": "The fields that name the people a row is for.",
+              "items": {
+                "description": "A person field of the collection.",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "role": {
+              "anyOf": [
+                {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. A role that sees every row, if there is one.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "const": "named"
+            }
+          },
+          "required": [
+            "type",
+            "fields"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -687,6 +722,49 @@
         "padding"
       ],
       "type": "object"
+    },
+    "holeWhen": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The value is this: one the field can hold.",
+          "properties": {
+            "is": {
+              "$ref": "#/$defs/literal"
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The value is anything but this, or there is none.",
+          "properties": {
+            "isNot": {
+              "$ref": "#/$defs/literal"
+            }
+          },
+          "required": [
+            "isNot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The value, of a person field, is whoever is signed in. On a page that isn't for anyone.",
+          "properties": {
+            "value": {
+              "const": "person.id"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "host": {
       "description": "Where the site is published, with the settings that are not secret. Never a credential: those are in the keychain.",
@@ -3861,6 +3939,16 @@
                 "needed": {
                   "description": "Leaves out the element that holds this hole when there is no value, so a paragraph \"Phone:\" isn't drawn with no number after it. Not directly in a repeat, main, table cell, summary or label.",
                   "type": "boolean"
+                },
+                "when": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/holeWhen"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [

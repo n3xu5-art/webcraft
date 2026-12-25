@@ -128,12 +128,26 @@ pub enum Access {
     SignedIn,
     /// A signed-in person who has this role, one of the site's `roles`.
     Role { name: String },
+    /// On a collection's `shownTo` alone: each row is for the people that these fields of it name, and for a role when there is one. An order is its
+    /// buyer's and its seller's.
+    Named {
+        fields: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        role: Option<String>,
+    },
 }
 
 impl Access {
     /// Whether this is `anyone`; the file leaves it out then.
     pub fn is_anyone(&self) -> bool {
         matches!(self, Access::Anyone)
+    }
+
+    /// Whether a row is for the person `id` with these `roles`, `field` being a value of the row: a question only for [`Access::Named`], since any
+    /// other is judged by the page.
+    pub fn row_is_for<'a>(&self, id: &str, roles: &[String], field: impl Fn(&str) -> Option<&'a str>) -> bool {
+        let Access::Named { fields, role } = self else { return true };
+        role.as_ref().is_some_and(|r| roles.contains(r)) || fields.iter().any(|f| field(f) == Some(id))
     }
 }
 
@@ -182,13 +196,21 @@ fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, Backen
     Err(BackendError { place: place.into(), why: why.into() })
 }
 
+/// A page or a flow is for people, and only a collection has rows that name some.
+fn not_by_row(access: &Access, place: &str) -> Result<(), BackendError> {
+    match access {
+        Access::Named { .. } => fail(place, "it is for the people a row names, and only a collection has rows: choose signed-in people"),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendError> {
     match access {
         Access::Anyone => Ok(()),
-        Access::SignedIn | Access::Role { .. } if site.backend.auth.is_empty() => {
+        Access::SignedIn | Access::Role { .. } | Access::Named { .. } if site.backend.auth.is_empty() => {
             fail(place, "only signed-in people may ask for this, and the site has no way to sign in: add a provider first")
         }
-        Access::Role { name } if !site.backend.roles.contains(name) => {
+        Access::Role { name } | Access::Named { role: Some(name), .. } if !site.backend.roles.contains(name) => {
             fail(place, format!("the role {name:?} isn't one of the site's roles: add it first"))
         }
         _ => Ok(()),
@@ -240,6 +262,7 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
     for flow in &backend.flows {
         let place = format!("flow {}", flow.id);
         access_ok(site, &flow.access, &place)?;
+        not_by_row(&flow.access, &place)?;
         if !flow.access.is_anyone() && matches!(flow.trigger, Trigger::Schedule { .. } | Trigger::Message { .. }) {
             return fail(place, "a flow that a schedule or a message starts is for anyone: nobody is asking, so nobody can be signed in");
         }
@@ -257,6 +280,7 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
     for page in &site.pages {
         let place = format!("page {:?}", page.slug);
         access_ok(site, &page.access, &place)?;
+        not_by_row(&page.access, &place)?;
         if reserved(&page.slug) {
             return fail(
                 place,

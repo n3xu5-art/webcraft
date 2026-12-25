@@ -34,6 +34,7 @@ use crate::app::{AppState, error, respond};
 use crate::files::Files;
 use crate::flow::literal;
 use crate::months::Months as SiteMonths;
+use crate::people::Person;
 use crate::store::{Db, DbFault, Match, RowQuery};
 use crate::value::Value;
 
@@ -420,17 +421,24 @@ async fn gather(
     id: Option<&str>,
     query: Option<&str>,
     values: &BTreeMap<String, Value>,
-    who: Option<&str>,
+    person: Option<&Person>,
 ) -> Result<PageFill, Fault> {
     let site = &st.site;
     let dates = &st.data.months;
-    let mut fill = PageFill::default();
+    let who = person.map(|p| p.id.as_str());
+    let mut fill = PageFill { asking: who.map(str::to_owned), ..PageFill::default() };
     // What a repeat's filter names: the page's inputs, or on an item page its row.
     let mut given = values;
     let row;
     match (&page.item, id) {
         (Some(collection), Some(id)) => {
             row = db_of(st, collection)?.read_row(collection, id).await?.ok_or(Fault::NotFound)?;
+            let text = |f: &str| if let Some(Value::Text(t)) = row.get(f) { Some(t.as_str()) } else { None };
+            let (id, roles) = person.map_or(("", &[][..]), |p| (p.id.as_str(), p.roles.as_slice()));
+            // Someone else's row is answered as one that isn't there, so that its address says nothing.
+            if site.backend.collection(collection).and_then(|c| c.shown_to.as_ref()).is_none_or(|to| !to.row_is_for(id, roles, text)) {
+                return Err(Fault::NotFound);
+            }
             fill.page = show_row(site, dates, collection, &row);
             follow(st, fields_of(site, collection), &plan.follows, [(&row, &mut fill.page)]).await?;
             given = &row;
@@ -612,9 +620,16 @@ pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
 }
 
 /// The answer for the page `slug`, filled: the id of its row when it is an item page, the request's query for the cursors, and the values
-/// a flow's answer gave its inputs. The caller has judged who may see the page, and says who is asking (`who`, their id) when someone is
+/// a flow's answer gave its inputs. The caller has judged who may see the page, and says who is asking (`who`) when someone is
 /// signed in. `head` leaves the body out.
-pub async fn page(st: &AppState, target: &Target, query: Option<&str>, values: &BTreeMap<String, Value>, who: Option<&str>, head: bool) -> Response {
+pub async fn page(
+    st: &AppState,
+    target: &Target,
+    query: Option<&str>,
+    values: &BTreeMap<String, Value>,
+    who: Option<&Person>,
+    head: bool,
+) -> Response {
     let slug = target.slug.as_str();
     let (Some(plan), Some(ir)) = (st.data.plans.get(slug), st.data.ir.as_ref()) else {
         return crate::app::not_found();

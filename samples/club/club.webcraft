@@ -2090,6 +2090,35 @@
                                 "children": [
                                   {
                                     "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "writer",
+                                        "when": {
+                                          "value": "person.id"
+                                        }
+                                      }
+                                    },
+                                    "name": "When it is yours",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
                                       "type": "a",
                                       "value": {
                                         "href": {
@@ -2101,7 +2130,7 @@
                                       }
                                     },
                                     "name": "Change link",
-                                    "text": "Yours? Change the swim of ",
+                                    "text": "Change the swim of ",
                                     "layout": {
                                       "type": "stack",
                                       "value": {
@@ -2172,7 +2201,7 @@
                                       }
                                     },
                                     "name": "Remove link",
-                                    "text": "Yours? Remove the swim of ",
+                                    "text": "Remove the swim of ",
                                     "layout": {
                                       "type": "stack",
                                       "value": {

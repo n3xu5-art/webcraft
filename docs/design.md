@@ -2112,6 +2112,24 @@ that carries values: an order's code, or where to pay. Both are one idea, **a pa
 - **WC-28c, in the editor:** the sample rows, the hole chips, and the Properties choices.
 - **WC-28d, across services:** forwarding a page to the service that owns its data.
 
+### 24.3 Rows and parts for one person (built 2026-12-25 with the marketplace)
+
+**`shownTo: named`** shows each row to the people that some of its fields name, and to a role if there is one. It is said once, on the collection, since a rule that every page
+has to remember is one that some page forgets:
+
+- An item page answers anyone else as it answers an address with no row, so that knowing the address says nothing.
+- A repeat or a total keeps the rows where one of those fields is `person.id`, or the page is for the role. The model refuses any other, and refuses a choice list, a month
+  grid or a value reached through a reference, which have no such filter.
+- It is never a page's or a flow's `access`: those have no row. What a flow does is still the flow's to check, as before.
+
+A row that belongs to another, such as a step of an order, isn't covered: it is shown to signed-in people, and stands only on the order's page.
+
+**`when` on a hole** leaves out the element that holds it unless the value is a given one, isn't, or is whoever is signed in. It writes nothing itself. Several in one element must
+all hold. It decides what is **drawn**, never what is allowed: the button that isn't there has a flow behind it that refuses all the same, and the tests ask it to. A page
+for anyone can't ask who is reading it yet, since such a page doesn't look at the session at all.
+
+The editor shows both as words and can't set either yet: they are written in the file, or by an agent.
+
 ## 25. Schedules (WC-32, designed and built 2026-12-11 by C)
 
 Gap 21 of the Quiet Ledger dogfood run: the model has had a schedule as a trigger since §18.2, and `serve` didn't run it. A dead-man
@@ -3729,7 +3747,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
 | 12 | A forum over Tor | Threads and answers, counts kept by flows, moderation in the open, taking back what one wrote | 4 | Built (`samples/forum`), §39.10 |
 | 13 | A search engine | A search with the best match first, pages of other sites gathered by a job the operator runs | 4 | Built (`samples/finder`), §39.10 |
-| 14 | A marketplace | Shops, orders, reviews, disputes, escrow | 5 | Up to the payment; §39.10 and §41 |
+| 14 | A marketplace | Rows only for the people they name, parts of a page that depend on who reads it, disputes, reviews; escrow | 5 | Built up to the payment (`samples/market`), §39.10; the rest is §41 |
 | 15 | A VPN service's site | Accounts with devices, a limit on them, handing out what there is a limited number of, settings to copy | 4 | Built (`samples/tunnel`), §39.10 |
 
 They are built in the order that finds the most missing pieces, not from the top: the CRM first, then 3, 4 and 8.
@@ -3941,7 +3959,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
-| 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
+| 13 | Showing something only to the person a row belongs to (beside §39.6's row 14). Built since, with the marketplace (§24.3); not yet on a page for anyone | The club's log | The forum, whose threads anyone can read, asks for a second page: "Is it yours?" |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
 | 17 | Breaking a long word in a heading | The VPN's devices | A device's name is at most 24 characters. Values break after 30 characters without a space, and a big heading on a phone holds about 20 |
@@ -3957,7 +3975,7 @@ Each is invented from the start, and each says on its own pages what it doesn't 
 |---|---|---|---|---|
 | 12 | A forum, over Tor | Boards, threads, answers, a search, own words taken back, reports, a desk, a public log | A flow that counts by what it was given (built with it); blank text refused where a field must have some (built with it); rows of one second in the order they came (built with it); answers to answers; a page that differs by who reads it | No script, no email, no private messages. It says what it keeps |
 | 13 | A search engine | The search itself, a list of sites, asking to be added or left out | Reading other sites (built with it, WC-44); the best match first (built with it); sites over Tor; words that mean the same | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
-| 14 | A marketplace | Shops, listings, orders, reviews tied to an order, reports, a rule on what can't be sold | Pictures sent in by a visitor; an average; taking one from a stock; the payment (§41) | The order stops before the money until §41 is built, and says so |
+| 14 | A marketplace | Shops, listings, orders with clocks, disputes and a mediator, reviews tied to an order, reports, a rule on what can't be sold, a stock kept by counting orders | Rows only for the people they name (built with it); buttons only for whoever may press them (built with it); pictures sent in by a visitor; an average, for which it counts Good and Not good; an address sealed to the seller; the payment (§41) | The order stops before the money until §41 is built, and says so |
 | 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices (the forum's count), an address each from a list the operator brings in, the servers, the settings to copy | A field that says what its text must look like, so a wrong key is refused while the person is there; one file, or a code to scan, made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
 
 They are built in that order: the forum needs no design of its own, and the marketplace waits on one.
@@ -4164,7 +4182,7 @@ three can't stop (a mediator who sides with one party, or won't answer); and
 **The site file can name only a test network,** and `serve` refuses the real one. Lifting that is a change of its own, made after Nova has read this section
 and said yes, and after someone outside the project has tried to break it.
 
-- **WC-40a:** the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
+- **WC-40a** (built 2026-12-25, `samples/market`): the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
 - **WC-40b:** the amount field, the address for three keys, and the wallet's own check of it. No network at all.
 - **WC-40c:** the watching node and its grant, on a private chain in CI: paid, too little, too much, late, and a chain that changes its mind.
 - **WC-40d:** settling: the payment, both signatures, the refusals, every row of the tables above as a test.

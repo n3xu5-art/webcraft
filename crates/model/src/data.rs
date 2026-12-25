@@ -279,7 +279,7 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         Tag::Textarea { from, .. } => from.is_some(),
         Tag::Repeat { empty: Some(_), .. } => true,
         Tag::Repeat { filter: Some(f), .. } | Tag::Total { filter: Some(f), .. } => f.and.is_some(),
-        Tag::Hole { needed, .. } => *needed,
+        Tag::Hole { needed, when, .. } => *needed || when.is_some(),
         Tag::Select { from, rows, .. } => from.is_some() || rows.is_some(),
         _ => false,
     };
@@ -304,7 +304,7 @@ fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, Backen
 fn strictness(access: &Access) -> u8 {
     match access {
         Access::Anyone => 0,
-        Access::SignedIn => 1,
+        Access::SignedIn | Access::Named { .. } => 1,
         Access::Role { .. } => 2,
     }
 }
@@ -323,6 +323,7 @@ fn who(access: &Access) -> String {
         Access::Anyone => "anyone".to_owned(),
         Access::SignedIn => "signed-in people".to_owned(),
         Access::Role { name } => format!("people with the role {name:?}"),
+        Access::Named { fields, .. } => format!("the people each row names in {}", fields.join(" and ")),
     }
 }
 
@@ -451,6 +452,14 @@ pub fn data_pages_ok(site: &Site) -> Result<(), BackendError> {
     for c in &backend.collections {
         if let Some(access) = &c.shown_to {
             access_ok(site, access, &format!("collection {}", c.name))?;
+            if let Access::Named { fields, .. } = access
+                && (fields.is_empty() || !fields.iter().all(|f| c.field(f).is_some_and(|f| f.kind == FieldKind::Person)))
+            {
+                return fail(
+                    format!("collection {}", c.name),
+                    "it is shown to the people its rows name, so it says which of its fields hold a person",
+                );
+            }
         }
     }
     for page in &site.pages {
@@ -490,14 +499,18 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         if !page.inputs.is_empty() {
             return fail(place, "an item page is filled from its row, so it has no inputs: nobody could give it values");
         }
-        shown_to_page(&place, page, c)?;
+        shown_to_page(&place, page, c, &Shows::Item)?;
     }
     let mut grids = 0usize;
     for (el, scope, in_repeat) in scoped(backend, page) {
         if let Some(name) = hole_in(el) {
             let (found, far) = resolve(backend, &scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
             if let Some(c) = far {
-                shown_to_page(&place, page, c)?;
+                shown_to_page(&place, page, c, &Shows::Other)?;
+            }
+            if let Tag::Hole { when: Some(by), .. } = &el.tag {
+                when_ok(page, &found, by)
+                    .or_else(|why| fail(place.clone(), format!("what stands beside the hole {name:?} shows only when {why}")))?;
             }
             starts_ok(el, &found).or_else(|why| fail(place.clone(), format!("a field takes its value from {name:?}, {why}")))?;
         }
@@ -517,16 +530,11 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             }
             total_ok(page, &place, &scope, backend.collection(collection), collection, filter.as_ref(), sum.as_deref())?;
         }
-        if let Some(child) = el.children.iter().find(|c| matches!(c.tag, Tag::Hole { needed: true, .. })) {
+        if let Some(child) = el.children.iter().find(|c| matches!(c.tag, Tag::Hole { needed: true, .. } | Tag::Hole { when: Some(_), .. })) {
             // Left out, each of these would take more with it than one line, or break what it is a part of.
             if matches!(el.tag, Tag::Repeat { .. } | Tag::Main | Tag::Td | Tag::Th { .. } | Tag::Summary | Tag::Label { .. }) {
                 let name = hole_in(child).unwrap_or_default();
-                return fail(
-                    place,
-                    format!(
-                        "the hole {name:?} leaves out what holds it when it has no value, so it stands in a line of its own, such as a paragraph"
-                    ),
-                );
+                return fail(place, format!("the hole {name:?} leaves out what holds it, so it stands in a line of its own, such as a paragraph"));
             }
         }
         if let Tag::Repeat { collection, filter, order, limit, group, empty } = &el.tag {
@@ -559,7 +567,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             if let Some(g) = group {
                 group_ok(&place, c, g, order.as_ref())?;
             }
-            shown_to_page(&place, page, c)?;
+            shown_to_page(&place, page, c, &Shows::Rows(filter.as_ref()))?;
         }
     }
     if let Some(feed) = &page.feed {
@@ -619,6 +627,19 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
         _ => return Ok(()),
     };
     if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
+}
+
+/// The condition of a hole that shows what holds it (`when`), of the value `found`. The sentence goes on from "only when".
+fn when_ok(page: &Page, found: &Field, by: &FilterBy) -> Result<(), String> {
+    match by {
+        FilterBy::Is(value) | FilterBy::IsNot(value) => literal_ok(&found.kind, value).map_err(|why| format!("it is a value it can't have: {why}")),
+        FilterBy::Value(name) if name == ASKING && page.access.is_anyone() => {
+            Err("it is whoever is signed in, and the page is for anyone: say who it is for".to_owned())
+        }
+        FilterBy::Value(name) if name == ASKING && found.kind == FieldKind::Person => Ok(()),
+        FilterBy::Value(name) if name == ASKING => Err(format!("it is whoever is signed in, and it is {} and not a person", kind_word(&found.kind))),
+        _ => Err(format!("its condition holds, which is one of is, isNot and the value {ASKING}")),
+    }
 }
 
 /// The filter of a repeat or total (`what`) of `c`: a field of it, and something it can be compared with. `at` is the page it stands on and what
@@ -711,7 +732,7 @@ fn total_ok(
         f.each().try_for_each(|f| filter_ok(Some((page, scope)), place, c, f, "total"))?;
     }
     sum_ok(place, c, sum)?;
-    shown_to_page(place, page, c)
+    shown_to_page(place, page, c, &Shows::Rows(filter))
 }
 
 /// A search of `c` (WC-38f): the fields are text, and the input is a text field of its own, alone in its name, in a form that sends to nothing.
@@ -783,7 +804,7 @@ fn select_rows_ok(site: &Site, page: &Page, place: &str, el: &Element, rows: &Se
     if el.children.iter().any(|c| !matches!(&c.tag, Tag::SelectOption { value } if value.is_empty())) {
         return fail(place, format!("a choice list offers rows of {collection:?}, so its only other option is one with an empty value"));
     }
-    shown_to_page(place, page, c)
+    shown_to_page(place, page, c, &Shows::Other)
 }
 
 /// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it, once they have
@@ -898,7 +919,7 @@ fn month_grid_ok(
             format!("the month grid links each row of {collection:?} to its item page, and the site has none: add a page that shows one row of it"),
         );
     }
-    shown_to_page(place, page, c)
+    shown_to_page(place, page, c, &Shows::Other)
 }
 
 /// A repeat of `c` grouped by `g`: by a required date field of `c`, ordered by that field if at all, under a heading of level 2 to 6.
@@ -943,8 +964,15 @@ fn group_ok(place: &str, c: &Collection, g: &RepeatGroup, order: Option<&RepeatO
     Ok(())
 }
 
+/// What a page shows of a collection: one row, the rows of a filter, or a value of any row.
+enum Shows<'a> {
+    Item,
+    Rows(Option<&'a RepeatFilter>),
+    Other,
+}
+
 /// A page that shows rows of `c` is at least as strict as `c.shown_to`, which must be set.
-fn shown_to_page(place: &str, page: &Page, c: &Collection) -> Result<(), BackendError> {
+fn shown_to_page(place: &str, page: &Page, c: &Collection, shows: &Shows<'_>) -> Result<(), BackendError> {
     let Some(shown_to) = &c.shown_to else {
         return fail(
             place,
@@ -962,5 +990,14 @@ fn shown_to_page(place: &str, page: &Page, c: &Collection) -> Result<(), Backend
             ),
         );
     }
-    Ok(())
+    let Access::Named { fields, role } = shown_to else { return Ok(()) };
+    let all = matches!(&page.access, Access::Role { name } if Some(name) == role.as_ref());
+    let mine = |f: &RepeatFilter| matches!(&f.by, FilterBy::Value(v) if v == ASKING) && fields.contains(&f.field);
+    match shows {
+        _ if all => Ok(()),
+        // `serve` judges the row when it is asked for.
+        Shows::Item => Ok(()),
+        Shows::Rows(Some(f)) if f.each().any(mine) => Ok(()),
+        _ => fail(place, format!("the rows of {:?} are shown only to {}: keep the ones where one of those is {ASKING}", c.name, who(shown_to))),
+    }
 }

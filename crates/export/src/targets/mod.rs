@@ -253,6 +253,7 @@ impl std::fmt::Display for PrivatePage {
             webcraft_model::Access::Anyone => "anyone".to_owned(),
             webcraft_model::Access::SignedIn => "signed-in people".to_owned(),
             webcraft_model::Access::Role { name } => format!("people with the role {name}"),
+            webcraft_model::Access::Named { fields, .. } => format!("the people named in {}", fields.join(" and ")),
         };
         write!(f, "page {:?} is for {who}, but a static export is open to everyone: only webcraft-cli serve keeps it private", self.page)
     }

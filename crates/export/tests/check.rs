@@ -133,7 +133,7 @@ fn a_link_with_only_blank_text_is_an_empty_link() {
 
 #[test]
 fn a_link_named_by_the_sites_data_is_not_an_empty_link() {
-    let body = vec![link_to("index", vec![Element::new(Tag::Hole { name: "title".into(), needed: false }, "")])];
+    let body = vec![link_to("index", vec![Element::new(Tag::Hole { name: "title".into(), needed: false, when: None }, "")])];
     assert!(!checked(body).iter().any(|p| matches!(p, Problem::EmptyLink { .. })));
 }
 

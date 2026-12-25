@@ -40,7 +40,7 @@ fn role(site: &Site, name: &str) -> Result<(), EditError> {
 
 /// The first flow or page, in words, whose `access` names the role `name`.
 fn access_naming(site: &Site, name: &str) -> Option<String> {
-    let names = |a: &Access| matches!(a, Access::Role { name: n } if n == name);
+    let names = |a: &Access| matches!(a, Access::Role { name: n } | Access::Named { role: Some(n), .. } if n == name);
     site.backend
         .flows
         .iter()
@@ -511,6 +511,11 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             {
                 field.name.clone_from(&to);
             }
+            for x in site.backend.collections.iter_mut().filter(|x| x.name == c) {
+                if let Some(Access::Named { fields, .. }) = &mut x.shown_to {
+                    fields.iter_mut().filter(|f| **f == from).for_each(|f| f.clone_from(&to));
+                }
+            }
             for page in site.pages.iter_mut().filter(|p| p.item.as_ref() == Some(&c)) {
                 page.title = page.title.replace(&format!("{{{from}}}"), &format!("{{{to}}}"));
             }
@@ -658,7 +663,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 r.clone_from(&to);
             }
             let rename = |access: &mut Access| {
-                if let Access::Role { name } = access
+                if let Access::Role { name } | Access::Named { role: Some(name), .. } = access
                     && *name == from
                 {
                     name.clone_from(&to);

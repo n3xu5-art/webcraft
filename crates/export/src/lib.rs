@@ -765,7 +765,9 @@ impl PageBuild<'_> {
             return None;
         }
         match &el.tag {
-            Tag::Hole { name, needed } => Some(ir::Data::Hole { name: name.clone(), needed: *needed }),
+            Tag::Hole { name, needed, when } => {
+                Some(ir::Data::Hole(Box::new(ir::HoleIr { name: name.clone(), needed: *needed, when: when.as_ref().map(fill::when) })))
+            }
             Tag::Total { .. } => Some(ir::Data::Total),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
