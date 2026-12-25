@@ -1458,6 +1458,35 @@ What the first third-party feature measured, and where the build settled what §
 
 17a first; each brief is written in full when the one before lands.
 
+### 15.9 Who gets to see the data (Nova, 2026-12-24, not built)
+
+`AS54` says how safe and usable a part is. It doesn't say in words the thing a person asks first: **who finds out about me?** Nova liked the idea of
+rating every catalogue item on that, and showing it on its label. It matters most for parts made by others, such as a card payment, which §41 says are never made
+or endorsed here: the label shows what the part is, and being listed is no recommendation.
+
+The label is one line, from the first of these that is true, worst first:
+
+| Label | When |
+|---|---|
+| **Not known** | It runs code nobody here can look into, and there is no record of a run. Never shown as if it were good |
+| **Tells others who you are** | Another party gets a name, a mail address, an account, or anything it could know the same person by on another site |
+| **Tells others what you do** | Another party gets what a person types, picks or buys |
+| **Others see you visit** | Another party is contacted at all, so it has the person's network address and the time |
+| **Only this site** | What a person gives is kept by the site's own server, and nobody else is contacted |
+| **Nobody** | It keeps nothing and contacts no one |
+
+- **Under the line, in the details:** each party by name, what it gets, and when: as the page opens, or only after the person presses something.
+- **What Webcraft works out by itself, first:**
+  - every address contacted, every cookie and stored key, and each form field that left for another address, all from the rating run in a real browser (§15.3);
+  - for a part of a back end, the addresses it was granted (§23) and which fields are wired into it, read from the file with nothing run.
+- **What only its maker can say** (how long a party keeps it, whom it passes it on to) is printed as the maker's claim, never as a finding, and never makes the line better.
+- **The run sees what is sent, never what is done with it after.** The label says "gets", not "misuses" and not "protects".
+- **Two marks beside it: "Made by",** with the maker's name, or "Webcraft" for our own; **and the date of the run,** since another party can change its side any day.
+- **A page's label is its worst part's,** as with the digits, and Problems names the part.
+
+It is one slice after the samples: `gets` in `rating.json`, written only by the run; the line in Insert, Properties, Problems and `list_widgets`; and a check that
+fails when a record and a run disagree.
+
 ## 16. Breadth before depth (Nova, 2026-12-03)
 
 "Expand features horizontally before getting too vertical on one slice." Three areas a person needs had
@@ -3696,8 +3725,12 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a to e); §39.6 is the rest |
 | 8 | A help desk | A queue, a state that changes, who has what | 3 | Built (`samples/helpdesk`) |
 | 9 | A tipline | The onion profile, sealing, a page for the people who read it, the offline machine | 4 | Built (`samples/tipline`) |
-| 10 | A shop | Stock, orders, a hosted checkout | 5 | After the payments design (ROADMAP, "Later") |
+| 10 | A shop | Stock, orders, paid in crypto by one buyer to one seller | 5 | After the payments design (§41) |
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
+| 12 | A forum over Tor | Threads and answers, counts kept by flows, moderation in the open, taking back what one wrote | 4 | Built (`samples/forum`), §39.10 |
+| 13 | A search engine | A search over many rows, a job the operator runs | 4 | Next; §39.10 |
+| 14 | A marketplace | Shops, orders, reviews, disputes, escrow | 5 | Up to the payment; §39.10 and §41 |
+| 15 | A VPN service's site | Accounts with devices, a limit on them, settings to copy | 4 | After 13; §39.10 |
 
 They are built in the order that finds the most missing pieces, not from the top: the CRM first, then 3, 4 and 8.
 
@@ -3903,14 +3936,40 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
-| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-41 (§42); the zine hasn't taken it up | The zine | It is repeated on each page |
-| 5 | Fields sized to be read and tapped without being told. Built since, in WC-40 (§41); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-41 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
+| 5 | Fields sized to be read and tapped without being told. Built since, in WC-40 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
+
+### 39.10 The big ones (Nova, 2026-12-24)
+
+Nova asked for samples that work like services with millions of people behind them: a marketplace, a search engine, a VPN service and a
+Dread-style forum. A sample is one site on one machine, so what it copies is **how the thing works, never its scale, its name or its look**.
+Each is invented from the start, and each says on its own pages what it doesn't do.
+
+| # | Sample | Works today | What Webcraft lacked or lacks | The sample's line |
+|---|---|---|---|---|
+| 12 | A forum, over Tor | Boards, threads, answers, a search, own words taken back, reports, a desk, a public log | A flow that counts by what it was given (built with it); blank text refused where a field must have some (built with it); rows of one second in the order they came (built with it); answers to answers; a page that differs by who reads it | No script, no email, no private messages. It says what it keeps |
+| 13 | A search engine | The search itself, a list of sites, asking to be added or taken off | Reading other sites. §23's `http` grant is a request a flow makes; gathering pages is a job the operator runs | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
+| 14 | A marketplace | Shops, listings, orders, reviews tied to an order, reports, a rule on what can't be sold | Pictures sent in by a visitor; an average; taking one from a stock; the payment (§41) | The order stops before the money until §41 is built, and says so |
+| 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices, the list of servers, the settings to copy | An address handed out to each device by the site itself; a file to download made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
+
+They are built in that order: the forum needs no design of its own, and the marketplace waits on one.
+
+**Decided for all four:**
+
+- **People's details stay out of the reach of whoever runs it, as far as the thing can work that way.** A forum's reports don't say who sent
+  them. A search is never written down. A VPN device is a name its owner chose and a public key. What the operator can still read is said in
+  the README, since a site that hides it is worse than one that says it.
+- **The rule on what isn't allowed is in the site,** on a page anyone can read, with a report button by everything a person can post and a role
+  for the people who act on it. Removing something writes a line in a public log: what was done and why, never whose it was.
+- **Gathering pages for the search engine is an operator's command,** `webcraft-cli gather`, not something a visitor can start. It reads the list
+  of sites from the site's own rows, asks each for `robots.txt` first and does as it says, waits between requests to one site, says who it is, and
+  writes rows. Someone who runs a site can ask to be left out, and a site that is out stays out. It is a slice of its own.
 
 ## 40. Parts that pages share (issue #217, WC-39, built 2026-12-24)
 
@@ -3954,7 +4013,168 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
   link looks is not something a file can say yet.
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
 
-## 41. Fields and buttons sized to be read and tapped (issue #217, WC-40, built 2026-12-24)
+## 41. Paying in crypto, and escrow (designed 2026-12-24 by C, not built; Nova reads it before anything touches real money)
+
+A marketplace is two strangers, one of whom has to go first. Escrow is the answer both eBay's kind and the crypto markets came to: the money
+waits in the middle until the goods are there. The markets that held it themselves also showed the danger. Whoever holds everyone's money can
+leave with it, lose it to a thief, or be made to hand it over. So this design starts from one rule:
+
+> **No one can take an order's money alone. Not the buyer, not the seller, not the mediator, not whoever runs the site, and not someone who
+> breaks into it.**
+
+**Crypto only.** Nova, 2026-12-24: "we don't touch fiat". Webcraft's own parts and samples take no card and no bank payment. From some time in 2027
+other people may offer catalogue parts that do. They are listed as made by them and rated (§15.9), never made or endorsed here.
+
+### 41.1 The three keys
+
+- **Each order has an address of its own that takes two signatures of three:** the buyer's, the seller's and a mediator's. Buyer and seller
+  agree on nearly every order, and then the mediator does nothing at all.
+- **The site has none of them.** It knows the three public keys, works out the address, watches it, and hands round a payment for people to
+  sign. It can stop working, or lie. It can't pay.
+- **People sign in their own wallet, never on the page.** A page that made or used a key would come from the server, so whoever holds the server
+  would hold the key. It would also need script, which an onion site hasn't got.
+- **The mediator's key is offline,** on the machine §28's sidecar runs on. A mediator who signs from the server would make a break-in enough to win
+  every dispute.
+- **A second mediator stands behind the first.** After 90 days the second one's key counts in place of the first's, and still only beside the
+  buyer's or the seller's. This is in the address itself, so it needs nobody's promise, and the two mediators can't pay
+  the money out between them: together they still count as one of the three.
+
+As a Bitcoin policy, with `B`, `S`, `M` and `M2` the four public keys and 12,960 blocks about 90 days:
+
+```
+thresh(2, pk(B), pk(S), or( pk(M), and( pk(M2), older(12960) ) ))
+```
+
+**What two people can still do together.** Any two of the three can pay the money out, so a mediator who sides with one party can rob the other.
+That is what a mediator is. The design makes it visible (every decision goes in the public log with its reason) and it lets a site name a mediator who isn't
+its owner. It doesn't make it impossible, and the sample says so on the page where a person chooses to buy.
+
+**What a site that lies could do.** It could show an address made from keys that are all its own. So before paying, the buyer's wallet works the
+address out again from the public keys, and the page says how to compare: your own key is among them, the mediator's is the one printed on the mediator's
+own page elsewhere, and the seller's is the one from their earlier orders. A wallet that can't do this can't protect the buyer from the site,
+and the page says that too.
+
+### 41.2 An order's life
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: the buyer orders, the seller's stock is held
+    Waiting --> Dropped: nothing paid in time
+    Waiting --> Paid: the whole amount is in, and confirmed
+    Paid --> Shipped: the seller says so
+    Paid --> Disputed: either asks
+    Shipped --> Received: the buyer says so
+    Shipped --> Disputed: either asks
+    Received --> Settled: buyer and seller sign, all to the seller
+    Disputed --> Settled: buyer and seller agree after all, in any split
+    Disputed --> Settled: the mediator decides, and the one it favours signs too
+    Paid --> Settled: the seller went silent, all to the buyer
+    Shipped --> Settled: the buyer went silent, all to the seller
+```
+
+Each step is a row that is added and never changed: what happened, when, and by which of the three. Buyer, seller and mediator read the same list.
+
+| Moment | What the site does | Who has to act |
+|---|---|---|
+| **Ordered** | Holds the stock, fixes the price in the coin itself, shows the address, seals the buyer's postal address to the seller (§27) | The buyer pays within a day |
+| **Paid in** | Counts it only after the operator's number of confirmations, more for a larger amount | The seller ships |
+| **Too little** | Says how much is missing. When the day is over, offers it all back | The buyer pays the rest, or signs the refund with the seller |
+| **Too much** | Goes on, and gives back what is over when the order is settled | Nobody |
+| **Paid late** | The order was dropped, so it offers a refund, or goes on if the seller still has the thing | The seller chooses, and signs |
+| **Shipped** | Starts the buyer's clock | The buyer says it came, or that it didn't |
+| **Received** | Prepares the payment to the seller | The buyer signs, then the seller, who sends it |
+| **Disputed** | Stops every clock, and opens a page only the three can read | Both say what happened. The mediator decides |
+| **Partial refund** | Prepares one payment with two parts, in any split | Any two of the three sign the same split |
+| **Settled** | Sees the payment in the chain, opens the review, and removes the postal address 30 days later | Nobody |
+
+**When someone goes silent.** The site can't pay by itself, so nothing "releases itself". A clock that runs out tells the mediator, who signs with
+whoever is still there. These are the operator's to change, and the order shows them in dates before the buyer pays:
+
+| Silent | After | What happens |
+|---|---|---|
+| Buyer, before paying | 1 day | The order is dropped and the stock goes back |
+| Seller, paid and not shipped | 7 days | Mediator and buyer sign: all back to the buyer |
+| Buyer, shipped and not a word | 21 days, with two reminders on the site | Mediator and seller sign: all to the seller |
+| One side of a dispute | 7 days after being asked | The mediator decides on what the other said |
+| The mediator | 90 days after the money came in | The second mediator's key counts from then on |
+| Buyer and seller both | No limit | The money stays where it is. Either can come back |
+
+**When a key is lost:**
+
+| Lost | What still works |
+|---|---|
+| One of the three | The other two sign. An order that would have needed no one needs the mediator now |
+| The mediator's | Buyer and seller settle as always. Disputes wait for the second mediator |
+| Two, one of them the mediator's | The money waits for the 90 days, then the one who is left and the second mediator can sign |
+| The buyer's and the seller's | Nobody can move it, ever. The page says so where each makes their key, and asks each to prove their copy works before the first order |
+
+**Where the money may go** is fixed when the order is made: one address for the buyer and one for the seller. A change after that is shown to all three, and
+a payment that goes anywhere else is refused before anyone is asked to sign it. This is the usual way to steal from an escrow without a key.
+
+**What it costs.** The network's fee comes out of the payment when it is settled, and the page shows it before the buyer pays. An order worth less
+than about twenty times that fee is refused, since a dispute would eat it. A mediator's share is the operator's to set, is the same whoever wins, and is
+nothing in the sample.
+
+### 41.3 What the site has to have
+
+- **A node of the operator's own,** on the same machine or beside it, that only watches. Asking someone else's server about an address tells them of the
+  order. §23 refuses a request to a private address, so this needs one narrow grant: one named local service, set by the operator and never by the site file.
+- **A kind of field for an amount of a coin,** counted in its smallest unit. `number` is a floating-point value, which isn't fit for money.
+- **Nodes, each doing one thing, none holding a secret:** the address for three keys; what has arrived there; a payment to sign; whether the signatures that came back
+  are right for exactly that payment; sending it.
+- **Nothing written here by hand that decides who gets paid.** The address, the payment and the checks come from the Bitcoin project's own Rust libraries
+  (`bitcoin`, `miniscript`), checked against their published examples, and against Bitcoin Core on a private test chain in CI.
+
+### 41.4 Which coin
+
+| | Bitcoin | Monero |
+|---|---|---|
+| Two of three | A rule in the address, in use since 2012 | Made by the three wallets together, in several rounds, before the buyer can pay |
+| The mediator | Needs to do nothing unless there is a dispute | Has to take part in setting up every order |
+| A second mediator after 90 days | In the address | Not possible: the coin has no such rule |
+| How sure it is | Widely used and studied | Its own documentation calls it experimental, warns that money can be stuck, and that a bad member of the group could in the worst case take it |
+| Who can see it | Everyone, for ever: the amount, and that it was an escrow | Only the three |
+
+The roadmap has Monero first, for plain payments, and that stands: one buyer paying one seller needs none of this. **For escrow the design takes Bitcoin first and
+Monero after it,** marked experimental for as long as Monero's own people say so. That gives up privacy for money that can't get stuck, which is
+a choice about values as much as about code, so it is Nova's to confirm.
+
+### 41.5 The law
+
+This is written down, not advice. Holding other people's money, or deciding who gets it, is licensed work in many places, and what counts
+as holding it differs. The United States' 2019 guidance (FinCEN) says that someone who only adds a second signature at the owner's request doesn't have "total
+independent control" of the money, and that such a provider isn't by that alone a money transmitter. It doesn't speak for a mediator who decides disputes, for a
+state's own rules, or for any other country. So:
+
+- the README and the page that switches payments on say that running an escrow or mediating for others can need a licence, and that whoever runs the site
+  has to ask someone who knows the law where they are;
+- **n3xu5 itself should run none of this for other people** before its own counsel has said that it may.
+
+Read for this section: [Monero's page on multisignature](https://docs.getmonero.org/multisignature/); Goldfeder and others,
+[Escrow protocols for cryptocurrencies](https://www.cs.princeton.edu/~arvindn/publications/cryptocurrency-escrow.pdf), which names what two of
+three can't stop (a mediator who sides with one party, or won't answer); and
+[Coin Center on the 2019 guidance](https://coincenter.org/fincens-new-cryptocurrency-guidance-matches-coin-center-recommendations/), which quotes it.
+
+### 41.6 Test coins only, and the order it is built in
+
+**The site file can name only a test network,** and `serve` refuses the real one. Lifting that is a change of its own, made after Nova has read this section
+and said yes, and after someone outside the project has tried to break it.
+
+- **WC-40a:** the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
+- **WC-40b:** the amount field, the address for three keys, and the wallet's own check of it. No network at all.
+- **WC-40c:** the watching node and its grant, on a private chain in CI: paid, too little, too much, late, and a chain that changes its mind.
+- **WC-40d:** settling: the payment, both signatures, the refusals, every row of the tables above as a test.
+- **WC-40e:** the mediator's side in the sidecar.
+- **WC-40f:** Monero, on its own test network.
+
+### 41.7 Nova's to decide
+
+1. **Bitcoin or Monero first for escrow.** The design says Bitcoin (§41.4).
+2. **Who may mediate.** The design lets a site's owner do it and asks them to name themselves. The stricter rule is that an owner never may.
+3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
+   and invites one who isn't to say nothing.
+
+## 42. Fields and buttons sized to be read and tapped (issue #217, WC-40, built 2026-12-24)
 
 A browser draws a field 21 pixels tall, in 13-pixel letters. A finger misses it, and an iPhone zooms the page in when one is tapped, since its letters
 are under 16 pixels. Every sample with a form set the height, the font size and the button's padding of every field by hand, and a person who
@@ -3983,7 +4203,7 @@ starts from Insert › Field got none of it.
 - **A site already out** looks different once it is exported or published again, where its fields had no size.
 - The nine catalogue entries whose files changed were rated again, in Chromium 158. Each came out as it was.
 
-## 42. A list in a menu (issue #217, WC-41, built 2026-12-24)
+## 43. A list in a menu (issue #217, WC-41, built 2026-12-24)
 
 A menu is a list of links in a `nav`, which is what a screen reader counts for a person who can't see how long it is. A browser draws a bullet before
 each, indents them all, and WebCraft had no way to say otherwise. So most samples have no list in their menu, and the CRM's, which does, had bullets

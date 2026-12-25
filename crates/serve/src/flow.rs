@@ -416,10 +416,18 @@ impl<'a> Run<'a> {
                 self.put(id, "items", Value::List(ids.into_iter().map(Value::Text).collect()));
             }
             NodeKind::Total { collection, filter, sum } => {
-                let wanted = crate::render::wanted(filter.as_ref(), &BTreeMap::new(), &BTreeMap::new(), None, self.today)
-                    .ok_or_else(|| fault(id, "it doesn't know the day"))?;
-                let (db, tx) = self.tx(id).await?;
-                let total = db.total(Some(tx), collection, &wanted, sum.as_deref()).await.map_err(|f| db_stop(id, f))?;
+                let given = node.inputs.keys().filter_map(|name| Some((name.clone(), self.input(node, name)?))).collect();
+                if self.today.is_none() {
+                    return Err(fault(id, "it doesn't know the day"));
+                }
+                // As on a page: a filter whose value is missing finds no row, never every row.
+                let total = match crate::render::wanted(filter.as_ref(), &given, &BTreeMap::new(), None, self.today) {
+                    Some(wanted) => {
+                        let (db, tx) = self.tx(id).await?;
+                        db.total(Some(tx), collection, &wanted, sum.as_deref()).await.map_err(|f| db_stop(id, f))?
+                    }
+                    None => 0.0,
+                };
                 self.put(id, "total", Value::Number(total));
             }
             NodeKind::Text { text } => {

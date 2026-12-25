@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
-use crate::backend::{BackendError, fields_ok, literal_ok};
+use crate::backend::{BackendError, fields_ok, literal_ok, name_ok};
 use crate::{
     Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, Literal, NodeKind, Page, Response, SelectRows, Site, Tag, assignable,
     inputs_of, kind_word, text_parts,
@@ -77,7 +77,8 @@ impl RepeatFilter {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FilterBy {
-    /// An input of the page; on an item page, a field of its row, or `id`; on a page that isn't for anyone, [`ASKING`].
+    /// An input of the page; on an item page, a field of its row, or `id`; on a page that isn't for anyone, [`ASKING`]. In a flow's total, an input
+    /// of the node.
     Value(String),
     /// This value, whatever the page (WC-38e).
     Is(Literal),
@@ -648,7 +649,12 @@ fn filter_ok(at: Option<(&Page, &Scope<'_>)>, place: &str, c: &Collection, f: &R
         FilterBy::Value(value) => value,
     };
     let Some((page, scope)) = at else {
-        return fail(place, format!("{of} filters by {value:?} of a page, and a flow has none: write the value here"));
+        // In a flow it names an input of the node, whose kind is judged where it is wired ([`filter_inputs`]).
+        return match name_ok("input name", value) {
+            Err(why) => fail(place, format!("{of} filters by {value:?}, an input of the node: {why}. Wire a value such as person.id into it")),
+            Ok(()) if matches!(field.kind, FieldKind::List { .. }) => fail(place, format!("{of} can't filter by {:?}, a list", f.field)),
+            Ok(()) => Ok(()),
+        };
     };
     if value == ASKING {
         if page.access.is_anyone() {
@@ -673,6 +679,19 @@ fn filter_ok(at: Option<(&Page, &Scope<'_>)>, place: &str, c: &Collection, f: &R
         return fail(place, format!("{of} filters {} {:?} by {by}, which is {}", kind_word(&field.kind), f.field, kind_word(&kind)));
     }
     Ok(())
+}
+
+/// The inputs of a flow's total of `c`: each value its filters name, with the field it is compared with. A name given twice is the first's.
+pub(crate) fn filter_inputs<'a>(c: &'a Collection, filter: Option<&'a RepeatFilter>) -> Vec<(&'a str, &'a Field)> {
+    let mut inputs: Vec<(&str, &Field)> = Vec::new();
+    for f in filter.into_iter().flat_map(RepeatFilter::each) {
+        if let (FilterBy::Value(name), Some(field)) = (&f.by, c.field(&f.field))
+            && !inputs.iter().any(|(n, _)| n == name)
+        {
+            inputs.push((name, field));
+        }
+    }
+    inputs
 }
 
 /// A total (WC-38e): of a collection the page may show, over rows its filter can find, of a number.
@@ -767,7 +786,8 @@ fn select_rows_ok(site: &Site, page: &Page, place: &str, el: &Element, rows: &Se
     shown_to_page(place, page, c)
 }
 
-/// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it.
+/// A link to a row (WC-38b): `to` is an item page of the collection `row` is a row of, and whoever sees the link may open it, once they have
+/// signed in if that is all it asks: `serve` brings them back to the row.
 fn row_link_ok(site: &Site, page: &Page, scope: &Scope<'_>, to: &str, row: &str) -> Result<(), String> {
     let link = format!("the link to the page {to:?}");
     let kind = direct(scope, row).map_err(|why| format!("{link}, for the row {row:?}: it {why}"))?.kind;
@@ -777,7 +797,8 @@ fn row_link_ok(site: &Site, page: &Page, scope: &Scope<'_>, to: &str, row: &str)
     let Some(target) = site.pages.iter().find(|p| p.slug == to && p.item.as_ref() == Some(collection)) else {
         return Err(format!("{link} is for a row of {collection:?}, and no page {to:?} shows one row of it"));
     };
-    if !at_least_as_strict(&page.access, &target.access) {
+    let after_sign_in = page.access.is_anyone() && target.access == Access::SignedIn;
+    if !after_sign_in && !at_least_as_strict(&page.access, &target.access) {
         return Err(format!("{link} is seen by {}, and that page is only for {}", who(&page.access), who(&target.access)));
     }
     Ok(())

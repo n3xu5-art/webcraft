@@ -1796,7 +1796,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "How many rows there are, or what a number field of theirs comes to. Its filters take no value of a page. The output is total, a number.",
+          "description": "How many rows there are, or what a number field of theirs comes to. A filter's value is an input of the node: {\"field\": \"thread\", \"value\": \"thread\"} counts the replies of the thread wired into thread. A value that is missing finds no rows. The output is total, a number.",
           "properties": {
             "collection": {
               "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows are counted.",
@@ -2709,7 +2709,7 @@
               "type": "string"
             },
             "value": {
-              "description": "An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone.",
+              "description": "An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone. In a flow's total, the name of an input of the node, which a value is wired into.",
               "type": "string"
             }
           },

@@ -195,7 +195,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             "rowFilter",
             one_of(vec![
                 obj(
-                    json!({"field": backend_name("A field of the collection."), "value": string("An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone."), "and": nullable(def("rowFilter"))}),
+                    json!({"field": backend_name("A field of the collection."), "value": string("An input of the page; on an item page, id or a field of its row. person.id is whoever is signed in, for a person field, on a page that isn't for anyone. In a flow's total, the name of an input of the node, which a value is wired into."), "and": nullable(def("rowFilter"))}),
                     &["field", "value"],
                     "Keeps the rows whose field equals that value, and that pass and's filter too, if there is one.",
                 ),
@@ -1094,7 +1094,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                         "sum": nullable(backend_name("A number field of the collection to add up. Left out: how many rows there are.")),
                     }),
                     &["collection"],
-                    "How many rows there are, or what a number field of theirs comes to. Its filters take no value of a page. The output is total, a number.",
+                    "How many rows there are, or what a number field of theirs comes to. A filter's value is an input of the node: {\"field\": \"thread\", \"value\": \"thread\"} counts the replies of the thread wired into thread. A value that is missing finds no rows. The output is total, a number.",
                 ),
                 typed(
                     "text",

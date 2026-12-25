@@ -1,4 +1,4 @@
-//! Fields and buttons are big enough to read and tap with no size of their own (`docs/design.md` §41): by one set of rules, which every class
+//! Fields and buttons are big enough to read and tap with no size of their own (`docs/design.md` §42): by one set of rules, which every class
 //! wins over, in the plain stylesheet and in Tailwind's input.
 
 use webcraft_export::tailwind::input_css;
