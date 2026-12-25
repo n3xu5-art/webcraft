@@ -29,7 +29,9 @@ fn skipped(sheet: &Sheet) -> Vec<(&str, &str)> {
 fn the_golden_sheet_reads_rule_by_rule_with_its_media() {
     let sheet = read(&golden("style.css"));
     assert!(!sheet.truncated);
-    assert_eq!(skipped(&sheet), [("*::before", "pseudo-element"), ("*::after", "pseudo-element")]);
+    // The menu's rules are among them: the import knows them as WebCraft's own by their words, and says nothing of them.
+    let menu = [("nav ul", "combinator"), ("nav ol", "combinator"), (":where(nav a[aria-current=\"page\"])", "pseudo-class")];
+    assert_eq!(skipped(&sheet), [&[("*::before", "pseudo-element"), ("*::after", "pseudo-element")][..], &menu].concat());
     // Each rule's selectors, in source order, then its media.
     let shown: Vec<(String, Media)> = sheet
         .rules
