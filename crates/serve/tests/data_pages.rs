@@ -403,7 +403,7 @@ async fn a_link_is_drawn_with_an_address_only_if_it_passes_the_rule() {
         ("backslash", "/\\evil"),
         ("leading space", " https://x"),
         ("data", "data:text/html,<script>alert(1)</script>"),
-        ("plain http", "http://insecure.test/"),
+        ("an onion", "http://onion.test/"),
         ("newline", "/ok\n//evil.test"),
         ("tab", "/\t/evil.test"),
         ("not a url", "https://"),
@@ -420,23 +420,14 @@ async fn a_link_is_drawn_with_an_address_only_if_it_passes_the_rule() {
     let allowed = |name: &str| shown.iter().find(|(t, _)| *t == name).and_then(|(_, l)| *l);
     assert_eq!(allowed("good path"), Some("/post/abc?x=1&amp;y=&quot;2&quot;"));
     assert_eq!(allowed("good https"), Some("https://example.org/a?b=1&amp;c=2"));
-    for refused in [
-        "javascript",
-        "protocol relative",
-        "backslash",
-        "leading space",
-        "data",
-        "plain http",
-        "newline",
-        "tab",
-        "not a url",
-        "uppercase scheme",
-        "empty",
-    ] {
+    assert_eq!(allowed("an onion"), Some("http://onion.test/"));
+    for refused in
+        ["javascript", "protocol relative", "backslash", "leading space", "data", "newline", "tab", "not a url", "uppercase scheme", "empty"]
+    {
         assert_eq!(allowed(refused), None, "{refused}");
     }
     let text = r.text().to_lowercase();
-    for never in ["javascript:", "//evil", "\\evil", "data:text", "http://insecure"] {
+    for never in ["javascript:", "//evil", "\\evil", "data:text"] {
         assert!(!text.contains(never), "{never} is in the page: {text}");
     }
     let log = s.log();

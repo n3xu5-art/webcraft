@@ -251,6 +251,52 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror
     Ok(ExitCode::SUCCESS)
 }
 
+/// `gather`: the pages of the sites a collection lists, kept as rows. A site that can't be read is said and passed over.
+pub fn gather(site_file: &Path, data: &Path, pages: &str, most: usize, wait: f64, about: Option<String>, near: bool) -> Outcome {
+    use webcraft_check::{Gather, Gathered};
+    use webcraft_serve::gathered::{Page, keep, sites};
+    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    let apart = std::time::Duration::try_from_secs_f64(wait).map_err(|_| "--wait is a number of seconds".to_owned())?;
+    let how = Gather { most, apart, about: about.map(|a| plain(&a)), near };
+    let all = sites(&site, data, pages).map_err(|e| e.to_string())?;
+    if !all.iter().any(|(.., listed)| *listed) {
+        say("no site is listed to read")?;
+    }
+    for (id, address, listed) in all {
+        // A site that isn't listed has nothing to keep, and so whatever was kept of it goes.
+        let found = if listed { webcraft_check::gather(&address, &how) } else { Ok(Gathered::default()) };
+        let found = match found {
+            Ok(found) => found,
+            Err(why) => {
+                say(&plain(&why))?;
+                continue;
+            }
+        };
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let of: Vec<Page<'_>> =
+            found.pages.iter().map(|p| Page { address: &p.address, title: &p.title, opening: &p.opening, words: &p.words }).collect();
+        let kept = keep(&site, data, pages, &id, &of, found.whole(), &now).map_err(|e| e.to_string())?;
+        if !listed && kept.removed == 0 {
+            continue;
+        }
+        let mut said = format!("{}: {} new, {} read again, {} removed", plain(&address), kept.added, kept.again, kept.removed);
+        for (n, what) in [
+            (found.declined, "asked not to be kept"),
+            (kept.refused, "had no place in the collection"),
+            (found.failed, "couldn't be read, so none was removed"),
+        ] {
+            if n > 0 {
+                said.push_str(&format!("; {n} {what}"));
+            }
+        }
+        if found.more {
+            said.push_str("; it has more pages than --most lets be read, so none was removed");
+        }
+        say(&said)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `rows`: a collection's rows out to a CSV file and in from one.
 pub fn rows(site_file: &Path, data: &Path, action: crate::RowsAction) -> Outcome {
     use crate::RowsAction;

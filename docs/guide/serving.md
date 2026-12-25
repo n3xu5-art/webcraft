@@ -227,7 +227,8 @@ script runs, so it works without JavaScript and under the onion profile. A stati
 - **Searching** (WC-38f). Put a form on the page with a text input and a submit button, and no action and no flow. Then a filter that
   `finds` keeps the rows with what was typed there: `{"field": "name", "finds": {"input": "find", "also": ["company"]}}`. Each word typed must start a
   word in one of those fields; capitals and accents don't count, and an empty box keeps every row. A total with the same filter says how many
-  were found. What is typed is in the page's address, so it is in the browser's history and in the log of anything in front of `serve` that keeps one.
+  were found. With no `order` on the repeat, the best match comes first: where the words are said most, in the fewest other words, and eight times
+  more so in `field` than in the fields of `also`. What is typed is in the page's address, so it is in the browser's history and in the log of anything in front of `serve` that keeps one.
 - **When there is nothing** (WC-38e). A repeat's `empty` is a line of words for no rows. A hole that is `needed` leaves out the paragraph it stands
   in when it has no value, so "Phone:" isn't drawn with no number after it.
 - **Choosing a row** (WC-38d). A choice list with `rows` offers every row of a collection by one of its fields: it sends the row's id, so the
@@ -262,7 +263,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   site's language (`January 8, 2027`), and a date and time on the clock of the site's `timeZone`, in a `time` element whose `datetime` is the
   stored value. A form's field that starts `from` a date still takes the stored value. A link whose address is a hole is
   drawn with an `href` only if the value is a path on the site (starts with `/`, not `//`, no backslash, space or control character, at most
-  2048 bytes) or an `https://` address that parses; anything else, `javascript:` and `http:` included, draws the link without an `href` and
+  2048 bytes) or an `https://` or `http://` address that parses; anything else, `javascript:` included, draws the link without an `href` and
   logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in
   the `--assets` folder); anything else draws no `src`.
 - **Limits.** A page is cut short at 1 MiB and says so; the rows left are behind the More link. A request has 2 seconds to read its rows
@@ -295,6 +296,24 @@ happen, and keep a copy of `site.db`: there is no undo.
 A cell that a spreadsheet would run as a formula, such as one that starts with `=` or `+`, is saved with a `'` before it, and `import` takes it off
 again. A spreadsheet can change what it opens: long numbers lose their last digits and phone numbers the zero they start with, unless you
 open the file with every column as text.
+
+## Reading other sites into a search
+
+`webcraft-cli gather site.webcraft pages --data DIR --about https://your-search.example.org/about.html` reads the pages of the sites that a collection lists, and
+keeps their words as rows, so that a search on your site finds them (WC-41). Run it by hand or from the machine's own timer. `samples/finder` is a site made for it.
+
+- **What it needs.** The collection it fills (`pages` here) has `site`, a reference to the collection of sites; `address`, a `url`, best made `unique`; `title`, a
+  `text`; and `words`, a `longText`. It also fills `opening`, a `text` with what the page says it is about or how it begins, and `seen`, a `dateTime`, if they are there. The collection of
+  sites has `address`, a `url`, and `listed`, a `bool`.
+- **What it reads.** The pages a site's sitemap names, or else the ones its links lead to, on that site and under the folder of its address. What is kept is what
+  a person reads in `main`, or in the page without its header, menu and footer. Text past what a field holds is cut.
+- **What it leaves out.** What `robots.txt` refuses to `WebCraft` or to everyone; a page that says `noindex`, in a `robots` meta tag or in `X-Robots-Tag`; and where a link or page
+  says `nofollow`. If `robots.txt` can't be read, nothing is.
+- **How it reads.** One request at a time, two seconds apart (`--wait`) or as far apart as the site's `Crawl-delay` says, up to ten seconds; at most 200 pages of a site (`--most`). It
+  says that it is WebCraft, and the address you give with `--about`.
+- **What goes.** A page that isn't there any more, once the whole site was read with no fault; and every page of a site that isn't `listed`.
+- **Your own network is out of reach.** A name that leads to this machine or a private network is refused, so nobody who gets a site listed can have your router's
+  pages read out. `--near` allows it.
 
 ## Limits
 

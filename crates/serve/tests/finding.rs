@@ -199,3 +199,30 @@ async fn the_index_follows_the_rows_and_the_site_and_keeps_nothing_that_was_remo
     assert_eq!(sql(&data, "SELECT id FROM people").await.len(), 5);
     s.stop().await;
 }
+
+#[tokio::test]
+async fn with_no_order_of_its_own_a_search_puts_the_best_match_first_and_goes_on_from_there() {
+    let data = folder("best");
+    let s = serve(&SITE.replace(r#""order": {"field": "name"}, "#, ""), &data).await;
+    for (id, (name, note)) in [
+        ("Al", "a lamp among a great many other words that are here to make this longer than the rest of them"),
+        ("Bo", "a lamp"),
+        ("Cy Lamp", "nothing"),
+        ("Di", "a lamp, a lamp and a lamp"),
+        ("Ed", "no light"),
+        // As good as Bo's: of two alike, the newer comes first.
+        ("Fay", "a lamp"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add(&data, id, (name, note, "")).await;
+    }
+    // Two at a time, so this also follows the links to the rest.
+    assert_eq!(found(&s, "lamp").await, "Cy Lamp, Di, Fay, Bo, Al");
+    assert_eq!(found(&s, "").await, "Fay, Ed, Di, Cy Lamp, Bo, Al", "newest first when nothing is asked");
+    // A cursor of a row that isn't found any more goes on to nothing, not to everything.
+    let html = page(&s, &format!("/?find=lamp&after={:032x}", 4)).await;
+    assert!(html.contains("Nobody."), "{html}");
+    s.stop().await;
+}

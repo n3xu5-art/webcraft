@@ -18,6 +18,7 @@
 //! reading one would take a certificate parser this workspace does not have. The report says so rather than guessing.
 
 mod fetch;
+mod gather;
 mod report;
 mod robots;
 mod status;
@@ -27,6 +28,7 @@ use std::time::Duration;
 
 pub use fetch::user_agent;
 use fetch::{Fetcher, MAX_REDIRECTS, Method, Reply};
+pub use gather::{Gather, Gathered, Kept, gather};
 pub use report::{Broken, Certificate, CertificateState, FORMAT, PageReport, Report, RobotsState, Source, Summary};
 pub use robots::Robots;
 pub use status::{FlowCounts, MAX_ENTRIES, OUTBOX_LIMIT, STATUS_PATH, ServedStatus, StatusV1, fetch_status, outbox_limit, read_status, status_url};
@@ -131,6 +133,8 @@ struct Followed {
 
 struct Run {
     fetcher: Fetcher,
+    /// The least time between two requests, when `robots.txt` asks for no more.
+    apart: Option<Duration>,
     external: bool,
     start_origin: String,
     robots: HashMap<String, Robots>,
@@ -163,6 +167,7 @@ impl Run {
     fn new(options: Options, start: &Url) -> Run {
         Run {
             fetcher: Fetcher::new(),
+            apart: None,
             external: options.external,
             start_origin: origin(start),
             robots: HashMap::new(),
@@ -289,13 +294,13 @@ impl Run {
         let mut redirects = 0;
         let mut before = Duration::ZERO;
         loop {
-            let mut delay = None;
+            let mut delay = self.apart;
             if respect {
                 let robots = self.robots_for(&url);
                 if !robots.allowed(&target(&url)) {
                     return Followed { url, redirects, before, end: End::Refused };
                 }
-                delay = robots.delay;
+                delay = delay.max(robots.delay);
             }
             let reply = match self.fetcher.once(method, &url, cap, delay) {
                 Ok(reply) => reply,

@@ -4,6 +4,8 @@
 use std::io::Read as _;
 use std::time::{Duration, Instant};
 
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use url::Url;
 
 /// The most time one request may take, redirects not included: connecting, the answer and reading it.
@@ -34,6 +36,8 @@ pub struct Reply {
     pub status: u16,
     pub content_type: Option<String>,
     pub location: Option<String>,
+    /// What `X-Robots-Tag` says: rules for keeping the page, which `robots.txt` has no words for.
+    pub robots_tag: Option<String>,
     pub body: Vec<u8>,
     /// The body is longer than the limit read.
     pub truncated: bool,
@@ -51,19 +55,47 @@ pub fn user_agent() -> String {
     format!("WebCraft/{} (webcraft-cli check)", env!("CARGO_PKG_VERSION"))
 }
 
+/// Finds a name's addresses and keeps to the public ones, so a stranger's site can't have a page of this machine's or this network's read.
+#[derive(Debug)]
+struct Outside(DefaultResolver);
+
+impl Resolver for Outside {
+    fn resolve(&self, uri: &ureq::http::Uri, config: &ureq::config::Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = self.0.resolve(uri, config, timeout)?;
+        if found.iter().all(|a| webcraft_model::is_public(a.ip())) {
+            Ok(found)
+        } else {
+            Err(ureq::Error::Other("its address is on a private network".into()))
+        }
+    }
+}
+
 impl Fetcher {
     pub fn new() -> Fetcher {
+        Fetcher { agent: ureq::Agent::new_with_config(Self::config(user_agent()).build()), last: None }
+    }
+
+    /// For [`crate::gather`]: it says who gathers, and unless `near` it reaches only addresses of the internet at large, itself and not
+    /// through a proxy, which would look names up elsewhere.
+    pub fn gathering(agent: String, near: bool) -> Fetcher {
+        let config = Self::config(agent);
+        let agent = if near {
+            ureq::Agent::new_with_config(config.build())
+        } else {
+            ureq::Agent::with_parts(config.proxy(None).build(), DefaultConnector::default(), Outside(DefaultResolver::default()))
+        };
+        Fetcher { agent, last: None }
+    }
+
+    fn config(user_agent: String) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
         let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        let agent = ureq::Agent::config_builder()
+        ureq::Agent::config_builder()
             .tls_config(tls)
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
             .timeout_global(Some(TIMEOUT))
-            .user_agent(user_agent())
-            .build()
-            .new_agent();
-        Fetcher { agent, last: None }
+            .user_agent(user_agent)
     }
 
     /// One request, no redirect followed: waits out `delay` since the last request, sends it, and reads at most `cap` bytes of the
@@ -90,6 +122,7 @@ impl Fetcher {
         let status = response.status().as_u16();
         let content_type = header("content-type", 200);
         let location = header("location", MAX_LOCATION);
+        let robots_tag = header("x-robots-tag", 200);
         let mut body = Vec::new();
         let mut truncated = false;
         if method == Method::Get && cap > 0 {
@@ -100,7 +133,7 @@ impl Fetcher {
                 truncated = true;
             }
         }
-        Ok(Reply { status, content_type, location, body, truncated, ttfb, total: started.elapsed() })
+        Ok(Reply { status, content_type, location, robots_tag, body, truncated, ttfb, total: started.elapsed() })
     }
 }
 

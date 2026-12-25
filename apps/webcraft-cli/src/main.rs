@@ -399,6 +399,28 @@ enum Command {
         #[command(subcommand)]
         action: RowsAction,
     },
+    /// Read the pages of the sites that a collection lists, so that a search on the site finds them (WC-41). It reads slowly, does as each site's robots.txt says, keeps no page that asks not to be kept, and removes the pages that are gone or whose site isn't listed any more. Run it by hand or from the machine's own timer; a server may be running
+    Gather {
+        /// The .webcraft file of the site with the search
+        site: PathBuf,
+        /// The collection the pages go in: its field `site` refers to the collection that lists the sites
+        pages: String,
+        /// The folder the site is served with (its site.db holds the rows)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        /// The most pages asked of one site
+        #[arg(long, default_value_t = 200, value_name = "N")]
+        most: usize,
+        /// The least number of seconds between two requests; a site can ask for longer
+        #[arg(long, default_value_t = 2.0, value_name = "SECONDS")]
+        wait: f64,
+        /// Your page about this search, sent to each site so that the people who run it can find out who is reading and how to be left out
+        #[arg(long, value_name = "URL")]
+        about: Option<String>,
+        /// Also read sites on this machine and its network. Anyone who can search will then read what they say
+        #[arg(long)]
+        near: bool,
+    },
     /// List, retry and drop the messages between services that gave up (WC-26b), working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     Messages {
         /// The .webcraft file whose services say where each outbox is
@@ -493,6 +515,7 @@ fn main() -> ExitCode {
         },
         Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
         Command::Rows { site, data, action } => run::rows(&site, &data, action),
+        Command::Gather { site, pages, data, most, wait, about, near } => run::gather(&site, &data, &pages, most, wait, about, near),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Parcel { action } => run::parcel(action),
         Command::Outline { action } => run::outline(action),

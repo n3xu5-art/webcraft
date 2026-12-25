@@ -3728,7 +3728,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 10 | A shop | Stock, orders, paid in crypto by one buyer to one seller | 5 | After the payments design (§41) |
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
 | 12 | A forum over Tor | Threads and answers, counts kept by flows, moderation in the open, taking back what one wrote | 4 | Built (`samples/forum`), §39.10 |
-| 13 | A search engine | A search over many rows, a job the operator runs | 4 | Next; §39.10 |
+| 13 | A search engine | A search with the best match first, pages of other sites gathered by a job the operator runs | 4 | Built (`samples/finder`), §39.10 |
 | 14 | A marketplace | Shops, orders, reviews, disputes, escrow | 5 | Up to the payment; §39.10 and §41 |
 | 15 | A VPN service's site | Accounts with devices, a limit on them, settings to copy | 4 | After 13; §39.10 |
 
@@ -3954,7 +3954,7 @@ Each is invented from the start, and each says on its own pages what it doesn't 
 | # | Sample | Works today | What Webcraft lacked or lacks | The sample's line |
 |---|---|---|---|---|
 | 12 | A forum, over Tor | Boards, threads, answers, a search, own words taken back, reports, a desk, a public log | A flow that counts by what it was given (built with it); blank text refused where a field must have some (built with it); rows of one second in the order they came (built with it); answers to answers; a page that differs by who reads it | No script, no email, no private messages. It says what it keeps |
-| 13 | A search engine | The search itself, a list of sites, asking to be added or taken off | Reading other sites. §23's `http` grant is a request a flow makes; gathering pages is a job the operator runs | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
+| 13 | A search engine | The search itself, a list of sites, asking to be added or left out | Reading other sites (built with it, WC-41); the best match first (built with it); sites over Tor; words that mean the same | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
 | 14 | A marketplace | Shops, listings, orders, reviews tied to an order, reports, a rule on what can't be sold | Pictures sent in by a visitor; an average; taking one from a stock; the payment (§41) | The order stops before the money until §41 is built, and says so |
 | 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices, the list of servers, the settings to copy | An address handed out to each device by the site itself; a file to download made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
 
@@ -3967,9 +3967,11 @@ They are built in that order: the forum needs no design of its own, and the mark
   the README, since a site that hides it is worse than one that says it.
 - **The rule on what isn't allowed is in the site,** on a page anyone can read, with a report button by everything a person can post and a role
   for the people who act on it. Removing something writes a line in a public log: what was done and why, never whose it was.
-- **Gathering pages for the search engine is an operator's command,** `webcraft-cli gather`, not something a visitor can start. It reads the list
-  of sites from the site's own rows, asks each for `robots.txt` first and does as it says, waits between requests to one site, says who it is, and
-  writes rows. Someone who runs a site can ask to be left out, and a site that is out stays out. It is a slice of its own.
+- **Gathering pages for the search engine is an operator's command,** `webcraft-cli gather` (WC-41, built 2026-12-25), not something a visitor can start. It is
+  `webcraft-check`'s reader with the same manners, and the rows are `serve`'s: the first never sees a row, and the second never sends a request. It reads the list of
+  sites from the site's own rows, asks each for `robots.txt` first and does as it says, and refuses addresses of the machine and its network, since the list may
+  name what a stranger suggested. A schedule inside `serve` would need §23's grants, so the machine's own timer runs it.
+- **The best match is FTS5's `bm25`,** with the searched field at eight. Nothing about who asks, or what was asked before, goes into the order.
 
 ## 40. Parts that pages share (issue #217, WC-39, built 2026-12-24)
 

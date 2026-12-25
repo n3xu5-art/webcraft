@@ -42,6 +42,7 @@ mod canary;
 mod channels;
 mod files;
 mod flow;
+pub mod gathered;
 mod islands;
 mod limits;
 mod local;
@@ -445,7 +446,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     let messaging = sends(&site);
     let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
     for id in &local_ids {
-        let Some(db) = open_service(&site, &backend, &options.data, id).await? else { continue };
+        let Some(mut db) = open_service(&site, &backend, &options.data, id).await? else { continue };
         let scheduled = schedules::of_service(&site.backend, id);
         let dir = store::db_dir(&site.backend, &options.data, id);
         db.index_words(&searched).await?;

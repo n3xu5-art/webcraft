@@ -55,7 +55,7 @@ pub use backend::{
 
 pub use component::{
     COMPONENT_DIR, COMPONENT_EXT, Grants, MAX_COMPONENT_BYTES, MAX_COMPONENT_FIELDS, MAX_COMPONENTS, MAX_HTTP_GRANTS, component_name, component_path,
-    origin_ok, sha256_ok,
+    is_public, origin_ok, sha256_ok,
 };
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
@@ -636,8 +636,8 @@ pub enum Href {
     Page(String),
     /// Any other address, written as given.
     Url(String),
-    /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
-    /// address passes there.
+    /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an
+    /// `https://` or `http://` address passes there.
     Hole(String),
     /// The address of one row on an item page, `/<page>/<id>`, which `webcraft-cli serve` writes (WC-38b, `docs/design.md` §39.7). `row`
     /// says which row, as a hole there would: `id` for the row where the link stands (left out of the file then), or a reference's

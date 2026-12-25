@@ -102,30 +102,20 @@ pub fn sha256_ok(text: &str) -> Result<(), String> {
     }
 }
 
-/// Whether an address is one a component must never be granted: this machine, a private network, or a link-local address.
-fn private_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => private_v4(v4),
+/// Whether `ip` is an address of the internet at large: not this machine, a private network, or a range kept for something else.
+pub fn is_public(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            let shared = (a == 100 && (64..128).contains(&b)) || (a == 198 && (18..20).contains(&b)) || (a, b, c) == (192, 0, 0);
+            !(a == 0 || a >= 224 || shared || v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_documentation())
+        }
+        // 2000::/3 is all that is handed out, less what is for examples and what holds an IPv4 address in it.
         IpAddr::V6(v6) => {
-            let first = v6.segments().first().copied().unwrap_or(0);
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || (first & 0xfe00) == 0xfc00
-                || (first & 0xffc0) == 0xfe80
-                || v6.to_ipv4_mapped().is_some_and(private_v4)
+            let [a, b, ..] = v6.segments();
+            (0x2000..0x4000).contains(&a) && (a, b) != (0x2001, 0xdb8) && (a, b) != (0x2001, 0) && a != 0x2002
         }
     }
-}
-
-fn private_v4(v4: Ipv4Addr) -> bool {
-    let [a, b, ..] = v4.octets();
-    v4.is_loopback()
-        || v4.is_private()
-        || v4.is_link_local()
-        || v4.is_unspecified()
-        || v4.is_broadcast()
-        || a == 0
-        || (a == 100 && (64..128).contains(&b))
 }
 
 /// Whether `origin` can be an `http` grant, or why not (a sentence): `https://host` or `https://host:port`, in lower case, with no
@@ -164,7 +154,7 @@ pub fn origin_ok(origin: &str) -> Result<(), String> {
     }
     if let Some(inner) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
         return match inner.parse::<Ipv6Addr>() {
-            Ok(ip) if private_ip(IpAddr::V6(ip)) => bad("is a loopback, private or link-local address, which a component may not reach"),
+            Ok(ip) if !is_public(IpAddr::V6(ip)) => bad("is a loopback, private or link-local address, which a component may not reach"),
             Ok(_) => Ok(()),
             Err(_) => bad("has an address in [ ] that isn't an IPv6 address"),
         };
@@ -183,7 +173,11 @@ pub fn origin_ok(origin: &str) -> Result<(), String> {
         return bad("has a host with an empty or badly formed part between dots");
     }
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
-        return if private_v4(ip) { bad("is a loopback, private or link-local address, which a component may not reach") } else { Ok(()) };
+        return if !is_public(IpAddr::V4(ip)) {
+            bad("is a loopback, private or link-local address, which a component may not reach")
+        } else {
+            Ok(())
+        };
     }
     // A name's last part is never a number, so one that begins with a digit is an address in a form a resolver may read as one
     // (`2130706433`, `0x7f.1`): refused, since it can't be told apart from a private address here.

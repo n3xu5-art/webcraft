@@ -6,7 +6,7 @@
 //! read to find where a value goes: a value is only ever put where the tree says a hole is.
 //!
 //! **Values.** Every value is text-escaped ([`craft_html::escape`], which also escapes `'`), or for an address attribute-escaped after
-//! the address rule ([`path_on_site`], and for a link an `https://` address the caller's [`Judge`] accepts). A long text keeps its line
+//! the address rule ([`path_on_site`], and for a link an address of another site that the caller's [`Judge`] accepts). A long text keeps its line
 //! breaks as `<br>` and nothing else is interpreted. A value that fails the address rule draws no attribute, and is counted
 //! ([`Filled::refused_addresses`]) so the caller can log one line (never the value). A hole never stands in `script`, `style` or any
 //! attribute but `href`, `src` and what a form's field starts from (`value`, `checked`, `selected`): the model's content rules already see to that, and the writer refuses the page if a tree ever asked
@@ -242,9 +242,10 @@ pub fn grid_lines(grid: &Grid) -> Vec<String> {
     out
 }
 
-/// The checks only the caller can make: an `https://` address that parses, and a file the site has.
+/// The checks only the caller can make: an address of another site that parses, and a file the site has.
 pub trait Judge {
-    /// Whether this value may be a link's address, given that it is not a path on the site: an `https://` address that parses.
+    /// Whether this value may be a link's address, given that it is not a path on the site: an `https://` or `http://` address that parses. An onion
+    /// site and many an old one have only the second.
     fn url_ok(&self, value: &str) -> bool;
     /// Whether this path on the site is a file the site serves (the source of an image).
     fn file_ok(&self, path: &str) -> bool;
@@ -419,7 +420,10 @@ impl<'a> Filling<'a> {
         let value = format!("{}{}", hole.lead, shown.text);
         let value = value.as_str();
         let ok = match hole.attr {
-            crate::ir::Attr::Href => path_on_site(value) || (value.len() <= MAX_ADDRESS && value.starts_with("https://") && self.judge.url_ok(value)),
+            crate::ir::Attr::Href => {
+                path_on_site(value)
+                    || (value.len() <= MAX_ADDRESS && ["https://", "http://"].iter().any(|s| value.starts_with(s)) && self.judge.url_ok(value))
+            }
             crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
             _ => true,
         };

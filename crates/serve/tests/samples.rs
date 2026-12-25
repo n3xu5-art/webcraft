@@ -1237,3 +1237,51 @@ async fn a_report_names_no_one_and_what_a_moderator_does_is_there_for_anyone_to_
     assert_eq!(s.count("reports").await, 1);
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn the_search_finds_pages_of_the_sites_its_keepers_picked_and_forgets_one_that_is_left_out() {
+    let s = staffed("finder", "finder").await;
+    let (sam, kit) = (s.sign_up("sam").await, s.staff("kit", "keeper").await);
+    // Anyone can ask, without saying who they are, and only a keeper reads it or adds a site.
+    let ask = [("kind", "Look in this site"), ("address", "https://lamps.example.org/"), ("words", "It is good")];
+    assert!(s.sent("/ask", "", &ask).await.contains("Thank you"));
+    assert_eq!((s.get("/desk.html", "").await.status, s.get("/desk.html", &sam).await.status), (303, 403));
+    let lamps = [("name", "Lamps"), ("address", "https://lamps.example.org/"), ("about", "Mending them"), ("listed", "on")];
+    let later = [("name", "Later"), ("address", "https://later.example.org/"), ("about", "Not yet")];
+    assert_eq!((s.post("/desk/add", "", &lamps).await.status, s.post("/desk/add", &sam, &lamps).await.status), (303, 403));
+    for site in [&lamps[..], &later[..]] {
+        assert_eq!(s.post("/desk/add", &kit, site).await.header("location"), Some("/desk.html"));
+    }
+    assert!(s.post("/desk/add", &kit, &lamps).await.status == 400, "no site is on the list twice");
+    let public = s.read("/sites.html", "").await;
+    assert!(public.contains("Lamps") && !public.contains("Later"), "{public}");
+
+    // The pages, as `webcraft-cli gather` keeps them.
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/finder/finder.webcraft");
+    let (site, data) = (open(&file), s.data.clone());
+    let list = tokio::task::spawn_blocking(move || {
+        let all = webcraft_serve::gathered::sites(&site, &data, "pages").expect("lists");
+        let page = |address, title, words| webcraft_serve::gathered::Page { address, title, opening: words, words };
+        let found = [
+            page("https://lamps.example.org/hum", "Why it hums", "An old ballast hums."),
+            page("https://lamps.example.org/ballast", "Ballast", "How to change it."),
+        ];
+        webcraft_serve::gathered::keep(&site, &data, "pages", &all[0].0, &found, true, "2027-01-05T10:00:00Z").expect("keeps");
+        all.into_iter().map(|(_, address, listed)| (address, listed)).collect::<Vec<_>>()
+    });
+    assert_eq!(list.await.expect("joins"), [("https://lamps.example.org/".to_owned(), true), ("https://later.example.org/".to_owned(), false)]);
+
+    let read = s.read("/?find=ballast", "").await;
+    let at = |words: &str| read.find(words).unwrap_or_else(|| panic!("{words} in {read}"));
+    assert!(at("href=\"https://lamps.example.org/ballast\"") < at("href=\"https://lamps.example.org/hum\""), "the title counts for more");
+    assert!(read.contains("Pages found: 2") && read.contains("From Lamps"), "{read}");
+    assert!(s.read("/?find=candle", "").await.contains("Nothing here has all of that"));
+
+    // Left out: its pages go at once, and it stays on the keepers' list, so that it isn't added again.
+    let id = s.first("/sites.html", "", "/site/").await;
+    assert_eq!(s.post("/desk/leave", &sam, &[("site", &id)]).await.status, 403);
+    assert_eq!(s.post("/desk/leave", &kit, &[("site", &id)]).await.header("location"), Some("/desk.html"));
+    assert_eq!((s.count("pages").await, s.count("sites").await), (0, 2));
+    assert!(s.read("/sites.html", "").await.contains("Nowhere yet.") && s.read("/desk.html", &kit).await.contains("Lamps"));
+    s.running.stop().await;
+}
