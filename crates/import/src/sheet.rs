@@ -255,19 +255,11 @@ pub(crate) fn prepare(css: &str, report: &mut Report, keep_style: bool) -> Prepa
 /// WebCraft's own rules, parsed once: the base, a video's rule, audio's and video's, the light/dark switch, and (for a
 /// Tailwind input) the rules that put back what preflight takes away.
 fn own_sheet(tailwind: bool) -> Sheet {
-    let switch = format!("{}{}", webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules());
-    let own = if tailwind {
-        format!(
-            "{}{}{}{}{}",
-            base_rules(),
-            webcraft_export::tailwind::restore_rules(),
-            webcraft_export::video::VIDEO_RULES,
-            webcraft_export::media::MEDIA_RULES,
-            switch
-        )
-    } else {
-        format!("{}{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, webcraft_export::media::MEDIA_RULES, switch)
-    };
+    use webcraft_export::{NAV_RULES, media::MEDIA_RULES, video::VIDEO_RULES};
+    let kinds = [webcraft_export::control_rules().as_str(), NAV_RULES, VIDEO_RULES, MEDIA_RULES].concat();
+    // A Tailwind input has them in its base layer, after the rules that put the browser's own back.
+    let kinds = if tailwind { webcraft_export::tailwind::restore_rules() + &kinds.replace(":where(", ":is(") } else { kinds };
+    let own = [base_rules(), kinds, webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules().to_owned()].concat();
     Sheet::parse(&own, crate::limits::css())
 }
 

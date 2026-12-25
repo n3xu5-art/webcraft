@@ -246,6 +246,18 @@ pub const ISLAND_HEIGHT: f64 = 48.0;
 /// no other layout means anything.
 pub const ISLAND_LAYOUT: Layout = Layout::Flow;
 
+/// The height of a one-line field and of a list of choices with none of its own, in CSS pixels: a finger's (WCAG 2.5.5), in the exported
+/// stylesheet and the preview.
+pub const FIELD_HEIGHT: f64 = 44.0;
+/// The height of a text area with none of its own: about seven lines.
+pub const AREA_HEIGHT: f64 = 140.0;
+/// The room between a field's edge and its text.
+pub const FIELD_PADDING: f64 = 10.0;
+/// The width and height of a checkbox and a radio button (WCAG 2.5.8).
+pub const MARK_SIZE: f64 = 24.0;
+/// A button's padding when it has none of its own, `[top and bottom, left and right]`.
+pub const BUTTON_PADDING: [f64; 2] = [12.0, 18.0];
+
 /// The line height as a multiple of the font size, in the exported stylesheet and the preview.
 pub const LINE_HEIGHT: f64 = 1.2;
 

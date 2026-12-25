@@ -22,6 +22,14 @@ read can link to a page that asks them to sign in first.
 other pages becomes one part with it. From then on a change on any page is a change on all of them, in one undo step. Insert… adds a shared part to
 another page. The file holds it once, so a file with one is version 3, which a build before this one refuses. The CRM sample's menu is one.
 
+**Fields and buttons you can read and tap.** A field, list of choices or button with no size of its own is now big enough for a finger, in the letters
+of the text around it, and never wider than the screen. A phone no longer zooms in when one is tapped. Any size you give wins. A site exported or
+published again gets this where its fields had no size. A Tailwind export also has the rules for videos, audio, carousels and month grids, which it
+left out before.
+
+**Menus without bullets.** A list in a Navigation has no bullets and no indent, and the link of the page you are on is bold. Any weight or padding you
+give wins, and other lists are as they were.
+
 **What is late.** A list can keep the rows whose day has passed, or comes within so many days, and the rows that aren't a value. Two new nodes
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.

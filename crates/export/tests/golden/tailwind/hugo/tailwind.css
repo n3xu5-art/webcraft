@@ -95,4 +95,13 @@
     background-color: #ffffff;
     color: #1a1a1a;
   }
+
+  nav ul, nav ol {
+    list-style: none;
+    padding-left: 0px;
+  }
+
+  :is(nav a[aria-current="page"]) {
+    font-weight: 700;
+  }
 }
