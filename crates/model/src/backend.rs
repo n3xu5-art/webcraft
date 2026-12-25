@@ -1020,7 +1020,8 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
 
 /// The values a flow's trigger gives its nodes: what the request carries ([`request_fields`]) and, when the flow's `access`
 /// isn't `anyone`, who is asking: `person.id` (a person), `person.name` (text, not required) and `person.roles` (a list of
-/// text), which `serve` fills from the session and never from the request (`docs/design.md` §20.1).
+/// text), which `serve` fills from the session and never from the request (`docs/design.md` §20.1). Last, for every flow, when it runs by the
+/// server's clock: `time.now` (a date and time) and `time.today` (a date, in the site's time zone).
 pub fn trigger_fields(site: &Site, flow: &Flow) -> Result<Vec<Field>, String> {
     let mut fields = request_fields(site, flow)?;
     if !flow.access.is_anyone() {
@@ -1028,6 +1029,8 @@ pub fn trigger_fields(site: &Site, flow: &Flow) -> Result<Vec<Field>, String> {
         fields.push(Field::new("person.name", FieldKind::Text { max: PERSON_NAME_CHARS }));
         fields.push(Field::new("person.roles", FieldKind::List { of: Box::new(FieldKind::Text { max: MAX_BACKEND_NAME as u32 }) }).required());
     }
+    fields.push(Field::new("time.now", FieldKind::DateTime).required());
+    fields.push(Field::new("time.today", FieldKind::Date).required());
     Ok(fields)
 }
 

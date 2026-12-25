@@ -21,6 +21,17 @@ give wins, and other lists are as they were.
 let a flow say so: Total counts rows or adds up a number, and Text puts values in words, such as "{late} answers are late". The CRM sample
 shows late deals, and once a day tells its owner how many there are.
 
+**Dates people can read.** A page that shows data writes a date as your site's language does, such as "January 8, 2027" for `2027-01-08`, and a
+time by the clock of the site's time zone. Programs that read the page still find the exact date.
+
+**A title for each row.** The title of a row's own page can have the row's values in it, such as `{title}: Second Kettle`, so browser tabs,
+bookmarks and history tell one from another.
+
+**When it was saved.** Every flow has the time it runs, as `time.now` and `time.today`, by the server's clock. The help desk sample says when a
+request or a reply was written.
+
+**The link to the page you are on** says so to a screen reader, in plain exports and in `webcraft-cli serve`. Until now, only looks could tell.
+
 **The venue sample** lists the nights still to come. Those that have passed stay in its calendar.
 
 **Finding things.** A page can have a search box: a form with no address, and a list that keeps the rows with every word typed in it. It needs no

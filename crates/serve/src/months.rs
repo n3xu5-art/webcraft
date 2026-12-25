@@ -12,9 +12,9 @@
 //!   them (the grouped field's order), so each month is one group; should two rows ever come out of order, the month's heading is
 //!   written again rather than a row put under the wrong month.
 
-use chrono::{DateTime, Datelike, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate, Timelike};
 use chrono_tz::Tz;
-use craft_i18n::{DateFormat, NameLength, Weekday};
+use craft_i18n::{CalendarDate, DateFormat, DateLength, DateStyle, NameLength, TimePrecision, Weekday};
 use webcraft_model::{FieldKind, Site};
 
 use crate::value::Value;
@@ -67,6 +67,25 @@ impl Months {
             _ => return None,
         };
         Some(at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))
+    }
+
+    /// A stored value of `kind` as people write it in the site's language, a date and time on the clock of the site's zone: "January 8, 2027",
+    /// "January 8, 2027 at 9:30 PM". `None` when it isn't a date of that kind.
+    pub fn in_words(&self, kind: &FieldKind, value: &Value) -> Option<String> {
+        let day = self.day_of(kind, value)?;
+        let mut at = craft_i18n::DateTime {
+            date: CalendarDate::new(day.year().into(), u8::try_from(day.month()).ok()?, u8::try_from(day.day()).ok()?)?,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        };
+        let mut style = DateStyle { date: Some(DateLength::Long), time: None };
+        if let (FieldKind::DateTime, Value::Text(text)) = (kind, value) {
+            let clock = DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&self.zone);
+            (at.hour, at.minute) = (u8::try_from(clock.hour()).ok()?, u8::try_from(clock.minute()).ok()?);
+            style.time = Some(TimePrecision::Minutes);
+        }
+        Some(self.format.format(at, style))
     }
 
     /// The year and month a stored value of `kind` falls in, or `None` when it isn't a date of that kind.

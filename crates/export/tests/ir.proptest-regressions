@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 839dc8d847d064903f333e8d8288bc7b35c728a14703445932888ff3faf32418 # shrinks to site = Site { name: "Slice", lang: "en", pages: [Page { slug: "index", title: "", body: [Element { tag: A { href: Page("index") }, name: "", text: None, layout: Flow, width: Auto, height: Auto, style: Style { background: None, color: None, font_size: None, font: None, weight: None, line_height: None, letter_spacing: None, case: None }, at: {}, children: [], drawn: None, review: None, role: Free, entry: None, shown_on: [] }], code: None, access: Anyone, inputs: [], item: None, feed: None }], breakpoints: [Breakpoint { id: "wide", min_width: 768.0 }], tokens: [], fonts: [], theme: Theme { page: Colour(Colour { r: 255, g: 255, b: 255, a: 255 }), text: Colour(Colour { r: 26, g: 26, b: 26, a: 255 }), font: None, line_height: None, remember: None }, handover: false, designer: None, handover_note: None, host: None, backend: Backend { collections: [], flows: [], auth: [], roles: [], services: [], front: None }, profile: None, canary_days: 14, style_island: None, mirrors: [], island_scripts: Blocked, time_zone: None, sitemap: true, version_address: None, mirror: None }

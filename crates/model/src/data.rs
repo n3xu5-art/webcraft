@@ -36,7 +36,7 @@ use crate::auth::access_ok;
 use crate::backend::{BackendError, fields_ok, literal_ok};
 use crate::{
     Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, Literal, NodeKind, Page, Response, SelectRows, Site, Tag, assignable,
-    inputs_of, kind_word,
+    inputs_of, kind_word, text_parts,
 };
 
 /// The most inputs a page declares.
@@ -230,6 +230,29 @@ pub fn followed(name: &str) -> Option<(&str, &str)> {
 /// address or source, or it is an item page. (A page with only inputs shows nothing; a flow's answer can still carry them.)
 pub fn page_has_data(page: &Page) -> bool {
     page.item.is_some() || walk(&page.body).any(is_data_element)
+}
+
+/// The title of `page`'s document: its own words, or the site's name when it has none. A name between braces, as in `{title}: Second Kettle`,
+/// is what a hole of that name shows outside every repeat, from `value`; a brace round anything else is a brace. Where a value is missing (in a
+/// static export they all are), what set it apart goes too: a `:`, `-` or `|` at either end.
+pub fn page_title(site: &Site, page: &Page, value: impl Fn(&str) -> Option<String>) -> String {
+    let fields = match &page.item {
+        Some(c) => site.backend.collection(c).map_or(&[][..], |c| &c.fields),
+        None => &page.inputs,
+    };
+    let known = |name: &str| fields.iter().any(|f| f.name == name && f.kind != FieldKind::Sealed);
+    let parts = text_parts(&page.title);
+    let mut title = page.title.clone();
+    if parts.iter().any(|p| p.is_err_and(known)) {
+        let put = |part| match part {
+            Err(name) if known(name) => value(name).unwrap_or_default(),
+            Err(name) => format!("{{{name}}}"),
+            Ok(words) => String::from(words),
+        };
+        let words: String = parts.into_iter().map(put).collect();
+        title = words.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches([' ', ':', '-', '|']).to_owned();
+    }
+    if title.is_empty() { site.name.clone() } else { title }
 }
 
 /// Whether the file for `site` needs version 2: it uses anything of this module. An older build ignores `shown_to`, `inputs`, `item`

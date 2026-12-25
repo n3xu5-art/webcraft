@@ -1,6 +1,6 @@
 {
   "accessibility": 5,
-  "browser": "Chrome/156.0.8078.114",
+  "browser": "HeadlessChrome/158.0.8127.0",
   "checks": [
     {
       "axis": "A",
@@ -343,10 +343,10 @@
     }
   ],
   "code": "AS54",
-  "commit": "3a8f7517dda4+dirty",
-  "date": "2026-12-02",
+  "commit": "a06836b0d583",
+  "date": "2026-12-24",
   "entryHash": "b7eebfeee42e12e9dfc594cef4791d96feb8af078325702b47ca5dcbf39a5d63",
-  "hash": "c67062dd90228635709231f5955bb8430eb9a07e312228b4f4a717c8814f5e64",
+  "hash": "5069967fe86bbce6c388db9db3271118e4db24bb1e26e250dfebedcecdb2c66a",
   "letters": "",
   "manual": [],
   "origins": [],

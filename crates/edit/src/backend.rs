@@ -511,6 +511,9 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             {
                 field.name.clone_from(&to);
             }
+            for page in site.pages.iter_mut().filter(|p| p.item.as_ref() == Some(&c)) {
+                page.title = page.title.replace(&format!("{{{from}}}"), &format!("{{{to}}}"));
+            }
             for flow in &mut site.backend.flows {
                 // The nodes that read this collection, and so the ids whose outputs are its fields.
                 let reads: Vec<String> =

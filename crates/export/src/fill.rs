@@ -32,7 +32,7 @@ pub const CUT_SHORT: &str = "This page is longer than the site shows at once, so
 pub const MORE: &str = "More";
 
 /// One value to show: its text as it is stored or formatted ([`show_number`], yes or no), and whether its line breaks are kept.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Shown {
     pub text: String,
     /// A long text: each line break is written as `<br>`.
@@ -40,6 +40,16 @@ pub struct Shown {
     /// A sealed message (`docs/design.md` §27.6, WC-35b): when its text is an ASCII-armoured OpenPGP message, it is offered as an
     /// `.asc` file too, a link whose address is the message itself, so it reaches only those who may read the page.
     pub sealed: bool,
+    /// A day or a moment as people write it in the site's language ("January 8, 2027"): a hole shows this, in a `time` element that keeps `text`
+    /// for machines. A form's field and an address take `text`.
+    pub date: Option<String>,
+}
+
+impl Shown {
+    /// What a person reads.
+    pub fn read(&self) -> &str {
+        self.date.as_deref().unwrap_or(&self.text)
+    }
 }
 
 /// The first line of an ASCII-armoured OpenPGP message.
@@ -104,6 +114,8 @@ pub struct Rows {
 /// What a page is filled with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PageFill {
+    /// The document's title, with its values in it. Empty for the title the export gives the page.
+    pub title: String,
     /// What a hole outside every repeat reads: the page's inputs, or on an item page its row (with `id`).
     pub page: Row,
     /// The rows of each repeat, by the repeat's path in the page ([`crate::ir::ElementIr::path`]). A repeat with no entry draws no rows.
@@ -274,6 +286,9 @@ pub fn path_on_site(value: &str) -> bool {
 /// `text` as it stands in element content: escaped, and for a long text each line break written as `<br>` (a carriage return alone, or
 /// before a line feed, counts as one).
 fn text_html(shown: &Shown) -> String {
+    if let Some(date) = &shown.date {
+        return format!("<time datetime=\"{}\">{}</time>", escape(&shown.text), escape(date));
+    }
     // No line of a sealed message is an ordinary word, the short last one included.
     let whole = if shown.sealed { PART } else { LONG_WORD };
     let escape = |text: &str| words(text, whole).iter().map(|part| escape(part)).collect::<Vec<_>>().join("<wbr>");
@@ -475,7 +490,7 @@ mod tests {
     fn page(row: &[(&str, &str, bool)]) -> PageFill {
         let mut fill = PageFill::default();
         for (name, text, sealed) in row {
-            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed });
+            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed, date: None });
         }
         fill
     }
@@ -510,13 +525,13 @@ mod tests {
 
     #[test]
     fn a_long_word_may_be_broken_and_an_ordinary_one_may_not() {
-        let shown = |text: &str| text_html(&Shown { text: text.to_owned(), long: false, sealed: false });
+        let shown = |text: &str| text_html(&Shown { text: text.to_owned(), ..Shown::default() });
         for whole in ["", "Donaudampfschifffahrtsgesell", "two words, each short", &"é".repeat(40), &"a ".repeat(40)] {
             assert_eq!(shown(whole), whole);
         }
         let address = format!("see https://example.org/{} soon", "a".repeat(20));
         assert_eq!(shown(&address), "see https://example.<wbr>org/aaaaaaaaaaaa<wbr>aaaaaaaa soon");
-        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true };
+        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true, date: None };
         assert_eq!(text_html(&sealed), format!("{}<wbr>{}", "a".repeat(16), "a".repeat(12)));
         // A cut never lands inside an escaped character.
         assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(16), "&amp;".repeat(15)));

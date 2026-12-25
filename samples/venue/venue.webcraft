@@ -1585,7 +1585,7 @@
       },
       {
         "slug": "night",
-        "title": "A night at The Tin Lantern",
+        "title": "{title}: The Tin Lantern",
         "body": [
           {
             "tag": {
@@ -4236,7 +4236,7 @@
       },
       {
         "slug": "night-edit",
-        "title": "Change a night: The Tin Lantern",
+        "title": "Change {title}: The Tin Lantern",
         "body": [
           {
             "tag": {
@@ -5156,7 +5156,7 @@
       },
       {
         "slug": "night-remove",
-        "title": "Remove a night: The Tin Lantern",
+        "title": "Remove {title}: The Tin Lantern",
         "body": [
           {
             "tag": {
@@ -5760,7 +5760,7 @@
       },
       {
         "slug": "address-remove",
-        "title": "Remove an address: The Tin Lantern",
+        "title": "Remove {email}: The Tin Lantern",
         "body": [
           {
             "tag": {
