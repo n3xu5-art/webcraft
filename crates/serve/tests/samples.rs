@@ -352,6 +352,7 @@ async fn a_contacts_page_is_reached_from_the_list_and_has_its_own_history_and_de
     assert!(!page.contains("Left a message") && !page.contains("Bo Reyes"), "another contact's history: {page}");
     let page = s.get(&bo, &kit).await.text();
     assert!(page.contains("Left a message") && !page.contains("Spring posters"), "{page}");
+    assert!(page.contains("<title>Bo Reyes, contact</title>"), "a tab says whose page it is: {page}");
     s.running.stop().await;
 }
 

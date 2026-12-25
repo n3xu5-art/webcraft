@@ -2579,7 +2579,7 @@
       },
       {
         "slug": "contact",
-        "title": "Contact",
+        "title": "{name}, contact",
         "body": [
           {
             "part": "header"
@@ -4770,7 +4770,7 @@
       },
       {
         "slug": "contact-edit",
-        "title": "Change a contact",
+        "title": "Change {name}",
         "body": [
           {
             "part": "header"
@@ -12901,7 +12901,7 @@
       },
       {
         "slug": "deal",
-        "title": "Deal",
+        "title": "{title}, deal",
         "body": [
           {
             "part": "header"
@@ -13519,7 +13519,7 @@
       },
       {
         "slug": "deal-edit",
-        "title": "Change a deal",
+        "title": "Change the deal {title}",
         "body": [
           {
             "part": "header"
