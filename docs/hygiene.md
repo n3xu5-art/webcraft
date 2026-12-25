@@ -11,7 +11,7 @@ goes out (`docs/cycle.md`).
 | `CI` | `gate` (`cargo xtask ci` through craft-common-actions' shared gate), `house-rules`, `git-sources` | gate about 7 to 9 min |
 | `Cycle` | `description`: the PR description's `Cycle:` and `Deploy review:` lines | about a minute |
 | `Cache prune` | after each `main` CI run, deletes cache entries a newer one replaced (as FigCraft does) | seconds |
-| `Release` | our own (`docs/gaps.md`, WC-29): builds and opens every download on a pull request that touches `packaging/`; publishes a [nightly](nightly.md) when `main` has changed and CI passed on it; makes a draft, which only Nova publishes, when run by hand on `main` with `draft` ticked; each file of either has a build proof | about 30 min |
+| `Release` | our own (`docs/gaps.md`, WC-29): builds and opens every download on a pull request that touches `packaging/`; publishes a [nightly](nightly.md) when `main` has changed; makes a draft, which only Nova publishes, when run by hand on `main` with `draft` ticked; either needs all of `CI` to pass on its commit, in the same run, and each file has a build proof | about 75 min |
 
 - A newer push to a PR's branch cancels its older run. On `main`, the shared gate's `main CI turn`
   lets the newest push's run finish and cancels an older one still waiting, so a `main` run
