@@ -183,7 +183,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
 
 - **Who sees it.** A page is gated like any page. The model also refuses a site whose page is less strict than the collection it shows (the
   collection's `shown_to`, a designer's choice), and `serve` checks that again on every request: a page that fails is a 500 and one log line.
-- **A list.** A repeat draws its children once for each row, newest first unless it is ordered by a field (ties go by id). At most its `limit`
+- **A list.** A repeat draws its children once for each row, newest first unless it is ordered by a field (two rows with one value go by when they were stored). At most its `limit`
   rows are drawn (any number; left out, every row); with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
   `?after2=…`, and so on. A new row never moves the rows after a cursor. A filter compares a field with a page input; a page asked for with
   no value for it shows no rows.

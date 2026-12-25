@@ -286,7 +286,7 @@ async fn a_tip_too_long_to_hide_is_refused_and_a_large_one_crosses_the_services(
     put_keys(&data, &public(&key));
     let s = try_start(ledger(true), &data, chrono::Utc::now().timestamp() + 60).await.expect("starts");
     // 10,000 line ends (the most characters the field takes) grow past 64 KiB only with the indents, which are 5 bytes a line.
-    let (status, page) = s.tip(&format!("message={}", "%0A".repeat(10_000))).await;
+    let (status, page) = s.tip(&format!("message=.{}", "%0A".repeat(9_999))).await;
     assert_eq!(status, 200, "50 KB of lines fits: {page}");
     let found = until_tips(&data.join("services/tips"), 1).await;
     assert!(found[0].len() > 64 * 1024 && open(&key, &found[0]).len() == 64 * 1024);

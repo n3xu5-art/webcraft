@@ -121,8 +121,8 @@ impl<'a> Match<'a> {
 
 /// What a repeat of a page asks of a collection (WC-28b).
 ///
-/// - **Order:** newest first (the row stored last first) unless `order` names a field and a direction, then by that field and by id the
-///   same way, so two rows with one value always come in the same order. A cursor is a row's id.
+/// - **Order:** newest first (the row stored last first) unless `order` names a field and a direction, then by that field and by when
+///   each was stored, the same way, so two rows with one value always come in the same order. A cursor is a row's id.
 /// - **Cursor:** with `after`, only the rows that come after that row in this order, so a row stored since the page was drawn never shifts
 ///   the rows after the cursor. A cursor that names no row gives none.
 /// - **Filter:** the rows that pass every [`Match`]; its value is a bind.
@@ -688,26 +688,27 @@ impl Db {
                 known(field).ok_or(DbFault::Other)?;
                 let f = quote("field name", field)?;
                 let dir = if desc { "DESC" } else { "ASC" };
-                format!("{f} {dir}, \"id\" {dir}")
+                format!("{f} {dir}, rowid {dir}")
             }
         };
         if let Some(cursor) = q.after {
             let k = at(Bind::Text(cursor.to_owned()), &mut binds);
+            let stored = format!("(SELECT rowid FROM {t} WHERE \"id\" = ?{k})");
             let after = match q.order {
                 // Newest first: everything stored before the cursor's row. A cursor that names no row gives no rows.
-                None => format!("rowid < (SELECT rowid FROM {t} WHERE \"id\" = ?{k})"),
-                // By a field, the cursor's row's (field, id) is the place to resume from, and NULL sorts before every value.
+                None => format!("rowid < {stored}"),
+                // By a field, the cursor's row's (field, when it was stored) is the place to resume from, and NULL sorts before every value.
                 Some((field, desc)) => {
                     let f = quote("field name", field)?;
                     let cf = format!("(SELECT {f} FROM {t} WHERE \"id\" = ?{k})");
                     let found = format!("EXISTS (SELECT 1 FROM {t} WHERE \"id\" = ?{k})");
                     if desc {
                         format!(
-                            "{found} AND (({cf} IS NOT NULL AND ({f} IS NULL OR {f} < {cf} OR ({f} = {cf} AND \"id\" < ?{k}))) OR ({cf} IS NULL AND {f} IS NULL AND \"id\" < ?{k}))"
+                            "{found} AND (({cf} IS NOT NULL AND ({f} IS NULL OR {f} < {cf} OR ({f} = {cf} AND rowid < {stored}))) OR ({cf} IS NULL AND {f} IS NULL AND rowid < {stored}))"
                         )
                     } else {
                         format!(
-                            "{found} AND (({cf} IS NULL AND ({f} IS NOT NULL OR \"id\" > ?{k})) OR ({cf} IS NOT NULL AND {f} IS NOT NULL AND ({f} > {cf} OR ({f} = {cf} AND \"id\" > ?{k}))))"
+                            "{found} AND (({cf} IS NULL AND ({f} IS NOT NULL OR rowid > {stored})) OR ({cf} IS NOT NULL AND {f} IS NOT NULL AND ({f} > {cf} OR ({f} = {cf} AND rowid > {stored}))))"
                         )
                     }
                 }

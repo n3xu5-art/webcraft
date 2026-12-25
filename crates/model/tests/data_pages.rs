@@ -390,9 +390,13 @@ fn a_link_goes_to_the_page_of_its_own_row_or_of_the_row_it_refers_to() {
     assert!(refused(&related(Access::Anyone, page("index", Access::Anyone, main_of(vec![row_link("note", "id")])))).contains("no input of the page"));
     // Nobody is offered a page they may not open.
     let mut site = related(Access::Anyone, listing("notes", row_link("note", "id")));
-    site.pages[2].access = Access::SignedIn;
+    site.pages[2].access = Access::Role { name: "desk".into() };
+    site.backend.roles = vec!["desk".into()];
     let why = refused(&site);
-    assert!(why.contains("seen by anyone") && why.contains("only for signed-in people"), "{why}");
+    assert!(why.contains("seen by anyone") && why.contains("only for people with the role"), "{why}");
+    // One that only asks them to sign in is offered: they come back to the row.
+    site.pages[2].access = Access::SignedIn;
+    backend_ok(&site).expect("a page behind a sign-in");
 }
 
 #[test]
@@ -750,8 +754,8 @@ fn a_total_in_a_flow_takes_every_filter_but_one_of_a_page_and_a_text_has_an_inpu
     for (site, why) in [
         (flow(FilterBy::FromDay(1), "title", None, "x"), "compares \"title\" with a day"),
         (flow(FilterBy::IsNot(Literal::Bool(true)), "title", None, "x"), "a value it can't have"),
-        (flow(FilterBy::Value("wanted".into()), "title", None, "x"), "a flow has none"),
-        (flow(FilterBy::Value(webcraft_model::ASKING.into()), "title", None, "x"), "a flow has none"),
+        (flow(FilterBy::Value("The title".into()), "title", None, "x"), "an input of the node"),
+        (flow(FilterBy::Value(webcraft_model::ASKING.into()), "title", None, "x"), "Wire a value such as person.id into it"),
         (flow(finds("find", &[]), "title", None, "x"), "looks for what a visitor typed on a page"),
         (flow(FilterBy::BeforeDay(0), "day", Some("title"), "x"), "isn't a number field"),
         (flow(FilterBy::BeforeDay(0), "day", None, " "), "a text is 1 to"),

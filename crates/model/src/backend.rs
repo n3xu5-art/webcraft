@@ -998,7 +998,11 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
                 None => target.map_or_else(Vec::new, |p| of_fields(&p.inputs)),
             }
         }
-        NodeKind::Respond { .. } | NodeKind::Value { .. } | NodeKind::Total { .. } => Vec::new(),
+        NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
+        NodeKind::Total { collection: c, filter, .. } => crate::data::filter_inputs(collection(c)?, filter.as_ref())
+            .into_iter()
+            .map(|(name, field)| Socket { name: name.to_owned(), want: Want::Kind(field.kind.clone()), required: true })
+            .collect(),
         NodeKind::Text { text } => text_names(text).into_iter().map(|n| Socket { name: n.to_owned(), want: Want::Any, required: true }).collect(),
         NodeKind::Notify { .. } => {
             vec![Socket { name: "message".to_owned(), want: Want::Kind(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }), required: true }]
@@ -1217,7 +1221,11 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
         }
         NodeKind::Component { outputs, .. } => from_fields(outputs),
         NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
-        NodeKind::Total { .. } => (output == "total").then_some(FieldKind::Number { min: None, max: None, whole: false }),
+        // How many rows there are is a whole number, so it goes where only one does. A sum is any number.
+        NodeKind::Total { sum, .. } => (output == "total").then_some(match sum {
+            Some(_) => FieldKind::Number { min: None, max: None, whole: false },
+            None => FieldKind::Number { min: Some(0.0), max: None, whole: true },
+        }),
         NodeKind::Text { .. } => (output == "text").then_some(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => None,
     }
