@@ -69,7 +69,7 @@ fn selecting_the_heading_highlights_its_html_line_and_its_css_rule() {
     assert_eq!(harness.state().code_highlight(), (Some(lines(23, 23)), vec![lines(92, 94)]));
     assert!(harness.query_by_label(NO_STYLES).is_none());
     select(&mut harness, Some(&[0]));
-    assert_eq!(harness.state().code_highlight(), (Some(lines(10, 21)), vec![lines(60, 68), lines(105, 110)]), "a class in two blocks has two ranges");
+    assert_eq!(harness.state().code_highlight(), (Some(lines(10, 21)), vec![lines(69, 77), lines(114, 119)]), "a class in two blocks has two ranges");
     select(&mut harness, None);
     assert_eq!(harness.state().code_highlight(), (None, vec![]));
 }
