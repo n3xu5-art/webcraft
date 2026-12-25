@@ -1,6 +1,6 @@
 {
   "format": "webcraft",
-  "version": 2,
+  "version": 3,
   "site": {
     "name": "Halfpenny Cycles",
     "lang": "en",
@@ -4278,6 +4278,57 @@
                             "tag": {
                               "type": "p"
                             },
+                            "name": "When",
+                            "text": "Sent on ",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "at",
+                                    "needed": true
+                                  }
+                                },
+                                "name": "at hole",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
                             "name": "About",
                             "text": "About: ",
                             "layout": {
@@ -4715,7 +4766,7 @@
       },
       {
         "slug": "message-remove",
-        "title": "Remove a message: Halfpenny Cycles",
+        "title": "Remove the message from {name}: Halfpenny Cycles",
         "body": [
           {
             "tag": {
@@ -5661,6 +5712,12 @@
                 "max": 5000
               },
               "required": true
+            },
+            {
+              "name": "at",
+              "kind": {
+                "type": "dateTime"
+              }
             }
           ],
           "shownTo": {
@@ -5752,6 +5809,10 @@
                 "about": {
                   "node": "check",
                   "output": "about"
+                },
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
                 },
                 "message": {
                   "node": "check",
@@ -5873,6 +5934,7 @@
       "roles": [
         "shop"
       ]
-    }
+    },
+    "timeZone": "America/New_York"
   }
 }

@@ -379,7 +379,7 @@ fn trigger_fields_give_the_person_only_when_access_is_not_anyone() {
     let site = members();
     let write = site.backend.flow("write").expect("flow");
     let names = |flow: &Flow| trigger_fields(&site, flow).expect("fields").into_iter().map(|f| f.name).collect::<Vec<_>>();
-    assert_eq!(names(write), ["title", "person.id", "person.name", "person.roles"]);
+    assert_eq!(names(write), ["title", "person.id", "person.name", "person.roles", "time.now", "time.today"]);
     let fields = trigger_fields(&site, write).expect("fields");
     assert_eq!(fields[1], Field::new("person.id", FieldKind::Person).required());
     assert!(!fields[2].required && matches!(fields[2].kind, FieldKind::Text { .. }));
@@ -390,7 +390,7 @@ fn trigger_fields_give_the_person_only_when_access_is_not_anyone() {
     // Without access, none.
     let mut open = site.clone();
     open.backend.flows[1].access = Access::Anyone;
-    assert_eq!(names(&open.backend.flows[1]), ["title"]);
+    assert_eq!(names(&open.backend.flows[1]), ["title", "time.now", "time.today"]);
     assert_eq!(output_kind(&site, write, "trigger", "person.id"), Some(FieldKind::Person));
     assert_eq!(output_kind(&open, &open.backend.flows[1], "trigger", "person.id"), None);
 }

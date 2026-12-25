@@ -457,7 +457,15 @@ fn a_slot_is_offered_what_serve_can_read_not_what_runs_later_and_any_value_node(
     assert!(has(&harness, Role::Dialog, "Fill the slot"));
     assert_eq!(
         option_rows(&harness, "Fits here"),
-        ["Request › name (text)", "Request › email (email)", "Request › message (long text)", "Seed › value (email)", "Clear"],
+        [
+            "Request › name (text)",
+            "Request › email (email)",
+            "Request › message (long text)",
+            "Request › time.now (date and time)",
+            "Request › time.today (date)",
+            "Seed › value (email)",
+            "Clear"
+        ],
         "what runs later (the Get's email) is not offered, and a Value nothing goes to is"
     );
 }

@@ -3895,25 +3895,22 @@ drew them, or its README names where they are from. A picture made by an image m
 
 ### 39.9 What the smaller samples found
 
-Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Three are
-built or fixed since: 4, text made from parts in a flow, and 6, rows from today on (both WC-38g), and 8, a day's names in the month grid on
-a phone.
+Gaps met while building the samples below the CRM, each worked around in the sample. None has a slice yet. Seven are
+built or fixed since: 2, the link to the page it is on (plain exports and `serve`; a framework's shared menu can't say it yet); 4, text made
+from parts in a flow, and 6, rows from today on (both WC-38g); 7, dates as people write them; 8, a day's names in the month grid on a phone; 10,
+a title from an item page's row; and 16, when a row was saved (`time.now`).
 
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
-| 2 | `aria-current` on a menu's link to the page it is on | The zine's masthead | That link is bold, which only a sighted reader gets |
-| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40); the sample waits for number 2, since its bold link differs from page to page | The zine | It is repeated on each page |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40) | The zine | It is repeated on each page, since the link to the page a person is on is bold there, and a file can't say that of a shared part yet |
 | 5 | Fields sized to be read and tapped without being told | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
-| 7 | A date written as people read it | The venue and the club | A day is shown as `2027-01-08`. Only a month's heading has the language's own words |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
-| 10 | A title for an item page from its row | The blog's posts | Every post's tab, bookmark and history entry has the same words. Its heading is its own |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
-| 16 | When a row was saved | The help desk's replies | The newest is first, and none says its day. A flow has no date to keep, and a page can't show the row's own |
 
 ## 40. Parts that pages share (issue #217, WC-39, built 2026-12-24)
 
@@ -3953,5 +3950,6 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
 ### 40.3 Not decided here
 
 - **A part with a difference on each page,** such as a heading of its own. The one that menus want, marking the page a person is on, needs no
-  difference in the file: the export knows which page it is writing. That is §39.9's number 2, and comes next.
+  difference in the file: the plain export and `serve` know which page they write, and say so on its link (`aria-current`, §39.9). How that
+  link looks is not something a file can say yet.
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
