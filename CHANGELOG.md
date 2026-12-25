@@ -5,6 +5,9 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Forms are rated.** A site with a form was said to fail a security check. It hadn't failed: the check never tried what a reader types, so it couldn't say. Now it sends
+hostile text in every field and reads the page that shows it back. The contact form and every kind of field rate `AS54`, so a site with a form can too.
+
 **Who gets to see your visitors' data.** Beside its rating, each widget and element now says it in words, from "nobody gets any" to "others can learn who they are", and
 so does the whole site, with the part it is down to. It comes from what the rating run saw in a real browser and from the site's own file: pictures from other addresses,
 signing in through someone else, and what a component may send. It is in Insert, Properties, Problems and `webcraft-cli rating`.

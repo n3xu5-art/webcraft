@@ -78,7 +78,7 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
     for (row, name, code) in [
         (&rows[0], "Audio playlist", "AS54"),
         (&rows[1], "Card", "AS54"),
-        (&rows[2], "Contact form", "AS50"),
+        (&rows[2], "Contact form", "AS54"),
         (&rows[3], "Navigation bar", "AS54"),
         (&rows[4], "Questions", "AS54"),
     ] {

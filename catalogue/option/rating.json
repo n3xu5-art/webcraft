@@ -87,8 +87,8 @@
       "counted": true,
       "id": "s1-escaped",
       "level": 1,
-      "result": "undecided",
-      "sentence": "the page has 1 field(s) a reader types into, and the run fuzzes only what a designer fills in, so none of them was tried"
+      "result": "pass",
+      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 58 file(s) of 13 target(s); and so did the same text sent in 1 field(s) a reader types into, in the page webcraft-cli serve answers with"
     },
     {
       "axis": "S",
@@ -287,7 +287,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s2-quiet-until-acted",
       "level": 2,
       "result": "pass",
@@ -295,7 +295,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s2-names-destination",
       "level": 2,
       "result": "pass",
@@ -303,7 +303,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s3-csp-clean",
       "level": 3,
       "result": "pass",
@@ -311,7 +311,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s3-same-origin",
       "level": 3,
       "result": "pass",
@@ -319,7 +319,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s3-storage-listed",
       "level": 3,
       "result": "pass",
@@ -327,7 +327,7 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s4-works-without-script",
       "level": 4,
       "result": "pass",
@@ -335,26 +335,26 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s4-stores-nothing",
       "level": 4,
       "result": "pass",
       "sentence": "with script-src 'none' nothing is stored on the reader's device"
     }
   ],
-  "code": "AS50",
-  "commit": "feceade3a036+dirty",
-  "date": "2026-12-24",
+  "code": "AS54",
+  "commit": "1a5c60b4dbd9",
+  "date": "2026-12-26",
   "entryHash": "07d6c611c009f0dfb13302ee205b1d64eaa9d87b1e72df2faf82d8335b7f10e8",
   "hash": "7a7383684a7f1e494745b27fabbf9eb3a66580765a340aa6954e2d682b0b872b",
   "letters": "",
   "manual": [],
   "origins": [],
   "scriptHash": "454f84eac77ee5c97f865898a4ff2b64d9eef0d364957a5d46f4bf76729bda54",
-  "security": 0,
+  "security": 4,
   "stoppedBy": {
     "accessibility": null,
-    "security": "s1-escaped"
+    "security": null
   },
   "storage": []
 }

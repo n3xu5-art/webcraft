@@ -192,6 +192,9 @@ fn rule_result(rule: &'static str, problems: &[Problem], pages: &[Scan]) -> Outc
 /// The marker the escaping check plants in every field a designer fills in.
 pub const HOSTILE: &str = "\"><webcraft-hostile onfocus=alert(1) x=\">'&{{x}}{%x%}";
 
+/// The name among the exports of the page `serve` would answer someone with who sent [`HOSTILE`] in every field.
+pub const ANSWER: &str = "serve";
+
 fn escaped(f: &Facts<'_>) -> Outcome {
     let mut raw = Vec::new();
     let mut refused = Vec::new();
@@ -219,18 +222,30 @@ fn escaped(f: &Facts<'_>) -> Outcome {
         return unsure(format!("export refused every target, so nothing was read: {}", some(&refused)));
     }
     let fields: usize = f.files.iter().filter(|p| p.path.ends_with(".html")).map(|p| html::scan(&p.contents).reader_fields).sum();
-    if fields > 0 {
-        return unsure(format!(
-            "the page has {fields} field(s) a reader types into, and the run fuzzes only what a designer fills in, so none of them was tried"
-        ));
+    // Each field's text has to be there, escaped, or its absence would pass for safety.
+    let came_back: usize = f
+        .exports
+        .iter()
+        .filter(|e| e.target == ANSWER)
+        .filter_map(|e| e.files.as_ref().ok())
+        .flatten()
+        .map(|file| file.contents.matches("&lt;webcraft-hostile").count())
+        .sum();
+    if came_back < fields {
+        return unsure(format!("the page has {fields} field(s) a reader types into, and what was sent in them came back {came_back} time(s)"));
     }
+    let typed = if fields == 0 {
+        "the entry has no field a reader types into".to_owned()
+    } else {
+        format!("and so did the same text sent in {fields} field(s) a reader types into, in the page webcraft-cli serve answers with")
+    };
     let tail = if refused.is_empty() {
         String::new()
     } else {
         format!("; export refused hostile text in {} target(s) ({}), which is also safe", refused.len(), some(&refused))
     };
     Ok(format!(
-        "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in {} file(s) of {} target(s); the entry has no field a reader types into{tail}",
+        "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in {} file(s) of {} target(s); {typed}{tail}",
         files_seen,
         f.exports.len() - refused.len()
     ))

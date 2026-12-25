@@ -60,12 +60,10 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
         "the same words the window shows"
     );
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10 && d.starts_with("20")), "{nav}");
-    // The ladder: every widget but the contact form rates AS54 today, so every valid floor keeps those four (`Rating::at_least` is tested
-    // with lower ratings where it is defined); AS35 asks for a digit the ladder doesn't have.
-    // The contact form rates AS50: its security digit waits on a run that fuzzes what a reader types, so a floor on that digit leaves it out.
-    let all3 = &["audio-playlist", "card", "navigation-bar", "questions"][..];
-    let all4 = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions"][..];
-    for (min, want) in [("AS00", all4), ("AS34", all3), ("AS35", &[][..]), ("AS44", all3), ("AS54", all3), ("AS4X", all4), ("ASX4", all3)] {
+    // The ladder: every widget rates AS54 today, so every valid floor keeps them all (`Rating::at_least` is tested with lower ratings where
+    // it is defined); AS35 asks for a digit the ladder doesn't have.
+    let every = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions"][..];
+    for (min, want) in [("AS00", every), ("AS34", every), ("AS35", &[][..]), ("AS44", every), ("AS54", every), ("AS4X", every), ("ASX4", every)] {
         let got = match call(&mut harness, "list_widgets", json!({"min": min})) {
             Ok(listed) => ids(&listed),
             Err(why) => {

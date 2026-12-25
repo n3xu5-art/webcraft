@@ -15,7 +15,7 @@ use chrono::{DateTime, Datelike, NaiveDate};
 use craft_i18n::{DateFormat, NameLength, Weekday};
 use webcraft_export::OutFile;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
-use webcraft_model::{Access, Collection, Element, Field, FieldKind, Page, Site, Tag, page_has_data};
+use webcraft_model::{Access, Collection, Element, Field, FieldKind, InputKind, Page, Site, Tag, page_has_data};
 
 use crate::fixture::FixtureError;
 
@@ -191,6 +191,61 @@ fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
         }
     }
     out
+}
+
+/// The fixture of `fragment` as `serve` would answer someone who sent `text` in every field of it: each field starts from what was sent, where
+/// one can, and a line repeats it. `None` for a fragment with no field. A static page shows nobody what a reader typed, so this is the one way
+/// it comes back.
+pub fn sent_back(fragment: &[Element], text: &str) -> Result<Option<String>, FixtureError> {
+    let mut twin = fragment.to_vec();
+    let mut sent: Vec<Field> = Vec::new();
+    let mut todo: Vec<&mut Element> = twin.iter_mut().collect();
+    while let Some(el) = todo.pop() {
+        let line = FieldKind::Text { max: 200 };
+        let field = match &mut el.tag {
+            Tag::Input { kind, name, value, from, .. } if kind.is_visible() => {
+                if !matches!(kind, InputKind::Checkbox | InputKind::Radio) {
+                    (*value, *from) = (None, Some(name.clone()));
+                }
+                let kind = match kind {
+                    InputKind::Email => FieldKind::Email,
+                    InputKind::Url => FieldKind::Url,
+                    InputKind::Number => FieldKind::Number { min: None, max: None, whole: false },
+                    InputKind::Date => FieldKind::Date,
+                    _ => line,
+                };
+                Some(Field::new(name.as_str(), kind))
+            }
+            Tag::Textarea { name, from, .. } => {
+                *from = Some(name.clone());
+                Some(Field::new(name.as_str(), FieldKind::LongText { max: 200 }))
+            }
+            Tag::Select { name, .. } => Some(Field::new(name.as_str(), line)),
+            _ => None,
+        };
+        sent.extend(field.filter(|f| sent.iter().all(|s| s.name != f.name)));
+        todo.extend(el.children.iter_mut());
+    }
+    if sent.is_empty() {
+        return Ok(None);
+    }
+    twin.extend(
+        sent.iter().map(|f| {
+            Element::new(Tag::P, "Sent").with_children(vec![Element::new(Tag::Hole { name: f.name.clone(), needed: false, when: None }, "")])
+        }),
+    );
+    let mut site = crate::fixture::site_of(&twin)?;
+    let shown = Shown { text: text.to_owned(), ..Shown::default() };
+    let filling = PageFill { page: sent.iter().map(|f| (f.name.clone(), shown.clone())).collect(), ..PageFill::default() };
+    if let Some(page) = site.pages.first_mut() {
+        page.inputs = sent;
+    }
+    let ir = webcraft_export::site_ir_fill(&site).map_err(|e| FixtureError(format!("the answer's tree: {e}")))?;
+    match fill::render_filled(&ir, 0, &filling, &FixtureJudge) {
+        Some(Ok(filled)) => Ok(Some(filled.html)),
+        Some(Err(e)) => Err(FixtureError(format!("the answer: {e}"))),
+        None => Err(FixtureError("the answer has no page".to_owned())),
+    }
 }
 
 /// Fills the pages of a fixture that shows data, in place of the empty ones export wrote: the fixture page with the sample's rows and

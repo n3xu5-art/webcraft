@@ -183,11 +183,25 @@ fn a_field_that_comes_out_unescaped_fails_s1_and_an_escaped_one_passes() {
 }
 
 #[test]
-fn the_escaping_check_says_it_tried_no_reader_field_when_the_page_has_one() {
+fn a_field_a_reader_types_into_is_judged_by_the_page_that_shows_it_back() {
     let escaped =
         [TargetExport { target: "html".into(), files: Ok(vec![OutFile { path: "index.html".into(), contents: "<p>&lt;b&gt;</p>".into() }]) }];
     let with_field = statics(&files("", "<label for=\"q\">Q</label><input id=\"q\">", ""), &escaped);
     assert_eq!(verdict(&with_field, "s1-escaped"), Verdict::Undecided, "{}", sentence(&with_field, "s1-escaped"));
+    // With the page `serve` answers with, where what was sent stands as text, it can say.
+    let answer = |html: &str| {
+        let page = OutFile { path: "index.html".into(), contents: html.into() };
+        [escaped[0].clone(), TargetExport { target: webcraft_rate::checks::ANSWER.into(), files: Ok(vec![page]) }]
+    };
+    let field = files("", "<label for=\"q\">Q</label><input id=\"q\">", "");
+    for (html, expected) in [
+        ("<p>&lt;webcraft-hostile onfocus=alert(1)&gt;</p>", Verdict::Pass),
+        ("<p><webcraft-hostile onfocus=alert(1)></p>", Verdict::Fail),
+        ("<p>Thank you</p>", Verdict::Undecided),
+    ] {
+        let checks = statics(&field, &answer(html));
+        assert_eq!(verdict(&checks, "s1-escaped"), expected, "{}", sentence(&checks, "s1-escaped"));
+    }
     let without = statics(&files("", CLEAN_BODY, ""), &escaped);
     assert!(sentence(&without, "s1-escaped").contains("no field a reader types into"));
 }
@@ -651,4 +665,17 @@ fn the_fixture_is_a_page_with_a_language_a_title_a_sticky_header_and_a_main_with
     assert_eq!(fx.hash.len(), 64);
     assert_eq!(fx.hash, fixture::build(&[Element::new(Tag::P, "Text").with_text("x")]).expect("builds").hash, "the same fragment, the same hash");
     assert_ne!(fx.hash, fixture::build(&[Element::new(Tag::P, "Text").with_text("y")]).expect("builds").hash);
+}
+
+/// What was sent in each field of the catalogue's contact form comes back in the page, in the field and in words, and only as text.
+#[test]
+fn what_is_sent_in_a_form_comes_back_as_text() {
+    let folder = webcraft_rate::catalogue::catalogue_dir().join("contact-form");
+    let loaded = webcraft_rate::catalogue::load(&folder).expect("the entry");
+    let html = webcraft_rate::data::sent_back(&loaded.fragment, webcraft_rate::checks::HOSTILE).expect("an answer").expect("it has fields");
+    let scan = webcraft_rate::html::scan(&html);
+    assert_eq!(scan.hostile_elements, 0);
+    assert!(scan.reader_fields >= 3 && html.matches("&lt;webcraft-hostile").count() >= scan.reader_fields * 2, "{html}");
+    let card = webcraft_rate::catalogue::load(&folder.with_file_name("card")).expect("the entry");
+    assert_eq!(webcraft_rate::data::sent_back(&card.fragment, "x").expect("no fault"), None);
 }

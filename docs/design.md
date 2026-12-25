@@ -1266,6 +1266,10 @@ WebCraft can't check. `0` means rated and failing the first level, which is a re
 | 3 | Same origin | Served with n3xu5's `PAGE_CSP` unchanged, no state of the widget causes a CSP violation, and the browser contacts only the page's own origin in every state. What it stores on the reader's device is only what its record lists (a preference), and nothing that tells one reader from another. |
 | 4 | No script | With scripts off, the widget does its job in every state (not merely hides), and it stores nothing. It works under `PAGE_CSP` with `script-src 'none'`: ready for a Shielded space. |
 
+**What a reader types** (2026-12-25): a static page shows nobody what was typed in it, so there is one way that text comes back, and it is `serve`'s. For an entry with
+fields the run makes the page that `serve` would answer with (`webcraft_rate::data::sent_back`): each field starts from what was sent and a line repeats it, all of it hostile.
+The text has to be there and be only text. Before, such an entry stopped at S0 since nothing had tried it, and a site with a form was said to fail.
+
 **Letters (facts, always shown when true, in this order):**
 
 - **J**: needs JavaScript for some of what it does.

@@ -59,7 +59,8 @@ fn hostile(el: &Element) -> Element {
     out
 }
 
-/// What no browser is needed for: the fixture, and the fragment's hostile twin exported in every target.
+/// What no browser is needed for: the fixture, the fragment's hostile twin exported in every target, and what `serve` would answer someone who
+/// sent the same text in its fields.
 pub struct Prepared {
     pub fixture: Fixture,
     pub exports: Vec<TargetExport>,
@@ -69,13 +70,18 @@ pub fn prepare(loaded: &Loaded) -> Result<Prepared, String> {
     let fixture = fixture::build(&loaded.fragment).map_err(|e| e.to_string())?;
     let twin: Vec<Element> = loaded.fragment.iter().map(hostile).collect();
     let site = fixture::site_of(&twin).map_err(|e| e.to_string())?;
-    let exports = Target::ALL
+    let mut exports: Vec<TargetExport> = Target::ALL
         .iter()
         .map(|t| TargetExport {
             target: t.id().to_owned(),
             files: export_styled(&site, *t, Styles::Plain).map(|(files, _)| files).map_err(|e| format!("{e:?}")),
         })
         .collect();
+    let answer = crate::data::sent_back(&loaded.fragment, HOSTILE).map_err(|e| e.to_string())?;
+    exports.extend(answer.map(|html| TargetExport {
+        target: checks::ANSWER.to_owned(),
+        files: Ok(vec![webcraft_export::OutFile { path: "index.html".to_owned(), contents: html }]),
+    }));
     Ok(Prepared { fixture, exports })
 }
 
