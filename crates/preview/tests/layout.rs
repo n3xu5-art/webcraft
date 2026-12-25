@@ -463,7 +463,7 @@ fn field(kind: webcraft_model::InputKind) -> Element {
     Element::new(tag, "Field")
 }
 
-/// Issue #39, WC-40: each form control has a box of its own, as big as the exported stylesheet makes it with no size set, in the font of the text
+/// Issue #39, WC-41: each form control has a box of its own, as big as the exported stylesheet makes it with no size set, in the font of the text
 /// around it.
 #[test]
 fn form_controls_take_the_stylesheets_own_sizes_in_flow() {

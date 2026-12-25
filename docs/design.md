@@ -3936,8 +3936,8 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
 | 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
-| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-41 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
-| 5 | Fields sized to be read and tapped without being told. Built since, in WC-40 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
+| 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-42 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
+| 5 | Fields sized to be read and tapped without being told. Built since, in WC-41 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
 | 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
@@ -4174,7 +4174,7 @@ and said yes, and after someone outside the project has tried to break it.
 3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
    and invites one who isn't to say nothing.
 
-## 42. Fields and buttons sized to be read and tapped (issue #217, WC-40, built 2026-12-24)
+## 42. Fields and buttons sized to be read and tapped (issue #217, WC-41, built 2026-12-24)
 
 A browser draws a field 21 pixels tall, in 13-pixel letters. A finger misses it, and an iPhone zooms the page in when one is tapped, since its letters
 are under 16 pixels. Every sample with a form set the height, the font size and the button's padding of every field by hand, and a person who
@@ -4203,7 +4203,7 @@ starts from Insert › Field got none of it.
 - **A site already out** looks different once it is exported or published again, where its fields had no size.
 - The nine catalogue entries whose files changed were rated again, in Chromium 158. Each came out as it was.
 
-## 43. A list in a menu (issue #217, WC-41, built 2026-12-24)
+## 43. A list in a menu (issue #217, WC-42, built 2026-12-24)
 
 A menu is a list of links in a `nav`, which is what a screen reader counts for a person who can't see how long it is. A browser draws a bullet before
 each, indents them all, and WebCraft had no way to say otherwise. So most samples have no list in their menu, and the CRM's, which does, had bullets

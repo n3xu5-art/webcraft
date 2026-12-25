@@ -1436,7 +1436,7 @@ pub const MONTH_GRID_RULES: &str = "
 }
 ";
 
-/// The rules of a site with a menu (WC-41): a list in a `nav` has no bullets, which say nothing beside links, and no room for them; and the link
+/// The rules of a site with a menu (WC-42): a list in a `nav` has no bullets, which say nothing beside links, and no room for them; and the link
 /// of the page itself stands out for people who see it, as `aria-current` tells those who hear it. The list's selectors name the elements, since
 /// the base's do. Safari still calls a list in a `nav` a list to VoiceOver without its bullets, which it doesn't elsewhere, so other lists keep theirs.
 pub const NAV_RULES: &str = "
@@ -1491,7 +1491,7 @@ fn is_control(tag: &Tag) -> bool {
     }
 }
 
-/// The rules of a site with fields or buttons (WC-40): the text around them for their font, which a phone doesn't zoom in on, and room for a
+/// The rules of a site with fields or buttons (WC-41): the text around them for their font, which a phone doesn't zoom in on, and room for a
 /// finger. The sizes are the preview's too.
 pub fn control_rules() -> String {
     let [block, inline] = BUTTON_PADDING;
