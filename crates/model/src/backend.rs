@@ -1222,7 +1222,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
         NodeKind::Component { outputs, .. } => from_fields(outputs),
         NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
         // How many rows there are is a whole number, so it goes where only one does. A sum is any number.
-        NodeKind::Total { sum, .. } => (output == "total").then(|| match sum {
+        NodeKind::Total { sum, .. } => (output == "total").then_some(match sum {
             Some(_) => FieldKind::Number { min: None, max: None, whole: false },
             None => FieldKind::Number { min: Some(0.0), max: None, whole: true },
         }),
