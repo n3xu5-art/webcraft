@@ -3730,7 +3730,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 12 | A forum over Tor | Threads and answers, counts kept by flows, moderation in the open, taking back what one wrote | 4 | Built (`samples/forum`), §39.10 |
 | 13 | A search engine | A search with the best match first, pages of other sites gathered by a job the operator runs | 4 | Built (`samples/finder`), §39.10 |
 | 14 | A marketplace | Shops, orders, reviews, disputes, escrow | 5 | Up to the payment; §39.10 and §41 |
-| 15 | A VPN service's site | Accounts with devices, a limit on them, settings to copy | 4 | After 13; §39.10 |
+| 15 | A VPN service's site | Accounts with devices, a limit on them, handing out what there is a limited number of, settings to copy | 4 | Built (`samples/tunnel`), §39.10 |
 
 They are built in the order that finds the most missing pieces, not from the top: the CRM first, then 3, 4 and 8.
 
@@ -3944,6 +3944,8 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14) | The club's log | Every swim has the links to change and remove it, worded "Yours?". The flow refuses anyone but its writer |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
+| 17 | Breaking a long word in a heading | The VPN's devices | A device's name is at most 24 characters. Values break after 30 characters without a space, and a big heading on a phone holds about 20 |
+| 18 | A field that says what its text must look like | The VPN's keys | Any text of up to 44 characters is taken. `peers.py` leaves out what isn't a key |
 
 ### 39.10 The big ones (Nova, 2026-12-24)
 
@@ -3956,7 +3958,7 @@ Each is invented from the start, and each says on its own pages what it doesn't 
 | 12 | A forum, over Tor | Boards, threads, answers, a search, own words taken back, reports, a desk, a public log | A flow that counts by what it was given (built with it); blank text refused where a field must have some (built with it); rows of one second in the order they came (built with it); answers to answers; a page that differs by who reads it | No script, no email, no private messages. It says what it keeps |
 | 13 | A search engine | The search itself, a list of sites, asking to be added or left out | Reading other sites (built with it, WC-44); the best match first (built with it); sites over Tor; words that mean the same | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
 | 14 | A marketplace | Shops, listings, orders, reviews tied to an order, reports, a rule on what can't be sold | Pictures sent in by a visitor; an average; taking one from a stock; the payment (§41) | The order stops before the money until §41 is built, and says so |
-| 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices, the list of servers, the settings to copy | An address handed out to each device by the site itself; a file to download made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
+| 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices (the forum's count), an address each from a list the operator brings in, the servers, the settings to copy | A field that says what its text must look like, so a wrong key is refused while the person is there; one file, or a code to scan, made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
 
 They are built in that order: the forum needs no design of its own, and the marketplace waits on one.
 
