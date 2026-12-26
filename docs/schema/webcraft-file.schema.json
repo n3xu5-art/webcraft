@@ -291,6 +291,16 @@
         "kind": {
           "$ref": "#/$defs/fieldKind"
         },
+        "looks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/looks"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "description": "a-z first, then a-z, 0-9 and _, at most 32. Not id: that is the row's own.",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -1661,6 +1671,42 @@
         }
       ],
       "description": "A value written in the site: yes or no, a number, or text."
+    },
+    "looks": {
+      "additionalProperties": false,
+      "description": "What a text must look like, for a value a person pastes in, such as a key or an address. Only on a text or longText of a validate node.",
+      "properties": {
+        "letters": {
+          "description": "The only characters it may be made of; plain is 0-9, A-Z and a-z.",
+          "enum": [
+            "digits",
+            "hex",
+            "plain",
+            "base64"
+          ]
+        },
+        "min": {
+          "description": "The fewest characters.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "starts": {
+          "description": "What it may begin with. Left out: anything.",
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "without": {
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
     "mirror": {
       "additionalProperties": false,

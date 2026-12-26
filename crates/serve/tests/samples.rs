@@ -841,7 +841,7 @@ async fn club_members_read_and_write_the_log_and_only_keepers_post_notices() {
 #[tokio::test]
 async fn a_swim_is_changed_only_by_who_wrote_it_and_taken_out_by_a_keeper() {
     let s = staffed("club", "club-own").await;
-    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("ada").await, s.staff("kit", "keeper").await);
+    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("una").await, s.staff("kit", "keeper").await);
     for words in ["Flat calm", "One seal"] {
         assert_eq!(s.post("/log", &sam, &[("day", "2027-01-05"), ("water", "6.5"), ("words", words)]).await.status, 303);
     }
@@ -889,7 +889,7 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     assert!(!s.only_mail().contains("boat"));
 
     assert_eq!(s.get("/desk.html", "").await.status, 303);
-    let passer = s.sign_up("ada").await;
+    let passer = s.sign_up("una").await;
     assert_eq!(s.get("/desk.html", &passer).await.status, 403);
     let reader = s.staff("kit", "reader").await;
     let desk = s.get("/desk.html", &reader).await.text();
@@ -931,7 +931,7 @@ impl Server {
 #[tokio::test]
 async fn a_request_goes_from_nobody_to_a_fixer_to_done_and_back() {
     let s = staffed("helpdesk", "helpdesk").await;
-    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "fixer").await, s.staff("ada", "fixer").await);
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "fixer").await, s.staff("una", "fixer").await);
     let id = s.ask(&sam, "Silence on 98.2").await;
     let (theirs, work) = (format!("/request/{id}"), format!("/work/{id}"));
     let asked = s.read(&theirs, &sam).await;
@@ -969,7 +969,7 @@ async fn a_request_goes_from_nobody_to_a_fixer_to_done_and_back() {
     assert_eq!(s.post("/fixers/join", &ada, &[]).await.header("location"), Some("/fixers.html"));
     assert_eq!((s.post("/fixers/join", &ada, &[]).await.status, s.count("fixers").await), (400, 1));
     let form = s.get(&work, &kit).await.text();
-    let choice = form.split("<option value=\"").find_map(|o| o.split_once('"').filter(|(_, rest)| rest.starts_with(">ada"))).expect("ada");
+    let choice = form.split("<option value=\"").find_map(|o| o.split_once('"').filter(|(_, rest)| rest.starts_with(">una"))).expect("una");
     let given = s.post("/work/hand", &kit, &[("request", &id), ("fixer", choice.0)]).await;
     assert_eq!(given.header("location"), Some(work.as_str()), "{}", given.text());
     assert!(s.read(&theirs, &sam).await.contains("With ada"));
@@ -1103,7 +1103,7 @@ impl Server {
 #[tokio::test]
 async fn a_thread_is_answered_found_and_marked_useful_once_by_each() {
     let s = staffed("forum", "forum").await;
-    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("una").await);
     let board = s.board(&kit).await;
     let lamp = s.thread(&sam, &board, "A lamp that hums", "It hums at night.").await;
     s.thread(&ada, &board, "Glue for brass", "Which glue holds?").await;
@@ -1155,7 +1155,7 @@ async fn a_thread_is_answered_found_and_marked_useful_once_by_each() {
 #[tokio::test]
 async fn what_someone_wrote_is_taken_back_by_them_alone_and_leaves_no_words_or_name() {
     let s = staffed("forum", "forum-own").await;
-    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("una").await);
     let board = s.board(&kit).await;
     let thread = s.thread(&sam, &board, "A lamp that hums", "I live by the old mill.").await;
     assert_eq!(s.post("/threads/answer", &ada, &[("thread", &thread), ("words", "So do I.")]).await.status, 303);
@@ -1171,7 +1171,7 @@ async fn what_someone_wrote_is_taken_back_by_them_alone_and_leaves_no_words_or_n
     assert_eq!(s.post("/threads/take-back", &sam, &[("thread", &thread)]).await.status, 303);
     let left = s.read(&format!("/thread/{thread}"), &kit).await;
     assert_eq!(left.matches("Taken back by the person who wrote it.").count(), 2, "{left}");
-    for gone in ["hums", "old mill", "So do I", "sam", "ada"] {
+    for gone in ["hums", "old mill", "So do I", "sam", "una"] {
         assert!(!left.contains(gone), "{gone} in {left}");
     }
     // It is in no list, not even a moderator's, and takes no more answers. Taking back what nobody wrote does nothing.
@@ -1184,7 +1184,7 @@ async fn what_someone_wrote_is_taken_back_by_them_alone_and_leaves_no_words_or_n
 #[tokio::test]
 async fn a_report_names_no_one_and_what_a_moderator_does_is_there_for_anyone_to_read() {
     let s = staffed("forum", "forum-desk").await;
-    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("ada").await);
+    let (sam, kit, ada) = (s.sign_up("sam").await, s.staff("kit", "moderator").await, s.sign_up("una").await);
     let board = s.board(&kit).await;
     let thread = s.thread(&sam, &board, "Lamps for sale", "Ten each.").await;
     assert_eq!(s.post("/threads/answer", &sam, &[("thread", &thread), ("words", "Nine, then.")]).await.status, 303);
@@ -1196,7 +1196,7 @@ async fn a_report_names_no_one_and_what_a_moderator_does_is_there_for_anyone_to_
     assert_eq!(s.post("/answers/report", &ada, &[("answer", &answer), why[0], why[1]]).await.status, 200);
     assert_eq!((s.get("/desk.html", &ada).await.status, s.get("/desk.html", "").await.status), (403, 303));
     let desk = s.read("/desk.html", &kit).await;
-    assert!(desk.matches("Look at the price").count() == 2 && !desk.contains("ada"), "{desk}");
+    assert!(desk.matches("Look at the price").count() == 2 && !desk.contains("una"), "{desk}");
     // The second says which answer it is about.
     let reports: Vec<&str> = desk.split("href=\"/report/").skip(1).filter_map(|r| r.split('"').next()).collect();
     assert!(!s.read(&format!("/report/{}", reports[0]), &kit).await.contains("Nine, then."));
@@ -1301,7 +1301,7 @@ fn wireguard_key(of: u8) -> String {
 #[tokio::test]
 async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
     let s = staffed("tunnel", "tunnel").await;
-    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("ada").await, s.staff("kit", "operator").await);
+    let (sam, ada, kit) = (s.sign_up("sam").await, s.sign_up("una").await, s.staff("kit", "operator").await);
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/tunnel/tunnel.webcraft");
     let rows = async |import: Option<String>| {
         let (site, data) = (open(&file), s.data.clone());
@@ -1361,12 +1361,24 @@ async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
     s.running.stop().await;
 }
 
-/// A whole order on the market with three real wallets, once as it should go and once with a seller who is never heard from again. Every
-/// message goes by the site, as people would pass it, and is read back from the order's page.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs Monero's own programs on this computer: see monero.rs"]
 async fn three_wallets_make_pay_and_settle_an_order_through_the_site() {
+    an_order_with_wallets("escrow", true).await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Monero's own programs on this computer: see monero.rs"]
+async fn a_buyer_gets_the_money_back_from_a_seller_who_is_never_heard_from_again() {
+    an_order_with_wallets("escrow-back", false).await;
+}
+
+/// A whole order on the market with three real wallets. Every message goes by the site, as people would pass it, and is read back from the
+/// order's page.
+#[cfg(unix)]
+async fn an_order_with_wallets(name: &str, seller_is_there: bool) {
     use common::monero::{Chain, Wallet, XMR};
     use serde_json::json;
 
@@ -1375,10 +1387,10 @@ async fn three_wallets_make_pay_and_settle_an_order_through_the_site() {
     let own = std::fs::read_to_string(&file).expect("the market").replace("\"5\"", "\"4\"");
     let mut site = from_json(&own).expect("still a site");
     site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
-    let s = launch("escrow", site, &file).await;
+    let s = launch(name, site, &file).await;
     let (sam, bo) = (s.sign_up("sam").await, s.sign_up("bobby").await);
     let mia = s.staff("mia", "mediator").await;
-    let chain = Chain::new("site");
+    let chain = Chain::new(name);
     let usual = [chain.wallet(), chain.wallet(), chain.wallet()];
     let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere"), ("signs", &usual[1].address())];
     s.sent("/shops/open", &sam, &shop).await;
@@ -1387,103 +1399,104 @@ async fn three_wallets_make_pay_and_settle_an_order_through_the_site() {
     let id = s.first("/", "", "/thing/").await;
     let who = [(&bo, "buyer", "The buyer"), (&sam, "seller", "The seller"), (&mia, "mediator", "The mediator")];
 
-    for seller_is_there in [true, false] {
-        let path = s.post("/orders/ask", &bo, &[("thing", &id), ("address", "7 Quay Street")]).await.header("location").expect("one").to_owned();
-        let order = path.trim_start_matches("/order/").to_owned();
-        let act = async |by: usize, flow: &str, more: &[(&str, &str)]| {
-            let form: Vec<(&str, &str)> = [("order", order.as_str())].into_iter().chain(more.iter().copied()).collect();
-            s.sent(&format!("/{flow}"), who[by].0, &form).await
-        };
-        // What the page `page` shows under this person's name in the list it stands in, the first one.
-        let said = |page: &str, by: usize| {
-            let start = format!(">{}</p>", who[by].2);
-            let after = page.split_once(&start).unwrap_or_else(|| panic!("nothing from {}: {page}", who[by].2)).1;
-            let longest = after.split_once("</article>").expect("a card").0.split(['<', '>']).max_by_key(|t| t.len());
-            longest.expect("words").trim().to_owned()
-        };
-        act(1, "orders/agree", &[]).await;
-        act(2, "disputes/stand", &[("signs", &usual[2].address())]).await;
+    let path = s.post("/orders/ask", &bo, &[("thing", &id), ("address", "7 Quay Street")]).await.header("location").expect("one").to_owned();
+    let order = path.trim_start_matches("/order/").to_owned();
+    let act = async |by: usize, flow: &str, more: &[(&str, &str)]| {
+        let form: Vec<(&str, &str)> = [("order", order.as_str())].into_iter().chain(more.iter().copied()).collect();
+        s.sent(&format!("/{flow}"), who[by].0, &form).await
+    };
+    // What the page `page` shows under this person's name in the list it stands in, the first one.
+    let said = |page: &str, by: usize| {
+        let start = format!(">{}</p>", who[by].2);
+        let after = page.split_once(&start).unwrap_or_else(|| panic!("nothing from {}: {page}", who[by].2)).1;
+        let longest = after.split_once("</article>").expect("a card").0.split(['<', '>']).max_by_key(|t| t.len());
+        longest.expect("words").trim().to_owned()
+    };
+    act(1, "orders/agree", &[]).await;
+    act(2, "disputes/stand", &[("signs", &usual[2].address())]).await;
 
-        // The wallets, through the four steps.
-        let new = [chain.wallet(), chain.wallet(), chain.wallet()];
-        for step in 1..=4 {
-            let page = s.read(&path, &bo).await;
-            for (i, wallet) in new.iter().enumerate() {
-                let theirs = || (0..3).filter(|j| *j != i).map(|j| said(&page, j)).collect::<Vec<_>>();
-                let mine = match step {
-                    1 => wallet.text("prepare_multisig", json!({"enable_multisig_experimental": true}), "multisig_info"),
-                    2 => wallet.text("make_multisig", json!({"multisig_info": theirs(), "threshold": 2, "password": "p"}), "multisig_info"),
-                    _ => wallet.text("exchange_multisig_keys", json!({"multisig_info": theirs(), "password": "p"}), "multisig_info"),
-                };
-                if step < 4 {
-                    if step == 2 {
-                        let early = act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &wallet.address()), ("signature", "x")]).await;
-                        assert!(early.contains("wallet must not have 1111111111 in it"), "the address before the wallet is finished");
-                    }
-                    act(i, &format!("orders/letter-{}", who[i].1), &[("words", &mine)]).await;
+    // The wallets, through the four steps.
+    let new = [chain.wallet(), chain.wallet(), chain.wallet()];
+    for step in 1..=4 {
+        let page = s.read(&path, &bo).await;
+        for (i, wallet) in new.iter().enumerate() {
+            let theirs = || (0..3).filter(|j| *j != i).map(|j| said(&page, j)).collect::<Vec<_>>();
+            let mine = match step {
+                1 => wallet.text("prepare_multisig", json!({"enable_multisig_experimental": true}), "multisig_info"),
+                2 => wallet.text("make_multisig", json!({"multisig_info": theirs(), "threshold": 2, "password": "p"}), "multisig_info"),
+                _ => wallet.text("exchange_multisig_keys", json!({"multisig_info": theirs(), "password": "p"}), "multisig_info"),
+            };
+            if step < 4 {
+                if step == 2 {
+                    let early =
+                        act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &wallet.address()), ("proof", "x"), ("signature", "x")]).await;
+                    assert!(early.contains("wallet must not have 1111111111 in it"), "the address before the wallet is finished");
                 }
+                act(i, &format!("orders/letter-{}", who[i].1), &[("words", &mine)]).await;
+                assert!(wallet.ask("export_multisig_info", json!({})).is_err(), "nothing to prove it with before it is finished");
             }
         }
-        // Each opens the copy they keep, and goes on with that one.
-        let wallets = new.each_ref().map(|w| chain.copy_of(w));
-        drop(new);
-        for (i, wallet) in wallets.iter().enumerate() {
-            let address = wallet.address();
-            let signature = usual[i].text("sign", json!({"data": address}), "signature");
-            act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &address), ("signature", &signature)]).await;
-        }
-
-        // The buyer takes the address from the page, checks both signatures there, and pays.
-        let page = s.read(&path, &bo).await;
-        let shown = |label: &str| page.split_once(label).expect("shown").1.split('<').next().expect("words").trim().to_owned();
-        let to = shown("To this address: ");
-        for (i, signature) in [(1, shown("The seller's signature: ")), (2, shown("The mediator's signature on that address: "))] {
-            let asked = json!({"data": to, "address": usual[i].address(), "signature": signature});
-            assert_eq!(usual[0].ask("verify", asked).expect("read")["good"], true);
-            assert!(page.contains(&usual[i].address()));
-        }
-        chain.pay(&to, XMR, 0);
-        act(0, "orders/i-paid", &[("words", &"0".repeat(64))]).await;
-
-        // Whoever signs, and whose money it is in the end.
-        let (one, other, paid) = if seller_is_there { (0, 1, 1) } else { (2, 0, 0) };
-        if seller_is_there {
-            assert_eq!(wallets[1].holds(), XMR);
-            act(1, "orders/came-in", &[]).await;
-            act(1, "orders/sent", &[]).await;
-            assert!(act(0, "orders/arrived", &[]).await.contains("Arrived"));
-        } else {
-            act(0, "orders/say-wrong", &[("words", "Not a word from them.")]).await;
-            let decided = [("decision", "The buyer gets it all back"), ("words", "Nothing was sent.")];
-            assert!(act(2, "disputes/settle", &decided).await.contains("Settled"));
-        }
-        let leave = async |by: usize, what: &str, words: &str| {
-            let left = act(by, &format!("orders/box-{}", who[by].1), &[("what", what), ("words", words)]).await;
-            assert!(left.contains(words), "{left}");
-        };
-        let export = |w: &Wallet| {
-            w.holds();
-            w.text("export_multisig_info", json!({}), "info")
-        };
-        for i in [one, other] {
-            leave(i, "What my wallet exported", &export(&wallets[i])).await;
-        }
-        let page = s.read(&path, &bo).await;
-        let parcels = page.split_once("Sign the payment out").expect("the box").1;
-        wallets[one].ask("import_multisig_info", json!({"info": [said(parcels, other)]})).expect("read");
-        wallets[other].ask("import_multisig_info", json!({"info": [said(parcels, one)]})).expect("read");
-        let mine = chain.wallet();
-        leave(one, "A payment for the other one to sign", &wallets[one].propose(&mine.address()).expect("a payment")).await;
-        let page = s.read(&path, who[other].0).await;
-        let payment = said(page.split_once("Sign the payment out").expect("the box").1, one);
-        let what = wallets[other].ask("describe_transfer", json!({"multisig_txset": payment})).expect("read");
-        assert_eq!(what["desc"][0]["recipients"][0]["address"], mine.address(), "what the other one looks at before signing");
-        wallets[other].send(&wallets[other].sign(&payment).expect("signed")).expect("sent");
-        chain.mine(10);
-        assert!(mine.holds() > XMR / 100 * 99, "all of it but the network's fee");
-        let done = act(paid, &format!("orders/{}-has-it", who[paid].1), &[]).await;
-        assert!(done.contains("Done") && !done.contains("Quay Street"), "{done}");
     }
+    // Each opens the copy they keep, and goes on with that one.
+    let wallets = new.each_ref().map(|w| chain.copy_of(w));
+    drop(new);
+    for (i, wallet) in wallets.iter().enumerate() {
+        let address = wallet.address();
+        let signature = usual[i].text("sign", json!({"data": address}), "signature");
+        let proof = wallet.text("export_multisig_info", json!({}), "info");
+        act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &address), ("proof", &proof), ("signature", &signature)]).await;
+    }
+
+    // The buyer takes the address from the page, checks both signatures there, and pays.
+    let page = s.read(&path, &bo).await;
+    let shown = |label: &str| page.split_once(label).expect("shown").1.split('<').next().expect("words").trim().to_owned();
+    let to = shown("To this address: ");
+    for (i, signature) in [(1, shown("The seller's signature: ")), (2, shown("The mediator's signature on that address: "))] {
+        let asked = json!({"data": to, "address": usual[i].address(), "signature": signature});
+        assert_eq!(usual[0].ask("verify", asked).expect("read")["good"], true);
+        assert!(page.contains(&usual[i].address()));
+    }
+    chain.pay(&to, XMR, 0);
+    act(0, "orders/i-paid", &[("words", &"0".repeat(64))]).await;
+
+    // Whoever signs, and whose money it is in the end.
+    let (one, other, paid) = if seller_is_there { (0, 1, 1) } else { (2, 0, 0) };
+    if seller_is_there {
+        assert_eq!(wallets[1].holds(), XMR);
+        act(1, "orders/came-in", &[]).await;
+        act(1, "orders/sent", &[]).await;
+        assert!(act(0, "orders/arrived", &[]).await.contains("Arrived"));
+    } else {
+        act(0, "orders/say-wrong", &[("words", "Not a word from them.")]).await;
+        let decided = [("decision", "The buyer gets it all back"), ("words", "Nothing was sent.")];
+        assert!(act(2, "disputes/settle", &decided).await.contains("Settled"));
+    }
+    let leave = async |by: usize, what: &str, words: &str| {
+        let left = act(by, &format!("orders/box-{}", who[by].1), &[("what", what), ("words", words)]).await;
+        assert!(left.contains(words), "{left}");
+    };
+    let export = |w: &Wallet| {
+        w.holds();
+        w.text("export_multisig_info", json!({}), "info")
+    };
+    for i in [one, other] {
+        leave(i, "What my wallet exported", &export(&wallets[i])).await;
+    }
+    let page = s.read(&path, &bo).await;
+    let parcels = page.split_once("Sign the payment out").expect("the box").1;
+    wallets[one].ask("import_multisig_info", json!({"info": [said(parcels, other)]})).expect("read");
+    wallets[other].ask("import_multisig_info", json!({"info": [said(parcels, one)]})).expect("read");
+    let mine = chain.wallet();
+    leave(one, "A payment for the other one to sign", &wallets[one].propose(&mine.address()).expect("a payment")).await;
+    let page = s.read(&path, who[other].0).await;
+    let payment = said(page.split_once("Sign the payment out").expect("the box").1, one);
+    let what = wallets[other].ask("describe_transfer", json!({"multisig_txset": payment})).expect("read");
+    assert_eq!(what["desc"][0]["recipients"][0]["address"], mine.address(), "what the other one looks at before signing");
+    wallets[other].send(&wallets[other].sign(&payment).expect("signed")).expect("sent");
+    chain.mine(10);
+    assert!(mine.holds() > XMR / 100 * 99, "all of it but the network's fee");
+    let done = act(paid, &format!("orders/{}-has-it", who[paid].1), &[]).await;
+    assert!(done.contains("Done") && !done.contains("Quay Street"), "{done}");
     s.running.stop().await;
 }
 
@@ -1496,7 +1509,7 @@ fn test_address(letter: char) -> String {
 #[tokio::test]
 async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobody_else() {
     let s = staffed("market", "market").await;
-    let (sam, bo, ada) = (s.sign_up("sam").await, s.sign_up("bobby").await, s.sign_up("ada").await);
+    let (sam, bo, ada) = (s.sign_up("sam").await, s.sign_up("bobby").await, s.sign_up("una").await);
     let (kit, mia) = (s.staff("kit", "keeper").await, s.staff("mia", "mediator").await);
     let thing = |stock: &'static str| {
         [("title", "Oak spoon"), ("kind", "Made by hand"), ("words", "Eleven inches, oiled."), ("price", "42000"), ("stock", stock)]
@@ -1585,7 +1598,8 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     // before all three have it.
     let wallet = test_address('w');
     let finish = async |who: &str, by: &str, wallet: &str| {
-        let sent = [("order", order.as_str()), ("wallet", wallet), ("signature", &format!("SigV2{}", "s".repeat(90)))];
+        let proof = format!("TW9uZXJvIG11bHRpc2lnIGV4cG9yd{}", "A".repeat(200));
+        let sent = [("order", order.as_str()), ("wallet", wallet), ("proof", &proof), ("signature", &format!("SigV2{}", "s".repeat(90)))];
         s.sent(&format!("/orders/finished-{by}"), who, &sent).await
     };
     for (wrong, why) in [
@@ -1600,7 +1614,7 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     assert!(!finish(&mia, "mediator", &wallet).await.contains(&wallet));
     let ready = finish(&bo, "buyer", &wallet).await;
     assert!([&wallet, "Ready to pay", "SigV2", &test_address('s'), &test_address('m')].iter().all(|t| ready.contains(*t)), "{ready}");
-    for limit in ["Test coins only", "experimental", "Any two of you three", "the money is gone", "what the law says"] {
+    for limit in ["Test coins only", "experimental", "Any two of you three", "the money is gone", "They can't take it", "what the law says"] {
         assert!(ready.contains(limit) && s.read("/money.html", "").await.contains(limit), "{limit}");
     }
     assert!(!s.read(&path, &sam).await.contains(&wallet), "only the buyer pays");
@@ -1652,7 +1666,7 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     // A keeper reads a report that says nothing of who sent it, takes the thing down and closes the shop, each with a public reason.
     s.sent("/things/report", &ada, &[("thing", &id), ("what", "It isn't allowed here"), ("more", "")]).await;
     let desk = s.read("/keepers.html", &kit).await;
-    assert!(desk.contains("It isn't allowed here") && !desk.contains("ada") && !desk.contains("Quay"), "{desk}");
+    assert!(desk.contains("It isn't allowed here") && !desk.contains("una") && !desk.contains("Quay"), "{desk}");
     s.sent("/keepers/take-down", &kit, &[("thing", &id), ("why", "Not a spoon.")]).await;
     s.sent("/things/put-back", &sam, &[("thing", &id)]).await;
     assert!(!s.read("/find.html", "").await.contains("Oak spoon") && s.read(&format!("/thing/{id}"), "").await.contains("It isn't for sale now"));

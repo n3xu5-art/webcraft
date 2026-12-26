@@ -5701,6 +5701,29 @@
                               "type": "li"
                             },
                             "name": "Item",
+                            "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
                             "text": "If two of you lose your copies, the money is gone, and nobody can help.",
                             "layout": {
                               "type": "flow"
@@ -7433,6 +7456,73 @@
                           },
                           {
                             "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it label",
+                            "text": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "textarea",
+                                  "value": {
+                                    "name": "proof",
+                                    "required": true
+                                  }
+                                },
+                                "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 140.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
                               "type": "submit"
                             },
                             "name": "Send button",
@@ -7679,6 +7769,73 @@
                                 "height": {
                                   "type": "px",
                                   "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it label",
+                            "text": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "textarea",
+                                  "value": {
+                                    "name": "proof",
+                                    "required": true
+                                  }
+                                },
+                                "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 140.0
                                 },
                                 "style": {
                                   "background": null,
@@ -8006,6 +8163,73 @@
                                 "height": {
                                   "type": "px",
                                   "value": 44.0
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "label",
+                              "value": {}
+                            },
+                            "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it label",
+                            "text": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 480.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "textarea",
+                                  "value": {
+                                    "name": "proof",
+                                    "required": true
+                                  }
+                                },
+                                "name": "What export_multisig_info writes in your copy, as text. A wallet that isn't finished can't write it field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "fill"
+                                },
+                                "height": {
+                                  "type": "px",
+                                  "value": 140.0
                                 },
                                 "style": {
                                   "background": null,
@@ -20784,6 +21008,29 @@
                               "type": "li"
                             },
                             "name": "Item",
+                            "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
                             "text": "If two of you lose your copies, the money is gone, and nobody can help.",
                             "layout": {
                               "type": "flow"
@@ -21255,6 +21502,68 @@
                         },
                         "at": {},
                         "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "This one keeps it from breaking if you close it between the steps. Without it, the last step can fail, and the order has to start again.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Command",
+                        "text": "set ask-password 0",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              8.0,
+                              12.0,
+                              8.0,
+                              12.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": 15.0,
+                          "font": "mono"
+                        },
+                        "at": {},
+                        "children": []
                       }
                     ]
                   },
@@ -21548,7 +21857,7 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Once more. Now the wallet is finished. Close it, copy it, open the copy, and take the address from the copy.",
+                            "text": "Once more. The wallet says that it is finished: 2/3, with nothing about not being finalized. Close it, copy it, and open the copy.",
                             "layout": {
                               "type": "flow"
                             },
@@ -21609,7 +21918,148 @@
                                   "type": "p"
                                 },
                                 "name": "Command",
-                                "text": "address",
+                                "text": "exit",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      12.0,
+                                      8.0,
+                                      12.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "card"
+                                  },
+                                  "color": null,
+                                  "fontSize": 15.0,
+                                  "font": "mono"
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "In the copy, these give the address and the text that proves it is finished. Leave both on the order's page.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Command",
+                                "text": "wallet_info",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      12.0,
+                                      8.0,
+                                      12.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "card"
+                                  },
+                                  "color": null,
+                                  "fontSize": 15.0,
+                                  "font": "mono"
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Command",
+                                "text": "export_multisig_info ready.bin",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      12.0,
+                                      8.0,
+                                      12.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "card"
+                                  },
+                                  "color": null,
+                                  "fontSize": 15.0,
+                                  "font": "mono"
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Command",
+                                "text": "base64 -w 0 ready.bin",
                                 "layout": {
                                   "type": "stack",
                                   "value": {
@@ -34742,6 +35192,22 @@
                       "min": 95,
                       "without": "1111111111"
                     }
+                  },
+                  {
+                    "name": "proof",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "4d6f6e65726f206d756c746973696720",
+                        "TW9uZXJvIG11bHRpc2ln"
+                      ],
+                      "letters": "base64",
+                      "min": 200
+                    }
                   }
                 ]
               },
@@ -34749,6 +35215,10 @@
                 "order": {
                   "node": "trigger",
                   "output": "order"
+                },
+                "proof": {
+                  "node": "trigger",
+                  "output": "proof"
                 },
                 "wallet": {
                   "node": "trigger",
@@ -35147,6 +35617,22 @@
                     }
                   },
                   {
+                    "name": "proof",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "4d6f6e65726f206d756c746973696720",
+                        "TW9uZXJvIG11bHRpc2ln"
+                      ],
+                      "letters": "base64",
+                      "min": 200
+                    }
+                  },
+                  {
                     "name": "signature",
                     "kind": {
                       "type": "text",
@@ -35167,6 +35653,10 @@
                 "order": {
                   "node": "trigger",
                   "output": "order"
+                },
+                "proof": {
+                  "node": "trigger",
+                  "output": "proof"
                 },
                 "signature": {
                   "node": "trigger",
@@ -35573,6 +36063,22 @@
                     }
                   },
                   {
+                    "name": "proof",
+                    "kind": {
+                      "type": "longText",
+                      "max": 2000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "4d6f6e65726f206d756c746973696720",
+                        "TW9uZXJvIG11bHRpc2ln"
+                      ],
+                      "letters": "base64",
+                      "min": 200
+                    }
+                  },
+                  {
                     "name": "signature",
                     "kind": {
                       "type": "text",
@@ -35593,6 +36099,10 @@
                 "order": {
                   "node": "trigger",
                   "output": "order"
+                },
+                "proof": {
+                  "node": "trigger",
+                  "output": "proof"
                 },
                 "signature": {
                   "node": "trigger",

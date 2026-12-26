@@ -5,6 +5,13 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Escrow to try, with test coins.** In `samples/market` a buyer, a seller and a mediator make a wallet together for each order, with Monero's own wallet program on their own
+machines. Any two of them can pay out of it and nobody alone, whoever runs the site included. The site passes their messages, keeps the clocks and holds no key. It is for test coins that
+are worth nothing: it refuses the address of a real wallet, and says above every payment how money can get stuck. Don't use it for a real shop.
+
+**A field can say what its text must look like.** What it begins with, which characters it may hold, how short it may be and what must not be in it. Whoever pastes a wrong key is told what is
+wrong with it. For now it is set in the file or by an agent, and not yet in the editor.
+
 **Forms are rated.** A site with a form was said to fail a security check. It hadn't failed: the check never tried what a reader types, so it couldn't say. Now it sends
 hostile text in every field and reads the page that shows it back. The contact form and every kind of field rate `AS54`, so a site with a form can too.
 

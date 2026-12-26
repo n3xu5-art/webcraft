@@ -112,7 +112,7 @@ impl Chain {
         let port = free_port();
         let args = format!(
             "--rpc-bind-port {port} --disable-rpc-login --daemon-address 127.0.0.1:{} --trusted-daemon --log-level 0 \
-             --allow-mismatched-daemon-version --wallet-dir {dir} --shared-ringdb-dir {dir}/ring",
+             --allow-mismatched-daemon-version --wallet-dir {dir} --shared-ringdb-dir {dir}/ring --log-file {dir}/rpc.log",
             self.port,
             dir = dir.display()
         );

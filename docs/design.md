@@ -3753,7 +3753,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 11 | A platform in several services | Messages between services, containers | 5 | After 7 and 10, which it is made from |
 | 12 | A forum over Tor | Threads and answers, counts kept by flows, moderation in the open, taking back what one wrote | 4 | Built (`samples/forum`), §39.10 |
 | 13 | A search engine | A search with the best match first, pages of other sites gathered by a job the operator runs | 4 | Built (`samples/finder`), §39.10 |
-| 14 | A marketplace | Rows only for the people they name, parts of a page that depend on who reads it, disputes, reviews; escrow | 5 | Built up to the payment (`samples/market`), §39.10; the rest is §41 |
+| 14 | A marketplace | Rows only for the people they name, parts of a page that depend on who reads it, disputes, reviews; escrow | 5 | Built (`samples/market`), §39.10, with escrow on test coins, §41 |
 | 15 | A VPN service's site | Accounts with devices, a limit on them, handing out what there is a limited number of, settings to copy | 4 | Built (`samples/tunnel`), §39.10 |
 
 They are built in the order that finds the most missing pieces, not from the top: the CRM first, then 3, 4 and 8.
@@ -3969,7 +3969,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
 | 17 | Breaking a long word in a heading | The VPN's devices | A device's name is at most 24 characters. Values break after 30 characters without a space, and a big heading on a phone holds about 20 |
-| 18 | A field that says what its text must look like | The VPN's keys | Any text of up to 44 characters is taken. `peers.py` leaves out what isn't a key |
+| 18 | A field that says what its text must look like. Built since, in WC-45 (§44); the VPN hasn't taken it up | The VPN's keys | Any text of up to 44 characters is taken. `peers.py` leaves out what isn't a key |
 
 ### 39.10 The big ones (Nova, 2026-12-24)
 
@@ -4064,8 +4064,10 @@ which is a test before there is a page.
 - **The three make it together, before anyone can pay.** Each one's wallet writes a message for the other two, three times over. So the mediator has to
   answer for every order, not only for a disputed one. That is Monero's way, and it is why an order can't be paid the moment it is placed.
 - **The site has none of the keys, and doesn't look.** It is the board on which the three leave each other messages, and it keeps the clocks. It never
-  speaks to the Monero network and never learns whether money came in: the seller's own wallet shows that to the seller, who is the one who has to know
-  before shipping. A site that watched would have to hold the key that opens the order's amounts.
+  speaks to the Monero network and never says whether money came in: the seller's own wallet shows that to the seller, who is the one who has to know
+  before shipping.
+- **Whoever runs the site can still read what the order's wallet holds.** The first round's messages carry the half of the key that shows amounts, so that the
+  three can each see them, and they pass through the site. Nobody can pay with it. Sealing each message to the other two (§27) would end this, and the page says how it is until then.
 - **People sign in their own wallet, never on the page.** A page that made or used a key would come from the server, so whoever holds the server
   would hold the key. It would also need script, which an onion site hasn't got.
 - **The mediator's wallet is not on the server.** It has to be online to answer each order, so it can't be on §28's offline machine as Bitcoin's could. It is on
@@ -4156,11 +4158,11 @@ nothing in the sample.
 
 Each row but the seventh is a test on a private chain, with a node and wallets of Monero's own: `crates/serve/tests/monero.rs`, written 2026-12-26 before any page. **Where a test shows
 that a row is wrong, the row changes and not the test,** and a row that can't be made to hold stops the work: the sample then stays without a payment. The tests changed rows 1 and 2 and
-found row 9, none of which stands in the guides we read. They ran with 0.18.3.1, the version Ubuntu ships. The newest one hasn't been tried, and has to be before a page is built.
+found rows 9 and 10, none of which stands in the guides we read. They ran with 0.18.3.1, the version Ubuntu ships. The newest one hasn't been tried, and has to be before a page is built.
 
 | | How it gets stuck | What stops it | What the test shows |
 |---|---|---|---|
-| 1 | The buyer pays before the shared wallet is finished. After the first round all three wallets already show an address, the same one, that looks like any other. **It isn't the order's. Money sent there is gone, and the wallets say that it came** | That all three report the same address isn't enough. Each has to report that its wallet calls itself finished, and the site shows no address before that | The early address, the money that is seen there and can't be had, and that a missing message stops the wallet from being finished |
+| 1 | The buyer pays before the shared wallet is finished. After the first round all three wallets already show an address, the same one, that looks like any other. **It isn't the order's. Money sent there is gone, and the wallets say that it came** | That all three report the same address isn't enough. From the third step on they show the order's real address and still aren't finished. So each also leaves what only a finished wallet can write (an export of its half-signatures), the site refuses the early address, which has a long run of ones in it, and it shows no address before all three have done both | The early address, the money that is seen there and can't be had, and that a missing message stops the wallet from being finished |
 | 2 | A copy that doesn't bring the key back. **The 25 words a wallet shows when it is new open another wallet, an empty one** | Two things do bring it back: the wallet's `.keys` file and the long code (592 characters) of the finished wallet. Each of the three opens their copy, and it must show the same address, before the address is shown to the buyer | Brings a wallet back from each of the two **and signs with it**, and shows where the 25 words lead |
 | 3 | One of the three is gone for good | Two are enough, also for the exchange of messages that comes before a payment | Every pair pays out without the third. **The third wallet goes on showing the money,** so a mediator can't tell from theirs that an order was settled |
 | 4 | "Stale data": a signature made before the wallets last exchanged messages is refused | One payment at a time, and a fresh exchange before each try | Repeats the exchange between making and signing, sees the refusal, and gets out of it |
@@ -4169,6 +4171,7 @@ found row 9, none of which stands in the guides we read. They ran with 0.18.3.1,
 | 7 | Monero changes its rules while an order is open | No new escrow from 60 days before an announced change until shared wallets are known to work after it | The date is the operator's to set. The page refuses |
 | 8 | Buyer and seller both lose theirs, or mediator and deputy do and there is a dispute | Nothing. It is said before anyone pays | One key alone pays nobody. The mediator and the deputy together are one key |
 | 9 | **A little money sent to the early address (row 1) while the wallet is being made.** A wallet that saw it puts it into the payment, and the network refuses the whole. Any of the three could do this on purpose | From then on each uses the copy of row 2, opened after the wallet was finished. It never saw the early money | A thousandth of a coin holds up two whole ones, and the copies pay them out |
+| 10 | **A wallet that was closed between the third step and the fourth.** In Monero's command-line wallet the last exchange then fails ("Failed to derive public key"), and the three have to start again. The wallet program that the tests use isn't affected | Before the first step each types `set ask-password 0`, and the page says so. No money is in yet | Tried by hand with the command-line wallet, with and without it |
 
 **Row 7 is near.** Monero's developers are preparing a large change to how it pays (FCMP++). A tentative date of March 2027 was reported this month, one of its developers' own charts
 pointed to June, and support for shared wallets was still being worked on. Whether a wallet made before the change can still pay after it isn't written anywhere we found. A sample on test coins loses nothing by that. A real shop could.
@@ -4193,7 +4196,7 @@ The orders, the clocks, the disputes and the board don't know which coin they se
 | Which networks there are, and which are tests | stagenet, testnet, a private chain | testnet, signet, a private chain |
 | What an address of a test network looks like, so that a real one is refused | its first character | its first characters |
 | How many rounds of messages come before the address | 3, from all three | 1: the public keys |
-| How many come before a payment | 1, from those who sign, then the payment to sign | none, then the payment to sign |
+| How many come before a payment | 1, from the two who sign, then the payment to sign | none, then the payment to sign |
 | When a payment in can be spent | 10 blocks | the operator's number |
 | What stands behind the mediator | a deputy with the same key | a second key that counts after 90 days, in the address itself |
 
@@ -4236,9 +4239,14 @@ and said yes, and after someone outside the project has tried to break it.
 
 - **WC-40a** (built 2026-12-25, `samples/market`): the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
 - **WC-40b** (built 2026-12-26, `crates/serve/tests/monero.rs`): §41.3 as tests, with Monero's own node and wallets on a private chain. No page. They run by hand: CI hasn't got the programs.
-- **WC-40c:** a field for an amount of a coin, counted in its smallest unit (`number` is a floating-point value, which isn't fit for money), the sample's prices in Monero, and the coin's interface.
-- **WC-40d:** the board: the rounds of messages, no address before all three agree, what each has to keep, and the limits on the pages.
-- **WC-40e:** settling, and every row of the tables in §41.2 as a test.
+- **WC-40c, d and e** (built 2026-12-26, `samples/market`): the board on the order's own page, the limits above every payment, settling, and a page on what to type. A whole order with
+  three of Monero's own wallets is a test (`crates/serve/tests/samples.rs`), once as it should go and once with a seller who is never heard from again.
+  - **No new kind of field for money.** A price is a whole number of thousandths of a Monero, and whole numbers are exact up to 9,007,199,254,740,991. The site
+    never adds or compares money: the wallets do.
+  - **What it needed** is a field that says what its text must look like (§44): a real network's address is refused, and so is the early one.
+  - **The coin's interface** (§41.4) isn't code yet. In the sample it is six fields and one page. It becomes code when there is a second coin to tell apart.
+  - **Not there yet:** one mediator's word is final as soon as either side signs with them; the clocks tell the mediators' desk and nobody by mail; the site can read the messages (§41.1); and
+    nothing was tried on Monero's public test network, which can't be reached from where this was built.
 - **WC-40f:** the helper on a person's own machine, the mediator's first.
 - **WC-40g:** Bitcoin, behind the same interface.
 
@@ -4291,3 +4299,18 @@ between its links.
 - **The link of the page a person is on is bold,** where `aria-current` says so to a screen reader, unless the designer gave it a weight. Every
   sample made it so by hand, which is a difference between pages, so none of them could share its header (§40).
 - A padding the designer gives the list wins, as it did over the indent.
+
+## 44. A field that says what its text must look like (issue #217, WC-45, built 2026-12-26)
+
+People paste things into forms: a key, an address, a payment's number. A flow could say how long the text may be, and nothing else, so a wrong one was kept and found out later by
+whoever used it (§39.9, gap 18). For the marketplace's escrow later is too late.
+
+- **Decided: four plain questions, and no pattern.** A field of a `validate` node may have `looks`: what it may begin with (`starts`), the only characters it may hold (`letters`: digits, hex, plain or
+  base64), the fewest characters (`min`), and what must not be in it (`without`). A regular expression could say more. It is also easy to get wrong, can't be read by most people who
+  open the file, and a refusal could only say "doesn't match".
+- **The refusal says what is wrong,** as every other does: "wallet must begin with 5", "key must hold only digits and the letters a to z". It never repeats what was sent.
+- **Spaces and line ends around the text are taken off first,** since a paste often brings them.
+- **Only where a form is checked.** A collection's field, a page's input or a message can't have it, so there is one place that refuses and one set of words.
+- An older build would drop it, so a file with one says version 3.
+
+**Open:** the editor keeps it and can't set it yet; the file and an agent's tools can. The browser isn't told, so the refusal comes from the server and not before the form is sent.

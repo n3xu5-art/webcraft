@@ -37,7 +37,8 @@ Every field needs a name a screen reader can read. A placeholder doesn't count. 
 ## What a flow sees
 
 The flow's trigger lists the form's controls as its fields. A Text field is text of up to 1,000 characters. A Number field carries its
-smallest and largest if you set them. A Validate node in the flow can check them.
+smallest and largest if you set them. A Validate node in the flow can check them, and can say what a text must look like: what it begins
+with, which characters it may hold, how short it may be and what must not be in it (`looks`, in the site's file for now).
 
 ## Not yet
 
