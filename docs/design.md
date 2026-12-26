@@ -4111,8 +4111,8 @@ Each step is a row that is added and never changed: what happened, when, and by 
 | Moment | What the site does | Who has to act |
 |---|---|---|
 | **Ordered** | Holds the stock, fixes the price in the coin itself, seals the buyer's postal address to the seller (§27), and passes on the three rounds of messages. **Shows no address** | All three wallets answer, within two days |
-| **Ready** | Shows the address only when all three have reported the same one, finished, and each has shown that their copy opens (§41.3) | The buyer checks the two signatures and pays within a day |
-| **Paid in** | Notes that the seller says so. The buyer says it first, with the payment's number, so a seller who denies it is a dispute, and the mediator's wallet sees the truth | The seller's wallet shows it, 10 blocks deep (about 20 minutes, when Monero lets it be spent) and with no lock on it. The seller ships |
+| **Ready** | Shows the address only when all three have reported the same one, finished, and each has opened their copy, which is the wallet they use from then on (§41.3) | The buyer checks the two signatures and pays within a day |
+| **Paid in** | Notes that the seller says so. The buyer says it first, with the payment's number, so a seller who denies it is a dispute, and the mediator's wallet shows it too | The seller's wallet shows it, 10 blocks deep (about 20 minutes, when Monero lets it be spent) and with no lock on it. The seller ships |
 | **Too little** | Offers it all back. It never asks for the rest: an order is one payment in and one payment out (§41.3) | The buyer and the seller sign the refund, and the buyer orders again |
 | **Too much** | Goes on, and gives back what is over when the order is settled | Nobody |
 | **Paid late** | The order was dropped, so it offers a refund, or goes on if the seller still has the thing | The seller chooses, and signs |
@@ -4154,26 +4154,28 @@ nothing in the sample.
 
 ### 41.3 How money gets stuck, and what stops it
 
-Each row is a test on Monero's own private test chain, with its own node and three of its own wallets, and is written before the page that needs it. **Where a test shows
-that a row is wrong, the row changes and not the test,** and a row that can't be made to hold stops the work: the sample then stays without a payment.
+Each row but the seventh is a test on a private chain, with a node and wallets of Monero's own: `crates/serve/tests/monero.rs`, written 2026-12-26 before any page. **Where a test shows
+that a row is wrong, the row changes and not the test,** and a row that can't be made to hold stops the work: the sample then stays without a payment. The tests changed rows 1 and 2 and
+found row 9, none of which stands in the guides we read. They ran with 0.18.3.1, the version Ubuntu ships. The newest one hasn't been tried, and has to be before a page is built.
 
-| | How it gets stuck | What stops it | What the test does |
+| | How it gets stuck | What stops it | What the test shows |
 |---|---|---|---|
-| 1 | The buyer pays before the shared wallet is finished | No address is shown until all three report the same one, finished | Leaves out each message in turn. No address appears |
-| 2 | A copy that doesn't bring the key back. The 25 words a wallet shows when it is new are not the shared key, and the published guides don't say how a shared wallet is brought back | Each of the three opens their copy in a fresh wallet, which must show the same address, before the address is shown to the buyer | Deletes a wallet, brings it back from what the page told that person to keep, **and signs with it** |
-| 3 | One of the three is gone for good | Two are enough, also for the exchange of messages that comes before a payment | Deletes each of the three in turn. The other two finish, every pair |
+| 1 | The buyer pays before the shared wallet is finished. After the first round all three wallets already show an address, the same one, that looks like any other. **It isn't the order's. Money sent there is gone, and the wallets say that it came** | That all three report the same address isn't enough. Each has to report that its wallet calls itself finished, and the site shows no address before that | The early address, the money that is seen there and can't be had, and that a missing message stops the wallet from being finished |
+| 2 | A copy that doesn't bring the key back. **The 25 words a wallet shows when it is new open another wallet, an empty one** | Two things do bring it back: the wallet's `.keys` file and the long code (592 characters) of the finished wallet. Each of the three opens their copy, and it must show the same address, before the address is shown to the buyer | Brings a wallet back from each of the two **and signs with it**, and shows where the 25 words lead |
+| 3 | One of the three is gone for good | Two are enough, also for the exchange of messages that comes before a payment | Every pair pays out without the third. **The third wallet goes on showing the money,** so a mediator can't tell from theirs that an order was settled |
 | 4 | "Stale data": a signature made before the wallets last exchanged messages is refused | One payment at a time, and a fresh exchange before each try | Repeats the exchange between making and signing, sees the refusal, and gets out of it |
 | 5 | Money that arrives with a lock on it, so it is there and can't be spent | The seller's step says to look for the lock, and an order with one isn't "paid" | Pays in with a lock |
 | 6 | A signer is brought to sign twice and pays twice, which Monero's documentation warns of | One payment in and one out, for the whole amount. After it there is nothing left to pay from | Asks for a second signature after a first that "failed" |
 | 7 | Monero changes its rules while an order is open | No new escrow from 60 days before an announced change until shared wallets are known to work after it | The date is the operator's to set. The page refuses |
-| 8 | Buyer and seller both lose theirs, or mediator and deputy do and there is a dispute | Nothing. It is said before anyone pays | Shows that one key alone can't sign |
+| 8 | Buyer and seller both lose theirs, or mediator and deputy do and there is a dispute | Nothing. It is said before anyone pays | One key alone pays nobody. The mediator and the deputy together are one key |
+| 9 | **A little money sent to the early address (row 1) while the wallet is being made.** A wallet that saw it puts it into the payment, and the network refuses the whole. Any of the three could do this on purpose | From then on each uses the copy of row 2, opened after the wallet was finished. It never saw the early money | A thousandth of a coin holds up two whole ones, and the copies pay them out |
 
 **Row 7 is near.** Monero's developers are preparing a large change to how it pays (FCMP++). A tentative date of March 2027 was reported this month, one of its developers' own charts
 pointed to June, and support for shared wallets was still being worked on. Whether a wallet made before the change can still pay after it isn't written anywhere we found. A sample on test coins loses nothing by that. A real shop could.
 
 **What each person has to keep,** which the page says in these words before the first message is made:
 
-- **your order's wallet file and its password,** from the moment it is made until the order is settled. There is one for each order, and it isn't your usual wallet;
+- **your order's wallet file and its password, or its long code,** copied after the wallet is finished and kept until the order is settled. There is one for each order, and it isn't your usual wallet. The 25 words from before are no use;
 - **a second copy somewhere else.** If you lose yours, the other two can still finish. If two of you lose theirs, the money is gone and nobody can help, whoever they say they are;
 - **nothing on this site.** If the site disappears, the three of you can finish by passing the same messages in any other way.
 
@@ -4233,7 +4235,7 @@ three can't stop (a mediator who sides with one party, or won't answer); and
 and said yes, and after someone outside the project has tried to break it.
 
 - **WC-40a** (built 2026-12-25, `samples/market`): the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
-- **WC-40b:** §41.3 as tests, with Monero's own node and wallets on a private chain. No page. What they show is written into §41.3 before anything else is built.
+- **WC-40b** (built 2026-12-26, `crates/serve/tests/monero.rs`): §41.3 as tests, with Monero's own node and wallets on a private chain. No page. They run by hand: CI hasn't got the programs.
 - **WC-40c:** a field for an amount of a coin, counted in its smallest unit (`number` is a floating-point value, which isn't fit for money), the sample's prices in Monero, and the coin's interface.
 - **WC-40d:** the board: the rounds of messages, no address before all three agree, what each has to keep, and the limits on the pages.
 - **WC-40e:** settling, and every row of the tables in §41.2 as a test.
