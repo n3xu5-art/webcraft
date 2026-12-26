@@ -4041,7 +4041,7 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
   link looks is not something a file can say yet.
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
 
-## 41. Paying in crypto, and escrow (designed 2026-12-24 by C, not built; Nova reads it before anything touches real money)
+## 41. Paying in crypto, and escrow (designed 2026-12-24 by C, reworked for Monero 2026-12-26, not built; Nova reads it before anything touches real money)
 
 A marketplace is two strangers, one of whom has to go first. Escrow is the answer both eBay's kind and the crypto markets came to: the money
 waits in the middle until the goods are there. The markets that held it themselves also showed the danger. Whoever holds everyone's money can
@@ -4053,40 +4053,46 @@ leave with it, lose it to a thief, or be made to hand it over. So this design st
 **Crypto only.** Nova, 2026-12-24: "we don't touch fiat". Webcraft's own parts and samples take no card and no bank payment. From some time in 2027
 other people may offer catalogue parts that do. They are listed as made by them and rated (§15.9), never made or endorsed here.
 
+**Monero first.** Nova, 2026-12-26: "Monero first". Bitcoin can follow (§41.4). The choice buys privacy and costs certainty: Monero's own documentation calls
+shared wallets experimental and says that money sent to one might not be spendable at all. So the design starts from the ways money gets stuck (§41.3), each of
+which is a test before there is a page.
+
 ### 41.1 The three keys
 
-- **Each order has an address of its own that takes two signatures of three:** the buyer's, the seller's and a mediator's. Buyer and seller
-  agree on nearly every order, and then the mediator does nothing at all.
-- **The site has none of them.** It knows the three public keys, works out the address, watches it, and hands round a payment for people to
-  sign. It can stop working, or lie. It can't pay.
+- **Each order has a wallet of its own that takes two signatures of three:** the buyer's, the seller's and a mediator's. Buyer and seller
+  agree on nearly every order, and then the mediator signs nothing.
+- **The three make it together, before anyone can pay.** Each one's wallet writes a message for the other two, three times over. So the mediator has to
+  answer for every order, not only for a disputed one. That is Monero's way, and it is why an order can't be paid the moment it is placed.
+- **The site has none of the keys, and doesn't look.** It is the board on which the three leave each other messages, and it keeps the clocks. It never
+  speaks to the Monero network and never learns whether money came in: the seller's own wallet shows that to the seller, who is the one who has to know
+  before shipping. A site that watched would have to hold the key that opens the order's amounts.
 - **People sign in their own wallet, never on the page.** A page that made or used a key would come from the server, so whoever holds the server
   would hold the key. It would also need script, which an onion site hasn't got.
-- **The mediator's key is offline,** on the machine §28's sidecar runs on. A mediator who signs from the server would make a break-in enough to win
-  every dispute.
-- **A second mediator stands behind the first.** After 90 days the second one's key counts in place of the first's, and still only beside the
-  buyer's or the seller's. This is in the address itself, so it needs nobody's promise, and the two mediators can't pay
-  the money out between them: together they still count as one of the three.
-
-As a Bitcoin policy, with `B`, `S`, `M` and `M2` the four public keys and 12,960 blocks about 90 days:
-
-```
-thresh(2, pk(B), pk(S), or( pk(M), and( pk(M2), older(12960) ) ))
-```
+- **The mediator's wallet is not on the server.** It has to be online to answer each order, so it can't be on §28's offline machine as Bitcoin's could. It is on
+  a machine of the mediator's own that asks the site for messages and that the site can't reach. A mediator who signs from the server would make a break-in enough to win every dispute.
+- **A deputy stands behind the mediator.** Monero has no rule that lets a second key count after a time. So the mediator's copy of each order's wallet also goes, sealed (§27), to
+  a deputy the site names. It is the same key twice, still one of the three, and the two of them can't pay the money out. The page names both.
 
 **What two people can still do together.** Any two of the three can pay the money out, so a mediator who sides with one party can rob the other.
 That is what a mediator is. The design makes it visible (every decision goes in the public log with its reason) and it lets a site name a mediator who isn't
 its owner. It doesn't make it impossible, and the sample says so on the page where a person chooses to buy.
 
-**What a site that lies could do.** It could show an address made from keys that are all its own. So before paying, the buyer's wallet works the
-address out again from the public keys, and the page says how to compare: your own key is among them, the mediator's is the one printed on the mediator's
-own page elsewhere, and the seller's is the one from their earlier orders. A wallet that can't do this can't protect the buyer from the site,
-and the page says that too.
+**What a site that lies could do.** It carries the messages, so it could put its own in their place, and the buyer would pay into a wallet whose other two keys
+are the site's. This isn't a guess. By one published account, in May 2026 people trading on a Monero exchange built from Haveno had the mediator's place taken in just this way: a forged message changed which machine
+their program believed was the mediator's, before the money went in. So:
+
+- **the three are fixed when the order is made,** and no later message changes who they are. If one has to change, the order is dropped and a new one is made;
+- **the mediator and the seller each sign the finished address with a key the buyer already knows:** the one the mediator prints on their own page somewhere else, and the
+  one from the seller's earlier orders. Monero's wallets can sign a text and check a signature, so nothing new is needed;
+- **the buyer's wallet checks both before it pays,** and the page says that a buyer who skips this is trusting the site with the money.
 
 ### 41.2 An order's life
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Waiting: the buyer orders, the seller's stock is held
+    [*] --> Making: the buyer orders, the seller's stock is held
+    Making --> Dropped: the wallet isn't finished in time
+    Making --> Waiting: all three report the same address
     Waiting --> Dropped: nothing paid in time
     Waiting --> Paid: the whole amount is in, and confirmed
     Paid --> Shipped: the seller says so
@@ -4104,27 +4110,30 @@ Each step is a row that is added and never changed: what happened, when, and by 
 
 | Moment | What the site does | Who has to act |
 |---|---|---|
-| **Ordered** | Holds the stock, fixes the price in the coin itself, shows the address, seals the buyer's postal address to the seller (§27) | The buyer pays within a day |
-| **Paid in** | Counts it only after the operator's number of confirmations, more for a larger amount | The seller ships |
-| **Too little** | Says how much is missing. When the day is over, offers it all back | The buyer pays the rest, or signs the refund with the seller |
+| **Ordered** | Holds the stock, fixes the price in the coin itself, seals the buyer's postal address to the seller (§27), and passes on the three rounds of messages. **Shows no address** | All three wallets answer, within two days |
+| **Ready** | Shows the address only when all three have reported the same one, finished, and each has shown that their copy opens (§41.3) | The buyer checks the two signatures and pays within a day |
+| **Paid in** | Notes that the seller says so. The buyer says it first, with the payment's number, so a seller who denies it is a dispute, and the mediator's wallet sees the truth | The seller's wallet shows it, 10 blocks deep (about 20 minutes, when Monero lets it be spent) and with no lock on it. The seller ships |
+| **Too little** | Offers it all back. It never asks for the rest: an order is one payment in and one payment out (§41.3) | The buyer and the seller sign the refund, and the buyer orders again |
 | **Too much** | Goes on, and gives back what is over when the order is settled | Nobody |
 | **Paid late** | The order was dropped, so it offers a refund, or goes on if the seller still has the thing | The seller chooses, and signs |
 | **Shipped** | Starts the buyer's clock | The buyer says it came, or that it didn't |
 | **Received** | Prepares the payment to the seller | The buyer signs, then the seller, who sends it |
 | **Disputed** | Stops every clock, and opens a page only the three can read | Both say what happened. The mediator decides |
 | **Partial refund** | Prepares one payment with two parts, in any split | Any two of the three sign the same split |
-| **Settled** | Sees the payment in the chain, opens the review, and removes the postal address 30 days later | Nobody |
+| **Settled** | Takes the word of whoever was paid, opens the review, and removes the postal address and the messages 30 days later | Nobody |
 
 **When someone goes silent.** The site can't pay by itself, so nothing "releases itself". A clock that runs out tells the mediator, who signs with
 whoever is still there. These are the operator's to change, and the order shows them in dates before the buyer pays:
 
 | Silent | After | What happens |
 |---|---|---|
+| Any of the three, while the wallet is made | 2 days | The order is dropped and the stock goes back. No money is in |
 | Buyer, before paying | 1 day | The order is dropped and the stock goes back |
 | Seller, paid and not shipped | 7 days | Mediator and buyer sign: all back to the buyer |
 | Buyer, shipped and not a word | 21 days, with two reminders on the site | Mediator and seller sign: all to the seller |
 | One side of a dispute | 7 days after being asked | The mediator decides on what the other said |
-| The mediator | 90 days after the money came in | The second mediator's key counts from then on |
+| The mediator | 7 days into a dispute | The deputy signs with the same key |
+| The mediator and the deputy | No limit | The money waits until buyer and seller agree. **This is the one that Bitcoin's design could end by itself and Monero's can't** |
 | Buyer and seller both | No limit | The money stays where it is. Either can come back |
 
 **When a key is lost:**
@@ -4132,9 +4141,9 @@ whoever is still there. These are the operator's to change, and the order shows 
 | Lost | What still works |
 |---|---|
 | One of the three | The other two sign. An order that would have needed no one needs the mediator now |
-| The mediator's | Buyer and seller settle as always. Disputes wait for the second mediator |
-| Two, one of them the mediator's | The money waits for the 90 days, then the one who is left and the second mediator can sign |
-| The buyer's and the seller's | Nobody can move it, ever. The page says so where each makes their key, and asks each to prove their copy works before the first order |
+| The mediator's | Buyer and seller settle as always. The deputy's copy decides disputes |
+| One of theirs and the mediator's | The one who is left and the deputy sign. Without a deputy, nobody can move it, ever |
+| The buyer's and the seller's | Nobody can move it, ever: the mediator has one key of the two it takes. The page says so before the first message is made |
 
 **Where the money may go** is fixed when the order is made: one address for the buyer and one for the seller. A change after that is shown to all three, and
 a payment that goes anywhere else is refused before anyone is asked to sign it. This is the usual way to steal from an escrow without a key.
@@ -4143,29 +4152,61 @@ a payment that goes anywhere else is refused before anyone is asked to sign it. 
 than about twenty times that fee is refused, since a dispute would eat it. A mediator's share is the operator's to set, is the same whoever wins, and is
 nothing in the sample.
 
-### 41.3 What the site has to have
+### 41.3 How money gets stuck, and what stops it
 
-- **A node of the operator's own,** on the same machine or beside it, that only watches. Asking someone else's server about an address tells them of the
-  order. §23 refuses a request to a private address, so this needs one narrow grant: one named local service, set by the operator and never by the site file.
-- **A kind of field for an amount of a coin,** counted in its smallest unit. `number` is a floating-point value, which isn't fit for money.
-- **Nodes, each doing one thing, none holding a secret:** the address for three keys; what has arrived there; a payment to sign; whether the signatures that came back
-  are right for exactly that payment; sending it.
-- **Nothing written here by hand that decides who gets paid.** The address, the payment and the checks come from the Bitcoin project's own Rust libraries
-  (`bitcoin`, `miniscript`), checked against their published examples, and against Bitcoin Core on a private test chain in CI.
+Each row is a test on Monero's own private test chain, with its own node and three of its own wallets, and is written before the page that needs it. **Where a test shows
+that a row is wrong, the row changes and not the test,** and a row that can't be made to hold stops the work: the sample then stays without a payment.
 
-### 41.4 Which coin
+| | How it gets stuck | What stops it | What the test does |
+|---|---|---|---|
+| 1 | The buyer pays before the shared wallet is finished | No address is shown until all three report the same one, finished | Leaves out each message in turn. No address appears |
+| 2 | A copy that doesn't bring the key back. The 25 words a wallet shows when it is new are not the shared key, and the published guides don't say how a shared wallet is brought back | Each of the three opens their copy in a fresh wallet, which must show the same address, before the address is shown to the buyer | Deletes a wallet, brings it back from what the page told that person to keep, **and signs with it** |
+| 3 | One of the three is gone for good | Two are enough, also for the exchange of messages that comes before a payment | Deletes each of the three in turn. The other two finish, every pair |
+| 4 | "Stale data": a signature made before the wallets last exchanged messages is refused | One payment at a time, and a fresh exchange before each try | Repeats the exchange between making and signing, sees the refusal, and gets out of it |
+| 5 | Money that arrives with a lock on it, so it is there and can't be spent | The seller's step says to look for the lock, and an order with one isn't "paid" | Pays in with a lock |
+| 6 | A signer is brought to sign twice and pays twice, which Monero's documentation warns of | One payment in and one out, for the whole amount. After it there is nothing left to pay from | Asks for a second signature after a first that "failed" |
+| 7 | Monero changes its rules while an order is open | No new escrow from 60 days before an announced change until shared wallets are known to work after it | The date is the operator's to set. The page refuses |
+| 8 | Buyer and seller both lose theirs, or mediator and deputy do and there is a dispute | Nothing. It is said before anyone pays | Shows that one key alone can't sign |
 
-| | Bitcoin | Monero |
+**Row 7 is near.** Monero's developers are preparing a large change to how it pays (FCMP++). A tentative date of March 2027 was reported this month, one of its developers' own charts
+pointed to June, and support for shared wallets was still being worked on. Whether a wallet made before the change can still pay after it isn't written anywhere we found. A sample on test coins loses nothing by that. A real shop could.
+
+**What each person has to keep,** which the page says in these words before the first message is made:
+
+- **your order's wallet file and its password,** from the moment it is made until the order is settled. There is one for each order, and it isn't your usual wallet;
+- **a second copy somewhere else.** If you lose yours, the other two can still finish. If two of you lose theirs, the money is gone and nobody can help, whoever they say they are;
+- **nothing on this site.** If the site disappears, the three of you can finish by passing the same messages in any other way.
+
+**The limits stand on the sample's own pages,** above the button that orders and not in a README, so that whoever copies the sample copies them: test coins only; experimental, in the words of
+the people who make it; the ways it gets stuck; that two of the three can always act against the third; and that a real shop needs the law of its place (§41.5).
+A test looks for them, so a copy that ships with ours keeps them.
+
+### 41.4 The coin sits behind a small interface
+
+The orders, the clocks, the disputes and the board don't know which coin they serve. A coin says only this:
+
+| What a coin says | Monero | Bitcoin, later |
 |---|---|---|
-| Two of three | A rule in the address, in use since 2012 | Made by the three wallets together, in several rounds, before the buyer can pay |
-| The mediator | Needs to do nothing unless there is a dispute | Has to take part in setting up every order |
-| A second mediator after 90 days | In the address | Not possible: the coin has no such rule |
-| How sure it is | Widely used and studied | Its own documentation calls it experimental, warns that money can be stuck, and that a bad member of the group could in the worst case take it |
-| Who can see it | Everyone, for ever: the amount, and that it was an escrow | Only the three |
+| The smallest unit, and how many make one | piconero, 10¹² | satoshi, 10⁸ |
+| Which networks there are, and which are tests | stagenet, testnet, a private chain | testnet, signet, a private chain |
+| What an address of a test network looks like, so that a real one is refused | its first character | its first characters |
+| How many rounds of messages come before the address | 3, from all three | 1: the public keys |
+| How many come before a payment | 1, from those who sign, then the payment to sign | none, then the payment to sign |
+| When a payment in can be spent | 10 blocks | the operator's number |
+| What stands behind the mediator | a deputy with the same key | a second key that counts after 90 days, in the address itself |
 
-The roadmap has Monero first, for plain payments, and that stands: one buyer paying one seller needs none of this. **For escrow the design takes Bitcoin first and
-Monero after it,** marked experimental for as long as Monero's own people say so. That gives up privacy for money that can't get stuck, which is
-a choice about values as much as about code, so it is Nova's to confirm.
+**The messages are text to the site.** It checks their size, their first letters and whose turn it is, and nothing else. It can't tell a right one from a wrong one, and it says so.
+Everything that decides who gets paid is done by **Monero's own wallet, as a program of its own** that each person runs. Nothing of it is written, linked or shipped here, so no crate is added. Its licence is
+the three-clause BSD one, with parts under MIT, which leaves that open later. A Rust library with shared keys exists (`monero-wallet`), but it is a scheme of its own, its page says nothing
+of working with Monero's wallets, and its shared-key part is kept out of its promise of stability.
+
+**What this isn't yet: easy.** Shared wallets are only in Monero's command-line wallet. The sample prints what to type at each step, which will do for someone trying it with test coins. For a shop it won't,
+for a second reason too: a site that lies could print a command that pays the site. So the same commands stand in the guide, the page says to use those, and a helper that runs on the
+person's own machine and shows what a payment does before it is signed comes before any talk of real money.
+
+**What Bitcoin does better, for when it follows:** it has done two of three since 2012, by a rule in the address, with a mediator who does nothing unless asked. Everyone can see the amount, and that it was an escrow, for ever.
+As a policy, with `B`, `S`, `M` and `M2` the four public keys and 12,960 blocks about 90 days: `thresh(2, pk(B), pk(S), or(pk(M), and(pk(M2), older(12960))))`. Its address, payment and checks
+come from the Bitcoin project's own Rust libraries (`bitcoin`, `miniscript`).
 
 ### 41.5 The law
 
@@ -4178,7 +4219,10 @@ state's own rules, or for any other country. So:
   has to ask someone who knows the law where they are;
 - **n3xu5 itself should run none of this for other people** before its own counsel has said that it may.
 
-Read for this section: [Monero's page on multisignature](https://docs.getmonero.org/multisignature/); Goldfeder and others,
+Read for this section: [Monero's page on multisignature](https://docs.getmonero.org/multisignature/), [its wallet's commands](https://docs.getmonero.org/rpc-library/wallet-rpc/) and
+[its guide to passing the messages](https://getmonero.org/resources/user-guides/multisig-messaging-system.html), which says that a signer needs the messages of only enough others to sign;
+[an account of the attack in May 2026](https://www.sambent.com/haveno-brought-back-the-arbitrator-multisig-and-attackers-just-hijacked-it/);
+[Monero's research notes of December 2026](https://monero.love/news/monero-research-lab-2026-12-02/) and [the report of a March date](https://www.tokenpost.com/news/technology/73715); Goldfeder and others,
 [Escrow protocols for cryptocurrencies](https://www.cs.princeton.edu/~arvindn/publications/cryptocurrency-escrow.pdf), which names what two of
 three can't stop (a mediator who sides with one party, or won't answer); and
 [Coin Center on the 2019 guidance](https://coincenter.org/fincens-new-cryptocurrency-guidance-matches-coin-center-recommendations/), which quotes it.
@@ -4189,15 +4233,16 @@ three can't stop (a mediator who sides with one party, or won't answer); and
 and said yes, and after someone outside the project has tried to break it.
 
 - **WC-40a** (built 2026-12-25, `samples/market`): the marketplace up to the payment, with its orders, clocks, disputes and reviews, and a page that says that no payment is taken yet.
-- **WC-40b:** the amount field, the address for three keys, and the wallet's own check of it. No network at all.
-- **WC-40c:** the watching node and its grant, on a private chain in CI: paid, too little, too much, late, and a chain that changes its mind.
-- **WC-40d:** settling: the payment, both signatures, the refusals, every row of the tables above as a test.
-- **WC-40e:** the mediator's side in the sidecar.
-- **WC-40f:** Monero, on its own test network.
+- **WC-40b:** §41.3 as tests, with Monero's own node and wallets on a private chain. No page. What they show is written into §41.3 before anything else is built.
+- **WC-40c:** a field for an amount of a coin, counted in its smallest unit (`number` is a floating-point value, which isn't fit for money), the sample's prices in Monero, and the coin's interface.
+- **WC-40d:** the board: the rounds of messages, no address before all three agree, what each has to keep, and the limits on the pages.
+- **WC-40e:** settling, and every row of the tables in §41.2 as a test.
+- **WC-40f:** the helper on a person's own machine, the mediator's first.
+- **WC-40g:** Bitcoin, behind the same interface.
 
 ### 41.7 Nova's to decide
 
-1. **Bitcoin or Monero first for escrow.** The design says Bitcoin (§41.4).
+1. **Bitcoin or Monero first for escrow.** Decided 2026-12-26: "Monero first".
 2. **Who may mediate.** The design lets a site's owner do it and asks them to name themselves. The stricter rule is that an owner never may.
 3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
    and invites one who isn't to say nothing.
