@@ -5,3 +5,7 @@ plan/
 .DS_Store
 /presets/*/demo/fonts/
 /dist/
+# What Monero's own programs write (`crates/serve/tests/monero.rs`): the tests keep it in a folder of the system's, and it stays out of here all the same.
+monero-wallet-*.log*
+monerod.log*
+bitmonero.log*

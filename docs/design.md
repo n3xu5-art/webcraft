@@ -4041,7 +4041,7 @@ missed is the one a visitor finds. The Quiet Ledger (gap 26) and every sample wi
   link looks is not something a file can say yet.
 - **Parts shared between sites.** A template's or a designer's own set belongs with components (§18).
 
-## 41. Paying in crypto, and escrow (designed 2026-12-24 by C, reworked for Monero 2026-12-26, not built; Nova reads it before anything touches real money)
+## 41. Paying in crypto, and escrow (designed 2026-12-24 by C, reworked for Monero 2026-12-26, built for test coins only; Nova reads it before anything touches real money)
 
 A marketplace is two strangers, one of whom has to go first. Escrow is the answer both eBay's kind and the crypto markets came to: the money
 waits in the middle until the goods are there. The markets that held it themselves also showed the danger. Whoever holds everyone's money can
@@ -4076,8 +4076,17 @@ which is a test before there is a page.
   a deputy the site names. It is the same key twice, still one of the three, and the two of them can't pay the money out. The page names both.
 
 **What two people can still do together.** Any two of the three can pay the money out, so a mediator who sides with one party can rob the other.
-That is what a mediator is. The design makes it visible (every decision goes in the public log with its reason) and it lets a site name a mediator who isn't
-its owner. It doesn't make it impossible, and the sample says so on the page where a person chooses to buy.
+That is what a mediator is. The design makes it visible (every decision goes in the public log with its reason). It doesn't make it impossible, and the sample says so on the
+page where a person chooses to buy.
+
+**Whoever runs the site is never its mediator or a deputy** (decided by Nova, 2026-12-26: "Bar the owner"). The site carries the messages between the three. An owner who also held the
+mediator's key could put their own messages in the seller's place, hold two keys of three, and take the money, and the mediator's signature that shows a swap would be theirs. So the
+sample keeps the two roles apart (§45): an account that keeps the market, however it came to, can't stand between two people, write for an order's wallet, or decide a dispute, and a mediator who
+is made a keeper loses all of it in that moment, for the orders they already had as well. Those orders end by buyer and seller, or by a deputy.
+
+**A second account can't be ruled out.** Someone who runs the site can sign up again under another name and be given the role, and no software on their machine could tell. It is more
+work, and it has to be kept up in public: the page says so before anyone pays, and shows the buyer where the mediator says that they print their address, and since when. The buyer looks there. A place
+as new as the order proves nothing. This is the same look that finds a swapped message, so it is asked for once.
 
 **What a site that lies could do.** It carries the messages, so it could put its own in their place, and the buyer would pay into a wallet whose other two keys
 are the site's. This isn't a guess. By one published account, in May 2026 people trading on a Monero exchange built from Haveno had the mediator's place taken in just this way: a forged message changed which machine
@@ -4253,7 +4262,7 @@ and said yes, and after someone outside the project has tried to break it.
 ### 41.7 Nova's to decide
 
 1. **Bitcoin or Monero first for escrow.** Decided 2026-12-26: "Monero first".
-2. **Who may mediate.** The design lets a site's owner do it and asks them to name themselves. The stricter rule is that an owner never may.
+2. **Who may mediate.** Decided 2026-12-26: "Bar the owner. Still can't prevent them from running multiple accounts, but at least it's unwieldy." See §41.1 and §45.
 3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
    and invites one who isn't to say nothing.
 
@@ -4314,3 +4323,18 @@ whoever used it (§39.9, gap 18). For the marketplace's escrow later is too late
 - An older build would drop it, so a file with one says version 3.
 
 **Open:** the editor keeps it and can't set it yet; the file and an agent's tools can. The browser isn't told, so the refusal comes from the server and not before the form is sent.
+
+## 45. Roles that one person can't have together (issue #217, WC-46, built 2026-12-26)
+
+Some jobs are only worth something when two people do them: who runs a market and who settles its quarrels (§41.1), who pays a bill and who approves it. A site could name both roles, and nothing kept one
+account from having both. `serve --owner` even gave them both.
+
+- **Decided: the site says which roles are kept apart.** `"rolesApart": [{"role": "mediator", "notWith": ["keeper"]}]` means that nobody has `mediator` while they have `keeper`. It names the one that goes, so the
+  person who runs the site isn't locked out of it by mistake. Two roles that each name the other both go.
+- **It is asked at every request,** where the roles of whoever is signed in are read. So it holds for every page, flow, list and row, whatever road the roles came by: a grant, a code to sign up with,
+  `--owner`, or a data folder from before the rule.
+- **The roads say so too.** `people grant` and `people add` refuse, and name the role to take away first. An owner gets every role but the ones kept apart, and loses one they had.
+- **It is about accounts, not people.** Someone with two accounts is two people here. A site that uses this says so where it matters, as the marketplace does.
+- `keepRoleApart` sets it. A role can't be removed while a rule names it, so none is emptied without a word. A file with a rule says version 3, since an older build would drop it.
+
+**Open:** the editor keeps a rule and can't set one yet; the file and an agent's tools can.

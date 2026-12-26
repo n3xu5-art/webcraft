@@ -259,6 +259,19 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
             return fail(format!("role {r}"), format!("two roles are called {r:?}"));
         }
     }
+    let mut apart = BTreeSet::new();
+    for a in &backend.roles_apart {
+        let place = format!("role {}", a.role);
+        if let Some(r) = std::iter::once(&a.role).chain(&a.not_with).find(|r| !roles.contains(r.as_str())) {
+            return fail(place, format!("the role {r:?} isn't one of the site's roles: add it first"));
+        }
+        if !apart.insert(a.role.as_str()) || a.not_with.is_empty() || a.not_with.iter().collect::<BTreeSet<_>>().len() != a.not_with.len() {
+            return fail(place, "say once which other roles nobody has beside it, each once and at least one");
+        }
+        if a.not_with.contains(&a.role) {
+            return fail(place, "a role can't be kept apart from itself: nobody could have it");
+        }
+    }
     for flow in &backend.flows {
         let place = format!("flow {}", flow.id);
         access_ok(site, &flow.access, &place)?;

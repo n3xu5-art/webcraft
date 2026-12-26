@@ -40,8 +40,10 @@ impl Drop for Running {
 }
 
 pub fn run(program: &str, log: PathBuf, port: u16, first: &str, args: &[String]) -> Running {
+    // It starts in the test's own folder, so what it writes without being told where can't land among the sources.
+    let home = log.parent().unwrap().to_owned();
     let out = File::create(log).unwrap();
-    let child = Command::new(program).args(args).stdin(Stdio::null()).stderr(out.try_clone().unwrap()).stdout(out).spawn();
+    let child = Command::new(program).current_dir(home).args(args).stdin(Stdio::null()).stderr(out.try_clone().unwrap()).stdout(out).spawn();
     let running = Running(child.unwrap_or_else(|e| panic!("{program}: {e}")));
     for _ in 0..150 {
         if call(port, first, json!({})).is_ok() {
@@ -143,8 +145,14 @@ impl Chain {
             self.port,
             dir = dir.display()
         );
-        let mut cli =
-            Command::new("monero-wallet-cli").args(words(&args)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let mut cli = Command::new("monero-wallet-cli")
+            .current_dir(&self.dir)
+            .args(words(&args))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
         cli.stdin.take().unwrap().write_all(format!("Y\n{code}\n\nn\nn\nexit\n").as_bytes()).unwrap();
         cli.wait().unwrap();
         self.open(dir, "open_wallet")

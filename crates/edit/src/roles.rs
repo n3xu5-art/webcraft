@@ -214,6 +214,7 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::AddRole { .. }
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
+        | Command::KeepRoleApart { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }

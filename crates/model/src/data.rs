@@ -284,7 +284,8 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         _ => false,
     };
     let looks = |n: &crate::Node| matches!(&n.kind, NodeKind::Validate { fields } if fields.iter().any(|f| f.looks.is_some()));
-    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique)
+    !site.backend.roles_apart.is_empty()
+        || site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique)
         || site.backend.flows.iter().flat_map(|f| &f.nodes).any(looks)
         || site.pages.iter().any(|p| walk(&p.body).any(new))
 }

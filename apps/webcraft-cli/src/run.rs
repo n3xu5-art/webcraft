@@ -209,7 +209,6 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror
     let site = version(&from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
     // With services (WC-26b) the people are in the front service's database, not the data folder's own.
     let data = &admin::people_dir(&site, data);
-    let roles = || -> Result<Vec<String>, String> { Ok(site.backend.roles.clone()) };
     let changed = |done: admin::Change, did: &str, nothing: &str| say(if done == admin::Change::Done { did } else { nothing });
     match action {
         PeopleAction::List { json } => {
@@ -227,20 +226,20 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror
             }
         }
         PeopleAction::Grant { id, role } => {
-            let done = admin::grant(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
+            let done = admin::grant(data, &site.backend, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "granted: they have the role from their next request", "they already have that role; nothing changed")?;
         }
         PeopleAction::Revoke { id, role } => {
-            let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
+            let done = admin::revoke(data, &site.backend, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
         }
         PeopleAction::Add { name, roles: given } => {
-            let code = admin::code(data, local_sign_up(&site), &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(&site), &site.backend, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
             let with = if given.is_empty() { String::new() } else { format!(", and gives them the role {}", given.join(", ")) };
             say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name{with}"))?;
         }
         PeopleAction::Invite => {
-            let code = admin::code(data, local_sign_up(&site), &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(&site), &site.backend, &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
             say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {

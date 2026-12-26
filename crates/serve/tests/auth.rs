@@ -1015,8 +1015,8 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
     tokio::task::spawn_blocking(work).await.expect("the work finished")
 }
 
-fn roles() -> Vec<String> {
-    vec!["editor".to_owned()]
+fn roles() -> webcraft_model::Backend {
+    webcraft_model::Backend { roles: vec!["editor".to_owned()], ..webcraft_model::Backend::default() }
 }
 
 /// What the log, the status and every sentence said must not hold: the `sub`, the person's id, the name, the issuer.
@@ -1141,6 +1141,39 @@ async fn an_owner_who_has_not_signed_in_yet_is_kept_pending_and_given_every_role
     assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 0);
     assert_eq!(status_of(&s).await["roles"], json!({"editor": 1}));
     assert_no_person(&log_text(&s), "the log");
+    s.running.stop().await;
+}
+
+/// An owner who judged before they owned the site stops judging, and one who signs in later never starts (§45).
+#[tokio::test]
+async fn an_owner_is_given_no_role_that_is_kept_apart_from_another_and_loses_one_they_had() {
+    let site = || {
+        let mut site = members();
+        site.backend.roles = ["judge", "editor"].map(str::to_owned).to_vec();
+        site.backend.roles_apart = vec![webcraft_model::RoleApart { role: "judge".to_owned(), not_with: vec!["editor".to_owned()] }];
+        site
+    };
+    let idp = Idp::start().await;
+    let owner = webcraft_serve::Owner::parse("alpha:alice-subject").expect("an owner");
+    let s = launch_with(site(), "owner-apart-later", &idp, |o| o.owners = vec![owner.clone()]).await;
+    signed_in(&s, &idp, "alpha").await;
+    assert_eq!(status_of(&s).await["roles"], json!({"judge": 0, "editor": 1}));
+    s.running.stop().await;
+
+    let s = launch_with(site(), "owner-apart", &idp, |_| ()).await;
+    signed_in(&s, &idp, "alpha").await;
+    let data = s.data.clone();
+    let judge = move || webcraft_serve::admin::grant(&data, &site().backend, &webcraft_serve::admin::list(&data)?[0].id, "judge");
+    blocking(judge).await.expect("granted");
+    assert_eq!(status_of(&s).await["roles"], json!({"judge": 1, "editor": 0}));
+    s.running.stop().await;
+    let data = s.data.clone();
+    let s = launch_with(site(), "owner-apart-2", &idp, |o| {
+        o.data = data;
+        o.owners = vec![owner];
+    })
+    .await;
+    assert_eq!(status_of(&s).await["roles"], json!({"judge": 0, "editor": 1}));
     s.running.stop().await;
 }
 

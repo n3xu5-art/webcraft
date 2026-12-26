@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Roles that one person can't have together.** A site can say that nobody is, say, `mediator` while they are `keeper`: `"rolesApart": [{"role": "mediator", "notWith": ["keeper"]}]`. It holds however they came by
+the roles, `serve --owner` included. The marketplace uses it, so whoever runs one can't decide who gets the money in it. They could still make a second account, and the page says so
+where it shows the buyer who the mediator is.
+
 **Escrow to try, with test coins.** In `samples/market` a buyer, a seller and a mediator make a wallet together for each order, with Monero's own wallet program on their own
 machines. Any two of them can pay out of it and nobody alone, whoever runs the site included. The site passes their messages, keeps the clocks and holds no key. It is for test coins that
 are worth nothing: it refuses the address of a real wallet, and says above every payment how money can get stuck. Don't use it for a real shop.

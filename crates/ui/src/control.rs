@@ -450,6 +450,7 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::AddRole { .. }
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
+        | Command::KeepRoleApart { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. } => {
             crate::signin::said(doc.site(), command).unwrap_or_else(|| tr("Changed who may sign in or see what.").to_owned())

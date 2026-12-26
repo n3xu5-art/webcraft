@@ -168,6 +168,36 @@
           "maxItems": 32,
           "type": "array"
         },
+        "rolesApart": {
+          "description": "Roles that one person can't have together: nobody has role while they have one of notWith. Each role at most once.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "notWith": {
+                "items": {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. Another role.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "minItems": 1,
+                "type": "array"
+              },
+              "role": {
+                "description": "a-z first, then a-z, 0-9 and _, at most 32. The role that goes.",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "notWith"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
         "services": {
           "description": "The named parts of the backend. Left out: one service, site, that has everything. Otherwise every collection and flow is in exactly one.",
           "items": {
@@ -6794,6 +6824,33 @@
         "command",
         "from",
         "to"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Says which other roles nobody has while they have this one, such as a mediator who can't be one of the people who run the site. An empty list lets it go.",
+      "properties": {
+        "command": {
+          "const": "keepRoleApart"
+        },
+        "notWith": {
+          "items": {
+            "description": "Another role.",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "role": {
+          "description": "The role.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "role",
+        "notWith"
       ],
       "type": "object"
     },

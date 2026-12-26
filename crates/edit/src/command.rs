@@ -498,6 +498,11 @@ pub enum Command {
         from: String,
         to: String,
     },
+    /// Says which other roles nobody has while they have this one. An empty list lets anyone have it again.
+    KeepRoleApart {
+        role: String,
+        not_with: Vec<String>,
+    },
     /// Sets who may ask for a flow: `anyone`, `signedIn` or a `role`. Refused for a role the site doesn't have, with no provider
     /// to sign in with, and for a flow a schedule or a message starts.
     SetFlowAccess {

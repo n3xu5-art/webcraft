@@ -468,6 +468,12 @@ pub fn command_schema() -> Value {
             "Renames a role, and every access that named it.",
         ),
         command(
+            "keepRoleApart",
+            json!({"role": string("The role."), "notWith": {"type": "array", "items": string("Another role."), "maxItems": webcraft_model::MAX_ROLES}}),
+            &["role", "notWith"],
+            "Says which other roles nobody has while they have this one, such as a mediator who can't be one of the people who run the site. An empty list lets it go.",
+        ),
+        command(
             "setFlowAccess",
             json!({"flow": string("The flow."), "access": def("access")}),
             &["flow", "access"],

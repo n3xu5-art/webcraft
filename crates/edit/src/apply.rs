@@ -432,6 +432,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::AddRole { .. }
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
+        | Command::KeepRoleApart { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }
@@ -766,6 +767,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::AddRole { .. }
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
+        | Command::KeepRoleApart { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
         | Command::SetPageInputs { .. }

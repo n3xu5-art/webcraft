@@ -109,6 +109,24 @@ fn a_role_is_added_and_removed_unless_an_access_names_it() {
 }
 
 #[test]
+fn a_role_kept_apart_from_another_follows_its_name_and_is_let_go_before_it_goes() {
+    let mut doc = members();
+    let apart = |role: &str, not: &[&str]| Command::KeepRoleApart { role: role.into(), not_with: not.iter().map(|r| (*r).into()).collect() };
+    doc.apply(Command::AddRole { name: "admin".into() }).expect("added");
+    done(&mut doc, apart("editor", &["admin"]));
+    doc.apply(Command::RenameRole { from: "admin".into(), to: "boss".into() }).expect("renamed");
+    assert_eq!(doc.site().backend.roles_held(&["editor".into(), "boss".into()]), ["boss"]);
+    refused(&mut doc, Command::RemoveRole { name: "boss".into() }, "kept apart from another");
+    refused(&mut doc, apart("ghost", &["boss"]), "there is no role \"ghost\"");
+    refused(&mut doc, apart("editor", &["ghost"]), "isn't one of the site's roles");
+    refused(&mut doc, apart("editor", &["editor"]), "apart from itself");
+    refused(&mut doc, apart("editor", &["boss", "boss"]), "each once");
+    done(&mut doc, apart("editor", &[]));
+    assert!(doc.site().backend.roles_apart.is_empty());
+    done(&mut doc, Command::RemoveRole { name: "boss".into() });
+}
+
+#[test]
 fn renaming_a_role_reaches_every_access() {
     let mut doc = members();
     doc.apply(Command::SetPageAccess { index: 1, access: editor() }).expect("set");
@@ -235,6 +253,7 @@ fn every_sign_in_command_writes_json_and_reads_back_as_itself() {
         (Command::AddRole { name: "admin".into() }, json!({"command": "addRole", "name": "admin"})),
         (Command::RemoveRole { name: "admin".into() }, json!({"command": "removeRole", "name": "admin"})),
         (Command::RenameRole { from: "a".into(), to: "b".into() }, json!({"command": "renameRole", "from": "a", "to": "b"})),
+        (Command::KeepRoleApart { role: "a".into(), not_with: vec!["b".into()] }, json!({"command": "keepRoleApart", "role": "a", "notWith": ["b"]})),
         (
             Command::SetFlowAccess { flow: "f".into(), access: editor() },
             json!({"command": "setFlowAccess", "flow": "f", "access": {"type": "role", "name": "editor"}}),

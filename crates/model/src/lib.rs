@@ -48,9 +48,10 @@ pub use backend::{
     Backend, BackendError, Collection, Compare, EMAIL_BOUND, Every, FIELD_KINDS, Field, FieldKind, Flow, FormFlowFault, Input, Letters, Literal,
     Looks, MAX_BACKEND_NAME, MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_LITERAL_CHARS, MAX_LONG_TEXT, MAX_NODES, MAX_OPTION_CHARS,
     MAX_OPTIONS, MAX_SERVICES, MAX_STARTS, MAX_STARTS_CHARS, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, PERSON_ID_CHARS,
-    PERSON_NAME_CHARS, Port, Response, SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage, ValueSource, Want,
-    assignable, backend_ok, checkable, form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase, kind_word, literal_ok,
-    may_be_unique, messages_ok, name_ok, output_kind, request_fields, text_names, text_parts, trigger_fields, unknown_kind, untaken_messages,
+    PERSON_NAME_CHARS, Port, Response, RoleApart, SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage,
+    ValueSource, Want, assignable, backend_ok, checkable, form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase,
+    kind_word, literal_ok, may_be_unique, messages_ok, name_ok, output_kind, request_fields, text_names, text_parts, trigger_fields, unknown_kind,
+    untaken_messages,
 };
 
 pub use component::{

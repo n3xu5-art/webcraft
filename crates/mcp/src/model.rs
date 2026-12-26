@@ -1238,6 +1238,20 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "flows": json!({"type": "array", "items": def("flow"), "maxItems": MAX_FLOWS}),
                     "auth": json!({"type": "array", "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in. Never credentials: those come from the server's environment."}),
                     "roles": json!({"type": "array", "items": backend_name("A role an access may name."), "maxItems": MAX_ROLES, "description": "The roles the site declares, each once."}),
+                    "rolesApart": json!({
+                        "type": "array",
+                        "maxItems": MAX_ROLES,
+                        "description": "Roles that one person can't have together: nobody has role while they have one of notWith. Each role at most once.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "role": backend_name("The role that goes."),
+                                "notWith": {"type": "array", "items": backend_name("Another role."), "minItems": 1, "maxItems": MAX_ROLES},
+                            },
+                            "required": ["role", "notWith"],
+                            "additionalProperties": false,
+                        },
+                    }),
                     "services": json!({"type": "array", "items": def("service"), "maxItems": MAX_SERVICES, "description": "The named parts of the backend. Left out: one service, site, that has everything. Otherwise every collection and flow is in exactly one."}),
                     "front": backend_name("The service that serves the pages, when more than one owns no collections."),
                 }),

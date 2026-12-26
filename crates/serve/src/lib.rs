@@ -495,7 +495,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     if let (Some(auth), Some(db)) = (&auth, &db)
         && !options.owners.is_empty()
     {
-        auth::set_owners(auth, db, &site.backend.roles, &options.owners).await?;
+        auth::set_owners(auth, db, &site.backend, &options.owners).await?;
         log("an owner is set: they have every role of the site, or will at their first sign-in");
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.

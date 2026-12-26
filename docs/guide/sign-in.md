@@ -40,7 +40,7 @@ A role is a name that some signed-in people have, such as `editor`.
 
 1. In the list, choose Roles, press Insert, and choose A role. Type its name.
 2. F2 renames a role. Delete removes it. The inspector lists the pages and flows that use it.
-3. Give a person a role with `webcraft-cli people grant`, or start a site with `serve --owner`, which gives that person every role.
+3. Give a person a role with `webcraft-cli people grant`, or start a site with `serve --owner`, which gives that person every role. A site can keep two roles apart, such as whoever runs a market and whoever settles its disputes: `rolesApart` in its file. Then nobody has both, and an owner isn't given the one that is kept from them.
 
 ## Who may see a page, who may ask a flow
 

@@ -115,6 +115,9 @@ pub struct Backend {
     /// The roles the site declares, which an [`Access::Role`] may name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
+    /// The roles that nobody has while they have certain others (WC-46, `docs/design.md` §45).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles_apart: Vec<RoleApart>,
     /// The named parts the backend is split into (WC-26a, `docs/design.md` §22). Empty is one service, [`SITE_SERVICE`], that holds
     /// everything; otherwise every collection and every flow is in exactly one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -142,13 +145,34 @@ impl Service {
     }
 }
 
+/// A role that nobody has while they have one of `not_with`: a market's mediator, say, who can't be one of the people who run it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoleApart {
+    pub role: String,
+    pub not_with: Vec<String>,
+}
+
 impl Backend {
+    /// The first of `roles` that is the reason `role` can't be had beside them, if one is.
+    pub fn apart_from<'a>(&self, role: &str, roles: &'a [String]) -> Option<&'a str> {
+        let rules = || self.roles_apart.iter().filter(|a| a.role == role);
+        roles.iter().map(String::as_str).find(|r| rules().any(|a| a.not_with.iter().any(|n| n == r)))
+    }
+
+    /// Those of `given` that a person given all of them has: a role goes when another of them keeps it away. It is asked at every request,
+    /// so it doesn't matter how or in which order someone came by their roles.
+    pub fn roles_held(&self, given: &[String]) -> Vec<String> {
+        given.iter().filter(|r| self.apart_from(r, given).is_none()).cloned().collect()
+    }
+
     /// Whether there is nothing here.
     pub fn is_empty(&self) -> bool {
         self.collections.is_empty()
             && self.flows.is_empty()
             && self.auth.is_empty()
             && self.roles.is_empty()
+            && self.roles_apart.is_empty()
             && self.services.is_empty()
             && self.front.is_none()
     }

@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
+use webcraft_model::Backend;
 
 use crate::ServeError;
 use crate::people;
@@ -163,16 +164,35 @@ fn check_role(site_roles: &[String], role: &str) -> Result<(), ServeError> {
     Err(ServeError::new(format!("that isn't one of the site's roles: {known}")))
 }
 
-async fn change(data: &Path, site_roles: &[String], who: &str, role: &str, give: bool) -> Result<Change, ServeError> {
-    check_role(site_roles, role)?;
+/// Refuses roles that the site keeps apart, saying which two.
+fn apart_ok(site: &Backend, roles: &[String]) -> Result<(), ServeError> {
+    match roles.iter().find_map(|r| site.apart_from(r, roles).map(|other| (r, other))) {
+        Some((role, other)) => {
+            Err(ServeError::new(format!("this site lets nobody be both {role} and {other}: revoke one before you give the other")))
+        }
+        None => Ok(()),
+    }
+}
+
+async fn change(data: &Path, site: &Backend, who: &str, role: &str, give: bool) -> Result<Change, ServeError> {
+    check_role(&site.roles, role)?;
     let pool = open(data).await?;
     let outcome = async {
         let id = resolve(&entries(&pool).await?, who)?;
         let wanted = role.to_owned();
+        let kept_apart = std::sync::Mutex::new(None);
         let done = people::change_roles(&pool, &id, &|roles| {
             let has = roles.contains(&wanted);
             if give && !has {
-                roles.push(wanted.clone());
+                let mut after = roles.clone();
+                after.push(wanted.clone());
+                if let Err(why) = apart_ok(site, &after) {
+                    if let Ok(mut said) = kept_apart.lock() {
+                        *said = Some(why);
+                    }
+                    return false;
+                }
+                *roles = after;
             } else if !give && has {
                 roles.retain(|r| r != &wanted);
             }
@@ -180,6 +200,9 @@ async fn change(data: &Path, site_roles: &[String], who: &str, role: &str, give:
         })
         .await
         .map_err(fail)?;
+        if let Ok(Some(why)) = kept_apart.into_inner() {
+            return Err(why);
+        }
         match done {
             Some(true) => Ok(Change::Done),
             Some(false) => Ok(Change::Nothing),
@@ -191,14 +214,14 @@ async fn change(data: &Path, site_roles: &[String], who: &str, role: &str, give:
     outcome
 }
 
-/// Gives the person `role`, which must be one of `site_roles`.
-pub fn grant(data: &Path, site_roles: &[String], who: &str, role: &str) -> Result<Change, ServeError> {
-    runtime()?.block_on(change(data, site_roles, who, role, true))
+/// Gives the person `role`, which must be one of the site's and not kept apart from one they have.
+pub fn grant(data: &Path, site: &Backend, who: &str, role: &str) -> Result<Change, ServeError> {
+    runtime()?.block_on(change(data, site, who, role, true))
 }
 
 /// Takes `role` from the person.
-pub fn revoke(data: &Path, site_roles: &[String], who: &str, role: &str) -> Result<Change, ServeError> {
-    runtime()?.block_on(change(data, site_roles, who, role, false))
+pub fn revoke(data: &Path, site: &Backend, who: &str, role: &str) -> Result<Change, ServeError> {
+    runtime()?.block_on(change(data, site, who, role, false))
 }
 
 /// Deletes the person and their sessions. Rows they wrote keep the id, which then names no one.
@@ -227,11 +250,11 @@ pub enum CodeFor<'a> {
 
 /// Makes a code that lets someone make a local account (WC-25d, `docs/design.md` §21.3), and gives it to show once. It works once and
 /// ends after 7 days; only its SHA-256 is kept. `sign_up` is the site's local provider's setting, `None` when it has none. The
-/// account made with a code for a name is given `roles` at sign-up; each must be one of `site_roles`, and one that isn't is refused here.
+/// account made with a code for a name is given `roles` at sign-up; each must be one of the site's, and one that isn't, or two that it keeps apart, are refused here.
 pub fn code(
     data: &Path,
     sign_up: Option<webcraft_model::SignUp>,
-    site_roles: &[String],
+    site: &Backend,
     roles: &[String],
     wanted: CodeFor<'_>,
 ) -> Result<String, ServeError> {
@@ -240,8 +263,9 @@ pub fn code(
         return Err(ServeError::new("this site has no local accounts: add a provider of the local kind first"));
     };
     for role in roles {
-        check_role(site_roles, role)?;
+        check_role(&site.roles, role)?;
     }
+    apart_ok(site, roles)?;
     if !roles.is_empty() && !matches!(wanted, CodeFor::Name(_)) {
         return Err(ServeError::new("roles go with a code for one name: use `people add <name> --role <role>`"));
     }

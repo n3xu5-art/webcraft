@@ -137,8 +137,8 @@ pub async fn setup(
     })
 }
 
-/// Gives each owner every role of the site now when they have signed in before, and otherwise keeps them pending until they do.
-pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], owners: &[crate::Owner]) -> Result<(), ServeError> {
+/// Gives each owner every role of the site that one person may have now when they have signed in before, and otherwise keeps them pending until they do.
+pub async fn set_owners(auth: &Auth, db: &crate::store::Db, site: &webcraft_model::Backend, owners: &[crate::Owner]) -> Result<(), ServeError> {
     let broken = |_| ServeError::new("the database couldn't keep an owner");
     for owner in owners {
         let Some(provider) = auth.oidc.provider(&owner.provider) else {
@@ -149,7 +149,7 @@ pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], ow
         };
         let id = people::person_id(&provider.issuer, &owner.sub);
         if people::person_exists(db.pool(), &id).await.map_err(broken)? {
-            people::grant_all(db.pool(), &id, roles).await.map_err(broken)?;
+            people::grant_all(db.pool(), &id, &site.roles, site).await.map_err(broken)?;
         } else {
             people::owner_add(db.pool(), &owner.provider, &owner.sub).await.map_err(broken)?;
         }
@@ -260,7 +260,11 @@ impl Auth {
     /// The person signed in, when the request has a session that hasn't ended.
     pub async fn person(&self, st: &AppState, headers: &HeaderMap) -> Result<Option<Person>, DbFault> {
         let (Some(token), Some(db)) = (self.token(headers), st.db.as_ref()) else { return Ok(None) };
-        people::session_lookup(db, &people::hash_token(&token), Utc::now().timestamp()).await
+        let mut person = people::session_lookup(db, &people::hash_token(&token), Utc::now().timestamp()).await?;
+        if let Some(p) = &mut person {
+            p.roles = st.site.backend.roles_held(&p.roles);
+        }
+        Ok(person)
     }
 
     /// Whether a person with `access` is let in. The answer is the same for every page or flow someone may not have.
@@ -507,7 +511,7 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::
     let saved = async {
         people::person_upsert(db, &person, &provider.issuer, &identity.sub, identity.name.as_deref(), &provider.id, now).await?;
         // An owner named by `--owner` who hadn't signed in yet gets every role now.
-        people::owner_apply(db, &provider.id, &identity.sub, &person, &st.site.backend.roles).await?;
+        people::owner_apply(db, &provider.id, &identity.sub, &person, &st.site.backend).await?;
         people::session_create(db, &people::hash_token(&session), &person, &provider.id, now).await
     };
     if saved.await.is_err() {

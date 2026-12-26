@@ -12,7 +12,7 @@ use pgp::composed::SignedSecretKey;
 use webcraft_export::check::{Problem, check};
 use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
-use webcraft_model::{Access, NodeKind, Profile, ProviderKind, Response, SignUp, Site};
+use webcraft_model::{Access, Backend, NodeKind, Profile, ProviderKind, Response, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
@@ -210,7 +210,8 @@ impl Server {
         let data = self.data.clone();
         tokio::task::spawn_blocking(move || {
             let who = webcraft_serve::admin::list(&data).expect("lists").into_iter().find(|p| p.name.as_deref() == Some(name)).expect("the account");
-            webcraft_serve::admin::grant(&data, &[role.to_owned()], &who.id, role).expect("granted");
+            let site = Backend { roles: vec![role.to_owned()], ..Backend::default() };
+            webcraft_serve::admin::grant(&data, &site, &who.id, role).expect("granted");
         })
         .await
         .expect("joins");
@@ -1413,7 +1414,7 @@ async fn an_order_with_wallets(name: &str, seller_is_there: bool) {
         longest.expect("words").trim().to_owned()
     };
     act(1, "orders/agree", &[]).await;
-    act(2, "disputes/stand", &[("signs", &usual[2].address())]).await;
+    act(2, "disputes/stand", &[("signs", &usual[2].address()), ("printed", "On my own page")]).await;
 
     // The wallets, through the four steps.
     let new = [chain.wallet(), chain.wallet(), chain.wallet()];
@@ -1506,6 +1507,62 @@ fn test_address(letter: char) -> String {
 }
 
 /// An order on the market is its buyer's, its seller's and the mediators', and each has only the buttons that are theirs at that moment.
+/// Whoever runs a market can't decide who gets the money in it (§45): not by being given both roles, in either order or by any road, and
+/// not for an order that already had them as its mediator.
+#[tokio::test]
+async fn a_keeper_of_the_market_is_never_its_mediator_however_they_came_by_it() {
+    let s = staffed("market", "keeper-mediator").await;
+    let site = open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/market/market.webcraft")).backend;
+    let (sam, bo, mia, kit) = (s.sign_up("sam").await, s.sign_up("bobby").await, s.staff("mia", "mediator").await, s.staff("kit", "keeper").await);
+    let data = s.data.clone();
+    tokio::task::spawn_blocking(move || {
+        use webcraft_serve::admin::{CodeFor, code, grant, list};
+        for (name, role) in [("mia", "keeper"), ("kit", "mediator")] {
+            let who = list(&data).expect("lists").into_iter().find(|p| p.name.as_deref() == Some(name)).expect("the account");
+            let said = grant(&data, &site, &who.id, role).expect_err("refused").to_string();
+            assert!(said.contains("nobody be both mediator and keeper"), "{said}");
+        }
+        let both = ["keeper".to_owned(), "mediator".to_owned()];
+        assert!(code(&data, Some(SignUp::Invite), &site, &both, CodeFor::Name("ann")).is_err());
+    })
+    .await
+    .expect("joins");
+
+    let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere"), ("signs", &test_address('s'))];
+    s.post("/shops/open", &sam, &shop).await;
+    let thing = [("title", "Oak spoon"), ("kind", "Made by hand"), ("words", "Oiled."), ("price", "42000"), ("stock", "2")];
+    s.post("/things/add", &sam, &thing).await;
+    let id = s.first("/", "", "/thing/").await;
+    let path = s.post("/orders/ask", &bo, &[("thing", &id), ("address", "7 Quay Street")]).await.header("location").expect("one").to_owned();
+    let order = path.trim_start_matches("/order/").to_owned();
+    s.post("/orders/agree", &sam, &[("order", &order)]).await;
+    let stand = [("order", order.as_str()), ("signs", &test_address('m')), ("printed", "On mia.example")];
+    assert_eq!(s.post("/disputes/stand", &kit, &stand).await.status, 403);
+    assert_eq!((s.post("/disputes/stand", &mia, &stand).await.status, s.get(&path, &mia).await.status), (303, 200));
+
+    // The mediator of an order becomes a keeper by a road that asked nobody, such as an older file. From then on every door is shut, those of
+    // the order they already stood in too, and none of it says that it was ever open.
+    let roles = async |json: &'static str| {
+        let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", s.data.join("site.db").display())).await.expect("opens");
+        sqlx::query("UPDATE _webcraft_people SET roles = ?1 WHERE name = 'mia'").bind(json).execute(&pool).await.expect("written");
+        pool.close().await;
+    };
+    for given in [r#"["mediator","keeper"]"#, r#"["keeper","mediator"]"#] {
+        roles(given).await;
+        let steps = (s.count("steps").await, s.count("letters").await, s.count("parcels").await);
+        assert_eq!((s.get(&path, &mia).await.status, s.get("/disputes.html", &mia).await.status), (404, 403));
+        assert_eq!(s.get(&format!("/settle/{order}"), &mia).await.status, 403);
+        assert_eq!(s.get("/keepers.html", &mia).await.status, 200, "still a keeper");
+        for flow in ["/disputes/stand", "/disputes/settle", "/orders/letter-mediator", "/orders/finished-mediator", "/orders/box-mediator"] {
+            assert_eq!(s.post(flow, &mia, &[("order", &order)]).await.status, 403, "{flow}");
+        }
+        assert_eq!((s.count("steps").await, s.count("letters").await, s.count("parcels").await), steps);
+    }
+    // Once they no longer run it they are what they were.
+    roles(r#"["mediator"]"#).await;
+    assert_eq!(s.get(&path, &mia).await.status, 200);
+}
+
 #[tokio::test]
 async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobody_else() {
     let s = staffed("market", "market").await;
@@ -1576,11 +1633,17 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     let write = async |who: &str, by: &str, round: u8| act(who, &format!("letter-{by}"), &letter(by, round)).await;
     assert!(write(&sam, "seller", 1).await.contains("That can't be done now"));
     sees(&sam, &["No, call it off"]).await;
-    let stand = async |who: &str| s.post("/disputes/stand", who, &[("order", &order), ("signs", &test_address('m'))]).await;
+    let stand = async |who: &str| {
+        s.post("/disputes/stand", who, &[("order", &order), ("signs", &test_address('m')), ("printed", "On mia.example since May")]).await
+    };
     assert_eq!(stand(&kit).await.status, 403);
     assert!(s.read("/disputes.html", &mia).await.contains(&format!("/stand/{order}")));
     stand(&mia).await;
-    assert!(s.sent("/disputes/stand", &mia, &[("order", &order), ("signs", &test_address('x'))]).await.contains("You can't settle that one"));
+    assert!(
+        s.sent("/disputes/stand", &mia, &[("order", &order), ("signs", &test_address('x')), ("printed", "Here")])
+            .await
+            .contains("You can't settle that one")
+    );
     sees(&sam, &["No, call it off", "Leave it for the other two"]).await;
     assert!(act(&sam, "letter-seller", "4".repeat(120).as_str()).await.contains("words must begin with Multisigx"));
     for round in 1..=3 {
@@ -1613,8 +1676,19 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     assert!(finish(&mia, "mediator", &test_address('v')).await.contains("That isn't the address the others have"));
     assert!(!finish(&mia, "mediator", &wallet).await.contains(&wallet));
     let ready = finish(&bo, "buyer", &wallet).await;
-    assert!([&wallet, "Ready to pay", "SigV2", &test_address('s'), &test_address('m')].iter().all(|t| ready.contains(*t)), "{ready}");
-    for limit in ["Test coins only", "experimental", "Any two of you three", "the money is gone", "They can't take it", "what the law says"] {
+    assert!(
+        [&wallet, "Ready to pay", "SigV2", &test_address('s'), &test_address('m'), "On mia.example since May"].iter().all(|t| ready.contains(*t)),
+        "{ready}"
+    );
+    for limit in [
+        "Test coins only",
+        "experimental",
+        "Any two of you three",
+        "the money is gone",
+        "They can't take it",
+        "what the law says",
+        "make a second account",
+    ] {
         assert!(ready.contains(limit) && s.read("/money.html", "").await.contains(limit), "{limit}");
     }
     assert!(!s.read(&path, &sam).await.contains(&wallet), "only the buyer pays");

@@ -24,6 +24,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::{Row, SqlitePool};
+use webcraft_model::Backend;
 
 use crate::store::{Db, DbFault, fault};
 
@@ -249,17 +250,13 @@ pub async fn change_roles(pool: &SqlitePool, id: &str, change: &(dyn Fn(&mut Vec
     Err(DbFault::Busy)
 }
 
-/// Gives person `id` every role in `all` (and keeps any they have).
-pub async fn grant_all(pool: &SqlitePool, id: &str, all: &[String]) -> Result<Option<bool>, DbFault> {
+/// Gives person `id` every role in `all` (and keeps any they have), but for those that `site` keeps apart from another of them.
+pub async fn grant_all(pool: &SqlitePool, id: &str, all: &[String], site: &Backend) -> Result<Option<bool>, DbFault> {
     change_roles(pool, id, &|roles| {
-        let mut changed = false;
-        for role in all {
-            if !roles.contains(role) {
-                roles.push(role.clone());
-                changed = true;
-            }
-        }
-        changed
+        let before = roles.clone();
+        roles.extend(all.iter().filter(|r| !before.contains(r)).cloned());
+        *roles = site.roles_held(roles);
+        *roles != before
     })
     .await
 }
@@ -283,7 +280,7 @@ pub async fn owner_add(pool: &SqlitePool, provider: &str, sub: &str) -> Result<(
 
 /// At a sign-in: if this person is a pending owner, gives them every role of the site and forgets the pending row. The roles are
 /// given before the row is deleted, so a failure in between leaves the owner pending, not lost.
-pub async fn owner_apply(db: &Db, provider: &str, sub: &str, id: &str, all: &[String]) -> Result<(), DbFault> {
+pub async fn owner_apply(db: &Db, provider: &str, sub: &str, id: &str, site: &Backend) -> Result<(), DbFault> {
     let pending = sqlx::query("SELECT 1 FROM _webcraft_owner WHERE provider = ?1 AND sub = ?2")
         .bind(provider)
         .bind(sub)
@@ -293,7 +290,7 @@ pub async fn owner_apply(db: &Db, provider: &str, sub: &str, id: &str, all: &[St
     if pending.is_none() {
         return Ok(());
     }
-    grant_all(db.pool(), id, all).await?;
+    grant_all(db.pool(), id, &site.roles, site).await?;
     sqlx::query("DELETE FROM _webcraft_owner WHERE provider = ?1 AND sub = ?2")
         .bind(provider)
         .bind(sub)

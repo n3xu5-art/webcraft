@@ -3,7 +3,7 @@
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
 use webcraft_model::{
-    Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Service, Site, ValueSource, inputs_of,
+    Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, RoleApart, Service, Site, ValueSource, inputs_of,
 };
 
 use crate::command::{After, Command};
@@ -289,10 +289,15 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             role(site, name)?;
             match access_naming(site, name) {
                 Some(place) => Err(refused(format!("role {name}"), format!("{place} is for the role {name:?}; change who may ask for it first"))),
+                // Taking it out of the rule without a word could leave a rule that keeps nobody apart.
+                None if site.backend.roles_apart.iter().any(|a| a.role == *name || a.not_with.contains(name)) => {
+                    Err(refused(format!("role {name}"), format!("the role {name:?} is kept apart from another; let that go first")))
+                }
                 None => Ok(()),
             }
         }
         Command::RenameRole { from, .. } => role(site, from),
+        Command::KeepRoleApart { role: name, .. } => role(site, name),
         Command::SetFlowAccess { flow: f, .. } => flow(site, f).map(|_| ()),
         Command::SetPageAccess { index, .. } => {
             site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
@@ -396,6 +401,7 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::AddRole { .. }
             | Command::RemoveRole { .. }
             | Command::RenameRole { .. }
+            | Command::KeepRoleApart { .. }
             | Command::SetFlowAccess { .. }
             | Command::SetPageAccess { .. }
             | Command::SetPageInputs { .. }
@@ -662,6 +668,9 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             for r in site.backend.roles.iter_mut().filter(|r| **r == from) {
                 r.clone_from(&to);
             }
+            for r in site.backend.roles_apart.iter_mut().flat_map(|a| std::iter::once(&mut a.role).chain(&mut a.not_with)).filter(|r| **r == from) {
+                r.clone_from(&to);
+            }
             let rename = |access: &mut Access| {
                 if let Access::Role { name } | Access::Named { role: Some(name), .. } = access
                     && *name == from
@@ -673,6 +682,12 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             site.pages.iter_mut().for_each(|p| rename(&mut p.access));
             for shown_to in site.backend.collections.iter_mut().filter_map(|c| c.shown_to.as_mut()) {
                 rename(shown_to);
+            }
+        }
+        Command::KeepRoleApart { role, not_with } => {
+            site.backend.roles_apart.retain(|a| a.role != role);
+            if !not_with.is_empty() {
+                site.backend.roles_apart.push(RoleApart { role, not_with });
             }
         }
         Command::SetFlowAccess { flow: f, access } => flow_mut(site, &f)?.access = access,

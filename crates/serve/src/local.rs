@@ -719,7 +719,7 @@ async fn sign_up(st: &AppState, auth: &Auth, local: &Local, db: &Db, headers: &H
             if !wanted.is_empty() {
                 let granted = async {
                     people::person_upsert(db, &new.person, LOCAL_ISSUER, &new.sub, Some(&name), &local.id, now).await?;
-                    people::grant_all(db.pool(), &new.person, &wanted).await
+                    people::grant_all(db.pool(), &new.person, &wanted, &st.site.backend).await
                 };
                 if granted.await.is_err() {
                     st.log("local accounts: the database couldn't keep a new account's roles");

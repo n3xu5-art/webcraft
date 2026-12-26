@@ -345,10 +345,13 @@ async fn the_tips_inbox_is_for_editors_and_for_nobody_else() {
     let who = tokio::task::spawn_blocking(move || webcraft_serve::admin::list(&data)).await.expect("joins").expect("lists");
     let person = who.iter().find(|e| e.name.as_deref() == Some("ada")).expect("ada").id.clone();
     let data = s.data.clone();
-    tokio::task::spawn_blocking(move || webcraft_serve::admin::grant(&data, &["editor".to_owned()], &person, "editor"))
-        .await
-        .expect("joins")
-        .expect("granted");
+    tokio::task::spawn_blocking(move || {
+        let site = webcraft_model::Backend { roles: vec!["editor".to_owned()], ..webcraft_model::Backend::default() };
+        webcraft_serve::admin::grant(&data, &site, &person, "editor")
+    })
+    .await
+    .expect("joins")
+    .expect("granted");
     let editor = request(s.addr, "GET", "/inbox.html", &[("Cookie", &ada)], b"").await;
     assert_eq!(editor.status, 200, "{}", editor.text());
     assert!(editor.text().contains("A secret tip about the mayor"));

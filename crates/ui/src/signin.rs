@@ -153,6 +153,7 @@ pub(crate) fn said(site: &Site, command: &Command) -> Option<String> {
         Command::AddRole { name } => format!("{} {name}", tr("Added the role")),
         Command::RemoveRole { name } => format!("{} {name}", tr("Removed the role")),
         Command::RenameRole { from, to } => format!("{} {from} {} {to}", tr("Renamed the role"), tr("to")),
+        Command::KeepRoleApart { role: name, .. } => format!("{} {name}", tr("Set who can't have the role")),
         Command::SetFlowAccess { flow, access } => format!("{} {flow} {} {}", tr("The flow"), tr("is now for"), who_words(access)),
         Command::SetPageAccess { index, access } => {
             let title = site.pages.get(*index).map(|p| p.title.as_str()).unwrap_or_default();

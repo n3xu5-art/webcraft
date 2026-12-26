@@ -5701,6 +5701,29 @@
                               "type": "li"
                             },
                             "name": "Item",
+                            "text": "Whoever runs this market isn't let in as its mediator or a deputy. They could still make a second account and be one, and this site can't tell. So look for the mediator somewhere that isn't this site before you pay.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
                             "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
                             "layout": {
                               "type": "flow"
@@ -8669,6 +8692,79 @@
                             "children": []
                           }
                         ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Mediator printed",
+                        "text": "Where they say they print it, and since when: ",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 14.0
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "mediator_printed"
+                              }
+                            },
+                            "name": "mediator_printed hole",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "Look there yourself. This site can't check it, and a place that is as new as this order proves nothing.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 14.0
+                        },
+                        "at": {},
+                        "children": []
                       },
                       {
                         "tag": {
@@ -21008,6 +21104,29 @@
                               "type": "li"
                             },
                             "name": "Item",
+                            "text": "Whoever runs this market isn't let in as its mediator or a deputy. They could still make a second account and be one, and this site can't tell. So look for the mediator somewhere that isn't this site before you pay.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
                             "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
                             "layout": {
                               "type": "flow"
@@ -27831,7 +27950,7 @@
                       "type": "p"
                     },
                     "name": "Text",
-                    "text": "You see the orders below and can open any other by its address. Settle nothing that you are part of. Keep each order's wallet until it is done, on a machine that isn't this site's, and send your deputy a copy.",
+                    "text": "You see the orders below and can open any other by its address. Settle nothing that you are part of. Keep each order's wallet until it is done, on a machine that isn't this site's, and send your deputy a copy. A deputy is another of this market's mediators, and never one of its keepers.",
                     "layout": {
                       "type": "flow"
                     },
@@ -30052,6 +30171,74 @@
                               }
                             },
                             "name": "Your usual test address, the one you print somewhere that isn't this site field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "Where you print it, and since when label",
+                        "text": "Where you print it, and since when",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "text",
+                                "name": "printed",
+                                "required": true
+                              }
+                            },
+                            "name": "Where you print it, and since when field",
                             "text": null,
                             "layout": {
                               "type": "flow"
@@ -32593,6 +32780,13 @@
               }
             },
             {
+              "name": "mediator_printed",
+              "kind": {
+                "type": "text",
+                "max": 200
+              }
+            },
+            {
               "name": "seller_signature",
               "kind": {
                 "type": "text",
@@ -33763,6 +33957,14 @@
                       "min": 95,
                       "without": "1111111111"
                     }
+                  },
+                  {
+                    "name": "printed",
+                    "kind": {
+                      "type": "text",
+                      "max": 200
+                    },
+                    "required": true
                   }
                 ]
               },
@@ -33770,6 +33972,10 @@
                 "order": {
                   "node": "trigger",
                   "output": "order"
+                },
+                "printed": {
+                  "node": "trigger",
+                  "output": "printed"
                 },
                 "signs": {
                   "node": "trigger",
@@ -33889,6 +34095,10 @@
                 "mediator": {
                   "node": "trigger",
                   "output": "person.id"
+                },
+                "mediator_printed": {
+                  "node": "check",
+                  "output": "printed"
                 },
                 "mediator_signs": {
                   "node": "check",
@@ -35154,7 +35364,8 @@
             }
           ],
           "access": {
-            "type": "signedIn"
+            "type": "role",
+            "name": "mediator"
           }
         },
         {
@@ -36469,7 +36680,8 @@
             }
           ],
           "access": {
-            "type": "signedIn"
+            "type": "role",
+            "name": "mediator"
           }
         },
         {
@@ -40935,6 +41147,14 @@
       "roles": [
         "keeper",
         "mediator"
+      ],
+      "rolesApart": [
+        {
+          "role": "mediator",
+          "notWith": [
+            "keeper"
+          ]
+        }
       ]
     },
     "profile": "onion"

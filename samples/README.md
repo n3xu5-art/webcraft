@@ -242,12 +242,14 @@ network, which are worth nothing. It shows how escrow works and isn't ready for 
 
 1. Run it: `webcraft-cli serve samples/market/market.webcraft --data market-data --onion`, behind Tor, or without `--onion` after changing the site's profile.
 2. Make a code for someone who watches what is sold: `webcraft-cli people samples/market/market.webcraft --data market-data add kitty --role keeper`.
-3. Make one for someone who settles disputes: the same with `add mia --role mediator`. Let these be two people who don't also sell.
+3. Make one for someone who settles disputes: the same with `add mia --role mediator`. These have to be two people: a keeper is never let in as a mediator. Let neither of them sell here.
 4. Ask buyers and sellers in with a code each: `webcraft-cli people samples/market/market.webcraft --data market-data invite`.
 5. As a seller, open a shop under My shop and add a thing. As a buyer, find it and choose "Order it".
 6. The seller says yes, and a mediator says that they will stand between them. The three then make a wallet for this one order, in four steps, each with Monero's own wallet on their own
    machine. "What to type, and what to keep" on the site has every command.
 7. The buyer pays into it, the seller sees it come in and sends the thing. The buyer says that it came, or asks a mediator. Then two of the three sign the payment out. Every step is written on the order's page, with who and when.
+   Before paying, the buyer looks for the mediator's address where the mediator says that they print it. Whoever runs the market can't be its mediator, but they could make a second account, and no site can
+   tell.
 8. The mediator's page lists what waits for one of them, what is in dispute, and what has waited too long: paid and not sent for 7 days, or sent and not a word for 21. Nothing decides by itself.
 9. When an order has ended, its buyer can review it, once. The shop's page counts them.
 
