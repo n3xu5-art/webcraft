@@ -110,6 +110,8 @@ pub struct Theming {
     /// The theme's body font (its id) and line height as the stylesheet writes it.
     pub body_font: Option<String>,
     pub body_line_height: Option<String>,
+    /// The rules of the kinds of element the site has that need some, such as its fields, as the plain stylesheet writes them.
+    pub kind_rules: String,
 }
 
 /// One page.

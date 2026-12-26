@@ -21,8 +21,8 @@ use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
 use webcraft_model::{Align, Breakpoint, Direction, Element, InputKind, Layout, Site, Tag, Track, rect_ok};
 use webcraft_style::{
-    Display, ISLAND_HEIGHT, ISLAND_LAYOUT, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout,
-    effective_width, is_island, is_replaced, number, resolve,
+    AREA_HEIGHT, BUTTON_PADDING, Display, FIELD_HEIGHT, ISLAND_HEIGHT, ISLAND_LAYOUT, LINE_HEIGHT, LIST_INDENT, MARK_SIZE, Resolved, Size,
+    StyleError, default_font_size, effective_layout, effective_width, is_island, is_replaced, number, resolve,
 };
 
 /// The deepest element tree that is laid out; deeper is refused. One value, shared with export.
@@ -38,25 +38,20 @@ const AUDIO_HEIGHT: f32 = 54.0;
 /// The height of a player's caption line, against its font size.
 const CAPTION_LINE: f32 = 1.4;
 
-/// The font size, in CSS pixels, a browser gives a form control (a field, a text area, a list of choices, a button) that
-/// has none of its own. Controls don't take their parent's size: the browser's own stylesheet sets theirs.
-pub const CONTROL_FONT_SIZE: f64 = 40.0 / 3.0;
-/// A one-line field with no size of its own, as a browser draws it at [`CONTROL_FONT_SIZE`]: about 20 characters wide
-/// and one line tall, border and padding included.
-const FIELD_WIDTH: f32 = 153.0;
-const FIELD_HEIGHT: f32 = 21.0;
-/// A text area with no size of its own: the browser's 20 columns and 2 rows, border and padding included.
-const AREA_WIDTH: f32 = 182.0;
-const AREA_HEIGHT: f32 = 36.0;
-/// A checkbox or radio button, and the browser's margin around it `[top, right, bottom, left]`.
-const MARK_SIZE: f32 = 13.0;
+/// The font size, in CSS pixels, a browser gives the buttons of a carousel's bar, which are the browser's own.
+const CONTROL_FONT_SIZE: f64 = 40.0 / 3.0;
+/// The width of a one-line field and of a text area with none of their own, about 20 characters, as a browser draws them at 16 px with the
+/// padding the export gives them. Their heights are `webcraft_style`'s.
+const FIELD_WIDTH: f32 = 272.0;
+const AREA_WIDTH: f32 = 243.0;
+/// The browser's margin around a checkbox or radio button `[top, right, bottom, left]`.
 const MARK_MARGIN: [f32; 4] = [3.0, 3.0, 3.0, 4.0];
 /// What a list of choices adds beside its longest choice: its padding and the arrow.
-const CHOICE_ROOM: f32 = 24.0;
-/// A button's padding `[top and bottom, left and right]` and border, from the browser's stylesheet, used when the
-/// designer gave it no padding of their own.
-const BUTTON_PADDING: [f32; 2] = [1.0, 6.0];
+const CHOICE_ROOM: f32 = 42.0;
+/// A button's border, from the browser's stylesheet, used when the designer gave it no padding of their own.
 const BUTTON_BORDER: f32 = 2.0;
+/// The browser's own padding of the buttons of a carousel's bar, top and bottom.
+const BAR_PADDING: f32 = 1.0;
 
 /// Measures text. The app implements this with egui's text layout; tests use [`FixedMeasure`].
 pub trait MeasureText {
@@ -192,11 +187,6 @@ fn control_of(el: &Element, font_size: f64) -> Option<Control> {
     }
 }
 
-/// True for a tag the browser gives [`CONTROL_FONT_SIZE`] rather than its parent's.
-pub fn is_control(tag: &Tag) -> bool {
-    matches!(tag, Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } | Tag::Submit)
-}
-
 /// One element that gets a box, in document order.
 struct Entry {
     path: Vec<usize>,
@@ -220,7 +210,7 @@ pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureTe
     bps.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
     let upto: Vec<Breakpoint> = bps.into_iter().filter(|b| b.min_width <= width).collect();
 
-    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new() };
+    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new(), in_nav: false };
     build.tree.disable_rounding();
     let mut kids = Vec::with_capacity(p.body.len());
     for (i, el) in p.body.iter().enumerate() {
@@ -271,6 +261,8 @@ struct Build<'a> {
     upto: Vec<Breakpoint>,
     slug: &'a str,
     out: Vec<Entry>,
+    /// The element being laid out is in a `nav`, where a list has no indent.
+    in_nav: bool,
 }
 
 impl<'a> Build<'a> {
@@ -310,7 +302,6 @@ impl<'a> Build<'a> {
             Some(f) => number(f, "a font size").map_err(PreviewError::Style)?,
             None => match el.tag {
                 Tag::Heading(_) => default_font_size(&el.tag),
-                _ if is_control(&el.tag) => CONTROL_FONT_SIZE,
                 _ => parent_font,
             },
         };
@@ -319,7 +310,7 @@ impl<'a> Build<'a> {
         let own_layout = if island { &ISLAND_LAYOUT } else { effective_layout(el, &self.upto) };
         let resolved =
             resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout, is_replaced(&el.tag)).map_err(PreviewError::Style)?;
-        let mut style = taffy_style(&resolved, &el.tag);
+        let mut style = taffy_style(&resolved, matches!(el.tag, Tag::Ul | Tag::Ol) && !self.in_nav);
         if island && resolved.height == Size::Auto {
             // Nothing to measure: the box is as tall as the canvas draws a piece of code.
             style.size.height = length(ISLAND_HEIGHT);
@@ -341,7 +332,7 @@ impl<'a> Build<'a> {
         // As with a list's indent, any padding of the designer's replaces the browser's own for a button.
         let browser_padding = el.tag == Tag::Submit && resolved.padding.iter().all(|v| *v <= 0.0);
         if browser_padding {
-            let [block, inline] = BUTTON_PADDING;
+            let [block, inline] = BUTTON_PADDING.map(|v| v as f32);
             style.padding = TRect { top: length(block), right: length(inline), bottom: length(block), left: length(inline) };
             style.border =
                 TRect { top: length(BUTTON_BORDER), right: length(BUTTON_BORDER), bottom: length(BUTTON_BORDER), left: length(BUTTON_BORDER) };
@@ -349,7 +340,8 @@ impl<'a> Build<'a> {
         if let (Tag::Submit, true, Size::Auto, true, Some(text)) = (&el.tag, in_flow, resolved.width, el.children.is_empty(), &el.text) {
             // A button in flow is as wide as its words; taffy's block layout would stretch it across its parent.
             let (w, _) = self.measure.measure(text, font_size, None);
-            let edges = if browser_padding { 2.0 * (BUTTON_PADDING[1] + BUTTON_BORDER) } else { (resolved.padding[1] + resolved.padding[3]) as f32 };
+            let edges =
+                if browser_padding { 2.0 * (BUTTON_PADDING[1] as f32 + BUTTON_BORDER) } else { (resolved.padding[1] + resolved.padding[3]) as f32 };
             style.size.width = length(w as f32 + edges);
         }
         if let Tag::Input { kind: InputKind::Hidden, .. } = el.tag {
@@ -402,11 +394,14 @@ impl<'a> Build<'a> {
             }
             kids.push(leaf);
         }
+        let outside = self.in_nav;
+        self.in_nav |= el.tag == Tag::Nav;
         for (i, child) in el.children.iter().enumerate().take(if carousel { 1 } else { usize::MAX }) {
             let mut child_path = path.clone();
             child_path.push(i);
             kids.push(self.element(child, child_path, Some(idx), Some(own_layout), font_size, depth.saturating_add(1))?);
         }
+        self.in_nav = outside;
         self.tree.set_children(node, &kids).map_err(layout_err)?;
         Ok(node)
     }
@@ -444,7 +439,7 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
         }
         Some(Leaf::CarouselBar { font_size }) => {
             // A line of buttons at the browser's control size, with a little room under it before the strip.
-            let height = CONTROL_FONT_SIZE as f32 * CAPTION_LINE + 2.0 * (BUTTON_PADDING[0] + BUTTON_BORDER) + *font_size as f32 * 0.5;
+            let height = CONTROL_FONT_SIZE as f32 * CAPTION_LINE + 2.0 * (BAR_PADDING + BUTTON_BORDER) + *font_size as f32 * 0.5;
             let width = match (known.width, space.width) {
                 (Some(w), _) => w,
                 (None, AvailableSpace::Definite(w)) => w,
@@ -463,18 +458,18 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
 /// A control's own width and height, as a browser draws it with no size set.
 fn control_size(measure: &dyn MeasureText, control: &Control) -> (f32, f32) {
     match control {
-        Control::Field => (FIELD_WIDTH, FIELD_HEIGHT),
-        Control::Area => (AREA_WIDTH, AREA_HEIGHT),
-        Control::Mark => (MARK_SIZE, MARK_SIZE),
+        Control::Field => (FIELD_WIDTH, FIELD_HEIGHT as f32),
+        Control::Area => (AREA_WIDTH, AREA_HEIGHT as f32),
+        Control::Mark => (MARK_SIZE as f32, MARK_SIZE as f32),
         Control::Choice { longest, font_size } => {
             let (w, _) = measure.measure(longest, *font_size, None);
-            (w as f32 + CHOICE_ROOM, FIELD_HEIGHT)
+            (w as f32 + CHOICE_ROOM, FIELD_HEIGHT as f32)
         }
     }
 }
 
-/// The taffy style for a resolved element.
-fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
+/// The taffy style for a resolved element, `indented` when it is a list whose items are.
+fn taffy_style(r: &Resolved, indented: bool) -> TStyle {
     let mut s = TStyle::default();
     match &r.display {
         Display::Block | Display::Free => s.display = TDisplay::Block,
@@ -500,7 +495,7 @@ fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
     // A list is indented by `LIST_INDENT` unless its own padding says otherwise (the class rule
     // beats the `ul` rule in CSS, so any padding above 0 replaces the indent).
     let [top, right, bottom, left] = r.padding;
-    let indent = matches!(tag, Tag::Ul | Tag::Ol) && r.padding.iter().all(|v| *v <= 0.0);
+    let indent = indented && r.padding.iter().all(|v| *v <= 0.0);
     let left = if indent { LIST_INDENT } else { left };
     s.padding = TRect { top: length(top), right: length(right), bottom: length(bottom), left: length(left) };
 

@@ -187,6 +187,15 @@ body {
   line-height: 1.6;
 }
 
+nav ul, nav ol {
+  list-style: none;
+  padding-left: 0px;
+}
+
+:where(nav a[aria-current="page"]) {
+  font-weight: 700;
+}
+
 .top-bar {
   display: flex;
   flex-wrap: wrap;
