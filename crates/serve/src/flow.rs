@@ -342,7 +342,20 @@ impl<'a> Run<'a> {
             NodeKind::Validate { fields } => {
                 for f in fields {
                     match self.input(node, &f.name) {
-                        Some(v) if fits(&f.kind, &v) => self.put(id, &f.name, v),
+                        Some(v) if fits(&f.kind, &v) => {
+                            let v = match (&f.looks, v) {
+                                // What is pasted often has a space or a line's end around it.
+                                (Some(looks), Value::Text(t)) => {
+                                    let t = t.trim();
+                                    if let Some(why) = looks.fault(t) {
+                                        return Err(Stop::Refused(Refusal::new(&f.name, why)));
+                                    }
+                                    Value::Text(t.to_owned())
+                                }
+                                (_, v) => v,
+                            };
+                            self.put(id, &f.name, v);
+                        }
                         Some(_) => return Err(Stop::Refused(Refusal::new(&f.name, format!("must be {}", expect(&f.kind))))),
                         None if f.required => return Err(Stop::Refused(Refusal::new(&f.name, "is required"))),
                         None => {}

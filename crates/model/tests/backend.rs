@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, from_json, to_json};
 use webcraft_model::{
-    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, FormFlowFault, Input, InputKind, Literal, Method, Node, NodeKind, Page,
+    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, FormFlowFault, Input, InputKind, Letters, Literal, Looks, Method, Node, NodeKind, Page,
     Port, Response, Site, Tag, Trigger, ValueSource, assignable, backend_ok, form_fields, form_flow_fault, form_flows_ok, literal_ok, output_kind,
     trigger_fields,
 };
@@ -700,4 +700,53 @@ fn a_site_written_before_the_backend_reads_unchanged() {
     let tag: Tag = serde_json::from_str(form).expect("a form without a flow");
     assert_eq!(tag, Tag::Form { action: "/x".into(), flow: None });
     assert_eq!(serde_json::to_string(&tag).expect("json"), form);
+}
+
+#[test]
+fn a_text_says_in_words_what_it_does_not_look_like() {
+    let test_net = Looks { starts: vec!["5".into(), "7".into()], letters: Some(Letters::Plain), min: Some(6), without: Some("1111".into()) };
+    for (text, why) in [
+        ("5abcDE", None),
+        ("7abc19", None),
+        ("4abcDE", Some("must begin with 5 or 7")),
+        ("5abc-E", Some("must hold only digits and the letters a to z")),
+        ("5abcé1", Some("must hold only digits and the letters a to z")),
+        ("5abc", Some("must be at least 6 characters long")),
+        ("5a1111b", Some("must not have 1111 in it")),
+    ] {
+        assert_eq!(test_net.fault(text).as_deref(), why, "{text}");
+    }
+    let only = |letters| Looks { letters: Some(letters), ..Looks::default() };
+    assert_eq!(only(Letters::Hex).fault("00Ffg").as_deref(), Some("must hold only digits and the letters a to f"));
+    assert_eq!(only(Letters::Base64).fault("aB3+/="), None);
+    assert!(only(Letters::Digits).fault("12a").is_some());
+}
+
+#[test]
+fn only_a_validated_text_is_told_what_to_look_like() {
+    let five = || Looks { starts: vec!["5".into()], ..Looks::default() };
+    let check = |field: Field| {
+        let mut site = contact();
+        let Some(NodeKind::Validate { fields }) = site.backend.flows[0].nodes.iter_mut().map(|n| &mut n.kind).find(|k| k.word() == "validate")
+        else {
+            panic!("the example checks its form")
+        };
+        *fields.iter_mut().find(|f| f.name == "message").expect("message") = Field { name: "message".into(), ..field };
+        backend_ok(&site).map(|()| webcraft_model::file::file_version(&site))
+    };
+    let text = |max| Field::new("message", FieldKind::LongText { max });
+    let whys = |looks: Looks| check(text(10).looking(looks)).map_err(|e| e.why);
+    assert_eq!(whys(five()), Ok(3), "an older build would drop it");
+    for (looks, word) in [
+        (Looks::default(), "says nothing"),
+        (Looks { min: Some(11), ..five() }, "1 to 10"),
+        (Looks { min: Some(0), ..five() }, "1 to 10"),
+        (Looks { starts: vec!["a".into(); 9], ..Looks::default() }, "at most 8"),
+        (Looks { without: Some("a\nb".into()), ..Looks::default() }, "one line"),
+    ] {
+        assert!(whys(looks.clone()).is_err_and(|w| w.contains(word)), "{looks:?}: {:?}", whys(looks.clone()));
+    }
+    assert!(check(Field::new("n", FieldKind::Bool).looking(five())).is_err_and(|e| e.why.contains("only a text")));
+    let kept = site(Backend { collections: vec![collection("things", vec![text(10).looking(five())])], ..Backend::default() });
+    assert!(backend_ok(&kept).is_err_and(|e| e.why.contains("only a validate node")));
 }

@@ -280,8 +280,9 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
 fn field_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str, field: &Field) -> Option<Field> {
     let mut result = None;
     if let Some(kind) = kind_form(form, ui, site, key, who, &field.kind, false) {
-        // A kind that can't be unique drops it.
-        result = Some(Field { unique: field.unique && webcraft_model::may_be_unique(&kind), kind, ..field.clone() });
+        // A kind that can't be unique, or isn't a text that looks like something, drops it.
+        let looks = field.looks.clone().filter(|_| matches!(kind, FieldKind::Text { .. } | FieldKind::LongText { .. }));
+        result = Some(Field { unique: field.unique && webcraft_model::may_be_unique(&kind), looks, kind, ..field.clone() });
     }
     if let Some(on) = form.tick(ui, &named(who, tr("Required")), tr("Says that this field must be filled in."), field.required) {
         result = Some(Field { required: on, ..field.clone() });

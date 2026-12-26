@@ -1010,9 +1010,22 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
         (
             "field",
             obj(
-                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out."), "unique": boolean("Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count.")}),
+                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out."), "unique": boolean("Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count."), "looks": nullable(def("looks"))}),
                 &["name", "kind"],
                 "One named, typed value.",
+            ),
+        ),
+        (
+            "looks",
+            obj(
+                json!({
+                    "starts": {"type": "array", "items": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_STARTS_CHARS}), "maxItems": webcraft_model::MAX_STARTS, "description": "What it may begin with. Left out: anything."},
+                    "letters": {"enum": ["digits", "hex", "plain", "base64"], "description": "The only characters it may be made of; plain is 0-9, A-Z and a-z."},
+                    "min": {"type": "integer", "minimum": 1, "description": "The fewest characters."},
+                    "without": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_STARTS_CHARS}),
+                }),
+                &[],
+                "What a text must look like, for a value a person pastes in, such as a key or an address. Only on a text or longText of a validate node.",
             ),
         ),
         (

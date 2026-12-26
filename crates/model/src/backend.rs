@@ -240,6 +240,100 @@ pub struct Field {
     /// alike, and an email is the same whatever its capitals. Only a collection's field may have it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unique: bool,
+    /// What a text must look like (WC-45, `docs/design.md` §44). Only a field of a [`NodeKind::Validate`] may have it: that is where a
+    /// value is refused in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks: Option<Looks>,
+}
+
+/// The most of [`Looks::starts`], and the most characters of one of them and of [`Looks::without`].
+pub const MAX_STARTS: usize = 8;
+pub const MAX_STARTS_CHARS: usize = 40;
+
+/// What a text must look like, in four plain questions rather than a pattern: a pattern is easy to get wrong, and a refusal couldn't say in
+/// words what was wrong with the text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Looks {
+    /// What it may begin with; with none, anything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starts: Vec<String>,
+    /// The only characters it may be made of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<Letters>,
+    /// The fewest characters. The field's `max` is the most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    /// What must not be anywhere in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Letters {
+    Digits,
+    /// `0` to `9` and `a` to `f`, in either case.
+    Hex,
+    /// `0` to `9`, `A` to `Z` and `a` to `z`.
+    Plain,
+    /// [`Letters::Plain`] with `+`, `/` and `=`.
+    Base64,
+}
+
+impl Looks {
+    /// What is wrong with `text`, to follow the field's name: "must begin with 5". `None` when nothing is.
+    pub fn fault(&self, text: &str) -> Option<String> {
+        let made_of = |c: char| match self.letters {
+            None => true,
+            Some(Letters::Digits) => c.is_ascii_digit(),
+            Some(Letters::Hex) => c.is_ascii_hexdigit(),
+            Some(Letters::Plain) => c.is_ascii_alphanumeric(),
+            Some(Letters::Base64) => c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='),
+        };
+        if !self.starts.is_empty() && !self.starts.iter().any(|s| text.starts_with(s.as_str())) {
+            return Some(format!("must begin with {}", self.starts.join(" or ")));
+        }
+        if !text.chars().all(made_of) {
+            return Some(format!("must hold only {}", self.letters.map_or("", Letters::words)));
+        }
+        if let Some(min) = self.min
+            && text.chars().count() < min as usize
+        {
+            return Some(format!("must be at least {min} characters long"));
+        }
+        self.without.as_ref().filter(|w| text.contains(w.as_str())).map(|w| format!("must not have {w} in it"))
+    }
+
+    fn ok(&self, kind: &FieldKind) -> Result<(), String> {
+        let (FieldKind::Text { max } | FieldKind::LongText { max }) = kind else {
+            return Err(format!("only a text can be told what to look like, not {}", kind_word(kind)));
+        };
+        let short = |s: &String| (1..=MAX_STARTS_CHARS).contains(&s.chars().count()) && !s.chars().any(char::is_control);
+        if *self == Self::default() {
+            return Err("what it must look like says nothing".to_owned());
+        }
+        if self.starts.len() > MAX_STARTS || !self.starts.iter().chain(&self.without).all(short) {
+            return Err(format!(
+                "what it begins with is at most {MAX_STARTS} texts, and each of them and what it is without is one line of 1 to {MAX_STARTS_CHARS} characters"
+            ));
+        }
+        match self.min {
+            Some(min) if min == 0 || min > *max => Err(format!("its fewest characters are 1 to {max}, its most, not {min}")),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Letters {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Digits => "digits",
+            Self::Hex => "digits and the letters a to f",
+            Self::Plain => "digits and the letters a to z",
+            Self::Base64 => "digits, the letters a to z, and + / =",
+        }
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -249,12 +343,18 @@ fn is_false(value: &bool) -> bool {
 impl Field {
     /// A field that isn't required.
     pub fn new(name: impl Into<String>, kind: FieldKind) -> Self {
-        Self { name: name.into(), kind, required: false, unique: false }
+        Self { name: name.into(), kind, required: false, unique: false, looks: None }
     }
 
     /// This field, required.
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+
+    /// This field, looking like `looks`.
+    pub fn looking(mut self, looks: Looks) -> Self {
+        self.looks = Some(looks);
         self
     }
 
@@ -1289,9 +1389,17 @@ pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
     }
 }
 
+/// The rules on a list of fields, none of which says what it must look like.
 ///
 /// `unique` is judged by the caller that has a table ([`backend_ok`]): anywhere else there are no rows to compare, and it says nothing.
 pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
+    match fields.iter().find(|f| f.looks.is_some()) {
+        Some(f) => Err(format!("field {:?}: only a validate node's field says what it must look like", f.name)),
+        None => checked_fields_ok(fields, backend),
+    }
+}
+
+fn checked_fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
         return Err(format!("there are at most {MAX_FIELDS} fields, not {}", fields.len()));
     }
@@ -1304,7 +1412,9 @@ pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), Strin
         if !seen.insert(f.name.as_str()) {
             return Err(format!("the field {:?} is there twice", f.name));
         }
-        kind_ok(&f.kind, backend, false).map_err(|why| format!("field {:?}: {why}", f.name))?;
+        kind_ok(&f.kind, backend, false)
+            .and_then(|()| f.looks.as_ref().map_or(Ok(()), |l| l.ok(&f.kind)))
+            .map_err(|why| format!("field {:?}: {why}", f.name))?;
     }
     Ok(())
 }
@@ -1672,7 +1782,7 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
     let has = |c: &str| backend.collection(c).map(|_| ()).ok_or_else(|| format!("there is no collection {c:?}"));
     match kind {
         NodeKind::Validate { fields } => {
-            fields_ok(fields, backend)?;
+            checked_fields_ok(fields, backend)?;
             none_sealed(fields, "a validate can't check")
         }
         NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::Update { collection } | NodeKind::Delete { collection, .. } => {

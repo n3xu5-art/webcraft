@@ -270,7 +270,7 @@ pub fn site_has_data(site: &Site) -> bool {
 }
 
 /// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
-/// a repeat has words for no rows or a hole is needed (WC-38e), or a filter has a second one (WC-38g).
+/// a repeat has words for no rows or a hole is needed (WC-38e), a filter has a second one (WC-38g), or a text is told what to look like (WC-45).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
@@ -283,7 +283,10 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         Tag::Select { from, rows, .. } => from.is_some() || rows.is_some(),
         _ => false,
     };
-    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique) || site.pages.iter().any(|p| walk(&p.body).any(new))
+    let looks = |n: &crate::Node| matches!(&n.kind, NodeKind::Validate { fields } if fields.iter().any(|f| f.looks.is_some()));
+    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique)
+        || site.backend.flows.iter().flat_map(|f| &f.nodes).any(looks)
+        || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.
