@@ -972,7 +972,7 @@ async fn a_request_goes_from_nobody_to_a_fixer_to_done_and_back() {
     let choice = form.split("<option value=\"").find_map(|o| o.split_once('"').filter(|(_, rest)| rest.starts_with(">una"))).expect("una");
     let given = s.post("/work/hand", &kit, &[("request", &id), ("fixer", choice.0)]).await;
     assert_eq!(given.header("location"), Some(work.as_str()), "{}", given.text());
-    assert!(s.read(&theirs, &sam).await.contains("With ada"));
+    assert!(s.read(&theirs, &sam).await.contains("With una"));
     assert_eq!((desk(&kit).await, desk(&ada).await), ([false, false, true], [true, false, true]));
 
     assert!(press(&ada, "/work/wait").await.contains("Waiting"));
