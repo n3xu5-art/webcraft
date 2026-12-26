@@ -38,6 +38,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("role", "a name suggested for a new role (an identifier, not prose)"),
     ("{} {file}", "format template of a tr(…) word and a component's file path"),
     ("component", "the word an agent's tool reports for a rating part, as the other parts are"),
+    ("sign-in", "the word an agent's tool reports for a rating part, as the other parts are"),
     ("{} {from} {} {to}", "format template of tr(…) words and two names"),
     ("{} {flow} {} {}", "format template of tr(…) words, a flow's name and who may ask, through tr"),
     ("{} {title} {} {}", "format template of tr(…) words, a page's title and who may ask, through tr"),

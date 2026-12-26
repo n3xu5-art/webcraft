@@ -31,13 +31,13 @@ struct InsertArgs {
 struct NoArgs {}
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WidgetOut {
     id: String,
     name: String,
     code: String,
     meaning: String,
     /// Who gets to see a visitor's data because of it.
-    #[serde(rename = "visitorsData")]
     visitors_data: &'static str,
     /// The day it was rated; `None` when it hasn't been.
     rated: Option<String>,
