@@ -220,7 +220,7 @@ impl Server {
 
 /// An attribute's text as a browser reads it.
 fn plain(text: &str) -> String {
-    [("&#10;", "\n"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
+    [("<wbr>", ""), ("&#10;", "\n"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#x27;", "'"), ("&amp;", "&")]
         .iter()
         .fold(text.to_owned(), |t, (a, b)| t.replace(a, b))
 }
@@ -1361,6 +1361,137 @@ async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
     s.running.stop().await;
 }
 
+/// A whole order on the market with three real wallets, once as it should go and once with a seller who is never heard from again. Every
+/// message goes by the site, as people would pass it, and is read back from the order's page.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Monero's own programs on this computer: see monero.rs"]
+async fn three_wallets_make_pay_and_settle_an_order_through_the_site() {
+    use common::monero::{Chain, Wallet, XMR};
+    use serde_json::json;
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/market/market.webcraft");
+    // A private chain writes its addresses as the real one does, so this copy of the market takes those and not the test network's.
+    let own = std::fs::read_to_string(&file).expect("the market").replace("\"5\"", "\"4\"");
+    let mut site = from_json(&own).expect("still a site");
+    site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
+    let s = launch("escrow", site, &file).await;
+    let (sam, bo) = (s.sign_up("sam").await, s.sign_up("bobby").await);
+    let mia = s.staff("mia", "mediator").await;
+    let chain = Chain::new("site");
+    let usual = [chain.wallet(), chain.wallet(), chain.wallet()];
+    let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere"), ("signs", &usual[1].address())];
+    s.sent("/shops/open", &sam, &shop).await;
+    let thing = [("title", "Oak spoon"), ("kind", "Made by hand"), ("words", "Oiled."), ("price", "1000"), ("stock", "2")];
+    s.sent("/things/add", &sam, &thing).await;
+    let id = s.first("/", "", "/thing/").await;
+    let who = [(&bo, "buyer", "The buyer"), (&sam, "seller", "The seller"), (&mia, "mediator", "The mediator")];
+
+    for seller_is_there in [true, false] {
+        let path = s.post("/orders/ask", &bo, &[("thing", &id), ("address", "7 Quay Street")]).await.header("location").expect("one").to_owned();
+        let order = path.trim_start_matches("/order/").to_owned();
+        let act = async |by: usize, flow: &str, more: &[(&str, &str)]| {
+            let form: Vec<(&str, &str)> = [("order", order.as_str())].into_iter().chain(more.iter().copied()).collect();
+            s.sent(&format!("/{flow}"), who[by].0, &form).await
+        };
+        // What the page `page` shows under this person's name in the list it stands in, the first one.
+        let said = |page: &str, by: usize| {
+            let start = format!(">{}</p>", who[by].2);
+            let after = page.split_once(&start).unwrap_or_else(|| panic!("nothing from {}: {page}", who[by].2)).1;
+            let longest = after.split_once("</article>").expect("a card").0.split(['<', '>']).max_by_key(|t| t.len());
+            longest.expect("words").trim().to_owned()
+        };
+        act(1, "orders/agree", &[]).await;
+        act(2, "disputes/stand", &[("signs", &usual[2].address())]).await;
+
+        // The wallets, through the four steps.
+        let new = [chain.wallet(), chain.wallet(), chain.wallet()];
+        for step in 1..=4 {
+            let page = s.read(&path, &bo).await;
+            for (i, wallet) in new.iter().enumerate() {
+                let theirs = || (0..3).filter(|j| *j != i).map(|j| said(&page, j)).collect::<Vec<_>>();
+                let mine = match step {
+                    1 => wallet.text("prepare_multisig", json!({"enable_multisig_experimental": true}), "multisig_info"),
+                    2 => wallet.text("make_multisig", json!({"multisig_info": theirs(), "threshold": 2, "password": "p"}), "multisig_info"),
+                    _ => wallet.text("exchange_multisig_keys", json!({"multisig_info": theirs(), "password": "p"}), "multisig_info"),
+                };
+                if step < 4 {
+                    if step == 2 {
+                        let early = act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &wallet.address()), ("signature", "x")]).await;
+                        assert!(early.contains("wallet must not have 1111111111 in it"), "the address before the wallet is finished");
+                    }
+                    act(i, &format!("orders/letter-{}", who[i].1), &[("words", &mine)]).await;
+                }
+            }
+        }
+        // Each opens the copy they keep, and goes on with that one.
+        let wallets = new.each_ref().map(|w| chain.copy_of(w));
+        drop(new);
+        for (i, wallet) in wallets.iter().enumerate() {
+            let address = wallet.address();
+            let signature = usual[i].text("sign", json!({"data": address}), "signature");
+            act(i, &format!("orders/finished-{}", who[i].1), &[("wallet", &address), ("signature", &signature)]).await;
+        }
+
+        // The buyer takes the address from the page, checks both signatures there, and pays.
+        let page = s.read(&path, &bo).await;
+        let shown = |label: &str| page.split_once(label).expect("shown").1.split('<').next().expect("words").trim().to_owned();
+        let to = shown("To this address: ");
+        for (i, signature) in [(1, shown("The seller's signature: ")), (2, shown("The mediator's signature on that address: "))] {
+            let asked = json!({"data": to, "address": usual[i].address(), "signature": signature});
+            assert_eq!(usual[0].ask("verify", asked).expect("read")["good"], true);
+            assert!(page.contains(&usual[i].address()));
+        }
+        chain.pay(&to, XMR, 0);
+        act(0, "orders/i-paid", &[("words", &"0".repeat(64))]).await;
+
+        // Whoever signs, and whose money it is in the end.
+        let (one, other, paid) = if seller_is_there { (0, 1, 1) } else { (2, 0, 0) };
+        if seller_is_there {
+            assert_eq!(wallets[1].holds(), XMR);
+            act(1, "orders/came-in", &[]).await;
+            act(1, "orders/sent", &[]).await;
+            assert!(act(0, "orders/arrived", &[]).await.contains("Arrived"));
+        } else {
+            act(0, "orders/say-wrong", &[("words", "Not a word from them.")]).await;
+            let decided = [("decision", "The buyer gets it all back"), ("words", "Nothing was sent.")];
+            assert!(act(2, "disputes/settle", &decided).await.contains("Settled"));
+        }
+        let leave = async |by: usize, what: &str, words: &str| {
+            let left = act(by, &format!("orders/box-{}", who[by].1), &[("what", what), ("words", words)]).await;
+            assert!(left.contains(words), "{left}");
+        };
+        let export = |w: &Wallet| {
+            w.holds();
+            w.text("export_multisig_info", json!({}), "info")
+        };
+        for i in [one, other] {
+            leave(i, "What my wallet exported", &export(&wallets[i])).await;
+        }
+        let page = s.read(&path, &bo).await;
+        let parcels = page.split_once("Sign the payment out").expect("the box").1;
+        wallets[one].ask("import_multisig_info", json!({"info": [said(parcels, other)]})).expect("read");
+        wallets[other].ask("import_multisig_info", json!({"info": [said(parcels, one)]})).expect("read");
+        let mine = chain.wallet();
+        leave(one, "A payment for the other one to sign", &wallets[one].propose(&mine.address()).expect("a payment")).await;
+        let page = s.read(&path, who[other].0).await;
+        let payment = said(page.split_once("Sign the payment out").expect("the box").1, one);
+        let what = wallets[other].ask("describe_transfer", json!({"multisig_txset": payment})).expect("read");
+        assert_eq!(what["desc"][0]["recipients"][0]["address"], mine.address(), "what the other one looks at before signing");
+        wallets[other].send(&wallets[other].sign(&payment).expect("signed")).expect("sent");
+        chain.mine(10);
+        assert!(mine.holds() > XMR / 100 * 99, "all of it but the network's fee");
+        let done = act(paid, &format!("orders/{}-has-it", who[paid].1), &[]).await;
+        assert!(done.contains("Done") && !done.contains("Quay Street"), "{done}");
+    }
+    s.running.stop().await;
+}
+
+/// An address as a wallet on Monero's test network shows it, all of one letter.
+fn test_address(letter: char) -> String {
+    format!("5{}", letter.to_string().repeat(94))
+}
+
 /// An order on the market is its buyer's, its seller's and the mediators', and each has only the buttons that are theirs at that moment.
 #[tokio::test]
 async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobody_else() {
@@ -1373,9 +1504,9 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     // Without a shop there is nothing to add to. Its name is on it, and not its owner's.
     s.post("/things/add", &sam, &thing("1")).await;
     assert_eq!(s.count("things").await, 0);
-    let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere")];
+    let shop = [("name", "Spoon Bench"), ("about", "Spoons."), ("sends", "Anywhere"), ("signs", &test_address('s'))];
     assert!(s.sent("/shops/open", &sam, &shop).await.contains("Spoon Bench"));
-    assert!(s.sent("/things/add", &sam, &thing("1")).await.contains("Price in sats: 42000"));
+    assert!(s.sent("/things/add", &sam, &thing("1")).await.contains("Price in thousandths of a test Monero: 42000"));
     let id = s.first("/", "", "/thing/").await;
     let public = s.read(&format!("/thing/{id}"), "").await;
     assert!(public.contains("Order it") && !public.contains("sam") && !public.contains("It isn't for sale now"), "{public}");
@@ -1409,6 +1540,13 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
             "It is right now",
             "Call the order off",
             "Send the review",
+            "Leave it for the other two",
+            "My wallet is finished",
+            "I have paid",
+            "It is in, and I can spend it",
+            "Leave it<",
+            "I have the money",
+            "Give it back",
         ];
         let there: Vec<&str> = all.into_iter().filter(|b| page.contains(&format!(">{}<", b.trim_end_matches('<')))).collect();
         assert_eq!(there, buttons, "{page}");
@@ -1419,24 +1557,88 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     for (who, flow) in [(&bo, "agree"), (&sam, "sent"), (&sam, "take-back"), (&bo, "arrived"), (&ada, "agree"), (&mia, "say-wrong")] {
         assert!(act(who, flow, "x").await.contains("That can't be done now"), "{flow}");
     }
+    // The three of them make the order's wallet: nobody writes before a mediator stands there, and that isn't one of the two.
     act(&sam, "agree", "").await;
-    sees(&sam, &["It is on its way<", "Ask a mediator"]).await;
+    let letter = |by: &str, round: u8| format!("MultisigxV2{}", format!("{by}{round}").repeat(50));
+    let write = async |who: &str, by: &str, round: u8| act(who, &format!("letter-{by}"), &letter(by, round)).await;
+    assert!(write(&sam, "seller", 1).await.contains("That can't be done now"));
+    sees(&sam, &["No, call it off"]).await;
+    let stand = async |who: &str| s.post("/disputes/stand", who, &[("order", &order), ("signs", &test_address('m'))]).await;
+    assert_eq!(stand(&kit).await.status, 403);
+    assert!(s.read("/disputes.html", &mia).await.contains(&format!("/stand/{order}")));
+    stand(&mia).await;
+    assert!(s.sent("/disputes/stand", &mia, &[("order", &order), ("signs", &test_address('x'))]).await.contains("You can't settle that one"));
+    sees(&sam, &["No, call it off", "Leave it for the other two"]).await;
+    assert!(act(&sam, "letter-seller", "4".repeat(120).as_str()).await.contains("words must begin with Multisigx"));
+    for round in 1..=3 {
+        // Whoever writes sees nothing of the others' before all three are in, and nobody writes twice in one step or for someone else.
+        assert!(!write(&sam, "seller", round).await.contains(&letter("seller", round)));
+        assert!(write(&sam, "seller", round).await.contains("That can't be done now"));
+        assert!(write(&sam, "buyer", round).await.contains("That can't be done now"));
+        write(&mia, "mediator", round).await;
+        let page = write(&bo, "buyer", round).await;
+        assert!(["buyer", "seller", "mediator"].iter().all(|by| page.contains(&letter(by, round))), "{page}");
+        assert!(page.contains(&format!("You are at step {}", round + 1)) && round == 1 || !page.contains(&letter("seller", round - 1)), "{page}");
+    }
+
+    // A real address, the one that a wallet shows too early, and one that the others don't have are each refused in words. Nobody is shown it
+    // before all three have it.
+    let wallet = test_address('w');
+    let finish = async |who: &str, by: &str, wallet: &str| {
+        let sent = [("order", order.as_str()), ("wallet", wallet), ("signature", &format!("SigV2{}", "s".repeat(90)))];
+        s.sent(&format!("/orders/finished-{by}"), who, &sent).await
+    };
+    for (wrong, why) in [
+        (format!("4{}", "w".repeat(94)), "wallet must begin with 5"),
+        (format!("5{}{}", "1".repeat(40), "w".repeat(54)), "wallet must not have 1111111111 in it"),
+        (format!("5{}", "w".repeat(90)), "wallet must be at least 95 characters long"),
+    ] {
+        assert!(finish(&sam, "seller", &wrong).await.contains(why), "{why}");
+    }
+    assert!(!finish(&sam, "seller", &wallet).await.contains(&wallet));
+    assert!(finish(&mia, "mediator", &test_address('v')).await.contains("That isn't the address the others have"));
+    assert!(!finish(&mia, "mediator", &wallet).await.contains(&wallet));
+    let ready = finish(&bo, "buyer", &wallet).await;
+    assert!([&wallet, "Ready to pay", "SigV2", &test_address('s'), &test_address('m')].iter().all(|t| ready.contains(*t)), "{ready}");
+    for limit in ["Test coins only", "experimental", "Any two of you three", "the money is gone", "what the law says"] {
+        assert!(ready.contains(limit) && s.read("/money.html", "").await.contains(limit), "{limit}");
+    }
+    assert!(!s.read(&path, &sam).await.contains(&wallet), "only the buyer pays");
+
+    // The buyer pays, and the seller says when it is in.
+    sees(&bo, &["Take the order back", "Ask a mediator", "I have paid"]).await;
+    assert!(act(&bo, "i-paid", "not a number").await.contains("words must hold only digits and the letters a to f"));
+    assert!(act(&bo, "i-paid", &"ab".repeat(32)).await.contains(&"ab".repeat(32)));
+    sees(&sam, &["Ask a mediator", "It is in, and I can spend it"]).await;
+    act(&sam, "came-in", "").await;
+    sees(&sam, &["It is on its way<", "Ask a mediator", "Leave it<", "Give it back"]).await;
     act(&sam, "sent", "").await;
-    sees(&bo, &["It came, and it is right", "Ask a mediator"]).await;
+    sees(&bo, &["It came, and it is right", "Ask a mediator", "Leave it<"]).await;
     assert!(act(&bo, "say-wrong", "It came in two halves.").await.contains("In dispute"));
-    sees(&bo, &["Send it<", "It is right now"]).await;
-    sees(&sam, &["Send it<", "Call the order off"]).await;
+    sees(&bo, &["Send it<", "It is right now", "Leave it<"]).await;
+    sees(&sam, &["Send it<", "Leave it<", "Give it back"]).await;
     act(&sam, "say-more", "It left here whole.").await;
 
     // The mediator reads both sides where they wrote, and decides. The address goes with the order's end.
     let desk = s.first("/disputes.html", &mia, "/settle/").await;
     let page = s.read(&format!("/settle/{desk}"), &mia).await;
-    assert!(["two halves", "left here whole", "7 Quay Street", "Said yes"].iter().all(|t| page.contains(t)), "{page}");
+    assert!(["two halves", "left here whole", "7 Quay Street", "Said yes", "Have the same wallet"].iter().all(|t| page.contains(t)), "{page}");
     let settle = [("order", order.as_str()), ("decision", "They share it, as the words say"), ("words", "Half each.")];
     assert_eq!(s.post("/disputes/settle", &kit, &settle).await.status, 403);
     let settled = s.sent("/disputes/settle", &mia, &settle).await;
     assert!(settled.contains("Half each.") && !settled.contains("Quay Street") && !settled.contains(">Settle it<"), "{settled}");
     assert!(s.sent("/disputes/settle", &mia, &settle).await.contains("You can't settle that one"));
+
+    // The mediator and either side pass what their wallets wrote, and whoever was paid says so. Then there is nothing left to pass.
+    let parcel = "aB3+/=".repeat(30);
+    let pass = async |who: &str, by: &str| {
+        s.sent(&format!("/orders/box-{by}"), who, &[("order", &order), ("what", "What my wallet exported"), ("words", &parcel)]).await
+    };
+    assert!(pass(&mia, "mediator").await.contains(&parcel) && s.read(&path, &sam).await.contains(&parcel));
+    assert!(pass(&bo, "mediator").await.contains("You can't use this"));
+    assert!(pass(&sam, "buyer").await.contains("That can't be done now"));
+    act(&sam, "seller-has-it", "").await;
+    assert!(pass(&sam, "seller").await.contains("That can't be done now"));
 
     // The buyer reviews it once, without a name.
     sees(&sam, &[]).await;

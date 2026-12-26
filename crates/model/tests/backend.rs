@@ -7,9 +7,9 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, from_json, to_json};
 use webcraft_model::{
-    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, FormFlowFault, Input, InputKind, Letters, Literal, Looks, Method, Node, NodeKind, Page,
-    Port, Response, Site, Tag, Trigger, ValueSource, assignable, backend_ok, form_fields, form_flow_fault, form_flows_ok, literal_ok, output_kind,
-    trigger_fields,
+    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, FormFlowFault, Input, InputKind, Letters, Literal, Looks, Method, Node,
+    NodeKind, Page, Port, Response, Site, Tag, Trigger, ValueSource, assignable, backend_ok, form_fields, form_flow_fault, form_flows_ok, literal_ok,
+    output_kind, trigger_fields,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -727,8 +727,7 @@ fn only_a_validated_text_is_told_what_to_look_like() {
     let five = || Looks { starts: vec!["5".into()], ..Looks::default() };
     let check = |field: Field| {
         let mut site = contact();
-        let Some(NodeKind::Validate { fields }) = site.backend.flows[0].nodes.iter_mut().map(|n| &mut n.kind).find(|k| k.word() == "validate")
-        else {
+        let Some(NodeKind::Validate { fields }) = site.backend.flows[0].nodes.iter_mut().map(|n| &mut n.kind).find(|k| k.word() == "validate") else {
             panic!("the example checks its form")
         };
         *fields.iter_mut().find(|f| f.name == "message").expect("message") = Field { name: "message".into(), ..field };

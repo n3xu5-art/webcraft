@@ -3,6 +3,9 @@
 
 #![allow(dead_code)] // each test binary uses a different part
 
+#[cfg(unix)]
+pub mod monero;
+
 use std::net::SocketAddr;
 use std::time::Duration;
 
