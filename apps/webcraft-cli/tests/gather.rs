@@ -1,4 +1,4 @@
-//! `webcraft-cli gather` (WC-41) on the search sample, over a small web server on this machine: pages come in, are brought up to date, and go
+//! `webcraft-cli gather` (WC-44) on the search sample, over a small web server on this machine: pages come in, are brought up to date, and go
 //! with their page or their site.
 
 #[path = "../../../crates/check/tests/common/mod.rs"]

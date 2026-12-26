@@ -399,7 +399,7 @@ enum Command {
         #[command(subcommand)]
         action: RowsAction,
     },
-    /// Read the pages of the sites that a collection lists, so that a search on the site finds them (WC-41). It reads slowly, does as each site's robots.txt says, keeps no page that asks not to be kept, and removes the pages that are gone or whose site isn't listed any more. Run it by hand or from the machine's own timer; a server may be running
+    /// Read the pages of the sites that a collection lists, so that a search on the site finds them (WC-44). It reads slowly, does as each site's robots.txt says, keeps no page that asks not to be kept, and removes the pages that are gone or whose site isn't listed any more. Run it by hand or from the machine's own timer; a server may be running
     Gather {
         /// The .webcraft file of the site with the search
         site: PathBuf,

@@ -300,7 +300,7 @@ open the file with every column as text.
 ## Reading other sites into a search
 
 `webcraft-cli gather site.webcraft pages --data DIR --about https://your-search.example.org/about.html` reads the pages of the sites that a collection lists, and
-keeps their words as rows, so that a search on your site finds them (WC-41). Run it by hand or from the machine's own timer. `samples/finder` is a site made for it.
+keeps their words as rows, so that a search on your site finds them (WC-44). Run it by hand or from the machine's own timer. `samples/finder` is a site made for it.
 
 - **What it needs.** The collection it fills (`pages` here) has `site`, a reference to the collection of sites; `address`, a `url`, best made `unique`; `title`, a
   `text`; and `words`, a `longText`. It also fills `opening`, a `text` with what the page says it is about or how it begins, and `seen`, a `dateTime`, if they are there. The collection of
