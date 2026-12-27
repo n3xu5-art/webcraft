@@ -34,6 +34,7 @@ file's checksum, and `gh attestation verify <file> -R n3xu5-art/webcraft` shows 
 The Release workflow (`.github/workflows/release.yml`) does it each night, and by hand with `nightly` ticked. `packaging/nightly-pick.sh`
 decides whether there is one to make, the tests of CI run on that commit, `packaging/nightly-version.sh` gives the build its version (`0.1.0-nightly.20261225`), and
 `packaging/nightly.sh` publishes it and deletes the ones past the fourteenth. It is all of the downloads or none: if a test fails, or one doesn't build or
-doesn't open, the last nightly stays the newest.
+doesn't open, the last nightly stays the newest. One check may be missing: opening the Mac download on Apple silicon, when GitHub has no such machine
+free. The notes say so, and the same download was opened on an Intel Mac.
 
 To stop them, turn the Release workflow's schedule off: remove `schedule` from that file.

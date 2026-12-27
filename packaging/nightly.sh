@@ -24,6 +24,10 @@ cat SHA256SUMS.txt
 
 {
   echo "**An automatic build of the newest code.** Its checks passed and a machine opened every download, but no person has tried it.${steady:+ For something steadier, take [$steady](https://github.com/$GH_REPO/releases/tag/$steady).}"
+  if [ "${APPLE_SILICON:-success}" != success ]; then
+    echo
+    echo "GitHub had no Apple silicon Mac free, so the Mac download was opened on an Intel Mac only."
+  fi
   echo
   echo "Commit [\`${WEBCRAFT_BUILD_SHA:0:7}\`](https://github.com/$GH_REPO/commit/$WEBCRAFT_BUILD_SHA).${last:+ [What changed since the last nightly](https://github.com/$GH_REPO/compare/$last...v$VERSION).}"
   echo
