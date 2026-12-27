@@ -28,6 +28,7 @@ To start from a whole site instead, see the [samples](../../samples/README.md).
 
 12. [Working with an agent](agents.md): let an AI agent edit the site you have open, with your permission.
 13. [The command line](command-line.md): export, check, apply, import and the schemas.
+14. [Escrow with test coins](escrow.md): your side of an order in the marketplace sample, on your own machine.
 
 What the alpha doesn't do yet is in [`docs/alpha.md`](../alpha.md) and the [roadmap](../../ROADMAP.md). Screenshots will be added
 from the desktop app.

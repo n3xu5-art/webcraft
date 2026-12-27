@@ -10,6 +10,7 @@ webcraft-cli apply site.webcraft commands.json [--out changed.webcraft] [--page 
 webcraft-cli import ./dist site.webcraft [--json]  # a folder of .html files and a style.css
 webcraft-cli schema command                         # or: schema file
 webcraft-cli seal check tips.pub.asc [--json]      # can serve seal to these keys? exits 1 when not
+webcraft-cli escrow start my-order                 # your side of an order in the marketplace sample, test coins only: see escrow.md
 webcraft-cli outline read feeds.opml > add.json    # an OPML outline as commands for apply
 webcraft-cli outline write site.webcraft --page index --path 0 [--title T] [--out feeds.opml]
 webcraft-cli rows site.webcraft --data DIR export contacts --out contacts.csv   # a collection's rows, for a spreadsheet

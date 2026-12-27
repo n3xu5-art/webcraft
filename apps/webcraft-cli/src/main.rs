@@ -13,6 +13,7 @@
 //! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL] [--owner PROVIDER:SUB] [--onion [--print-torrc DIR]] [--service ID [--peer ID=ADDRESS]... [--private-network]]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). `--onion` (WC-25b) serves a site with the onion profile as a Tor hidden service: it listens on loopback only, each connection must begin with Tor's PROXY protocol line (`HiddenServiceExportCircuitID haproxy`) or is closed, requests are limited per circuit, no address is kept or logged, and every answer carries `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin` beside the page policy and no `Server` header; `--status` must be loopback, and `--status-public` and `--public-url` are refused. `--onion --print-torrc DIR` prints the `torrc` lines for it and starts nothing. `--service ID` (WC-26c) runs one service of a site that lists services, on its own: its flows' requests and message triggers, its database in `--data/services/ID/`, its outbox and dispatcher, and the pages only when it is the front service. A message to a service run elsewhere is POSTed to that peer's `/_webcraft/events` as a signed CloudEvent: `--peer ID=ADDRESS` (https, or http on loopback, or http://….onion under the onion profile) says where, and each service this one sends to needs one. `--private-network` (WC-26d) also allows http to a name with no dot (a container's or a Compose service's, like `http://orders:8080`) or to a private address (RFC 1918, RFC 4193, loopback): a relaxation for a network the operator keeps private, since without TLS that network's readers can read the messages (they stay signed and timestamped); one line in the log says so, and it is refused with the onion profile. `WEBCRAFT_CLUSTER_KEY` (at least 32 bytes, base64) must be set in the environment, is the same in every service, and is never printed or logged. Ctrl+C stops it.
 //! - `messages <SITE.webcraft> [--data DIR] list [--json] | retry <ID> | drop <ID>` looks after the messages between services that gave up (WC-26b), in each service's outbox in `--data`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each dead message's id, service, name, tries and reason, and never its data, which may hold what a visitor sent; `retry` puts one back to be delivered with a fresh 7 days; `drop` deletes one. A message is named by the id `list` printed, or its first 8 or more characters when they name one message.
 //! - `people <SITE.webcraft> [--data DIR] list [--json] | grant <ID> <ROLE> | revoke <ID> <ROLE> | forget <ID>` works on the people who signed in to a served site (WC-24c), in `--data`'s `site.db`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each person's opaque id, name, provider id and roles, and never their `sub` or the issuer; `grant` and `revoke` take one of the site's roles and a person's id as `list` printed it (or the first 8 or more characters, when they name one person); `forget` deletes the person and their sessions, and rows they wrote keep the id, which then names no one. `serve --owner <provider-id>:<sub>` gives that person every role at start, or at their first sign-in if they haven't signed in yet.
+//! - `escrow start|next|show|check|export|pay|sign <FOLDER> …` does one person's side of a marketplace's escrow on their own machine (WC-40f, `docs/design.md` §41.8), by asking Monero's own `monero-wallet-rpc`, on test networks only. It never speaks to the marketplace.
 //! - `outline read <FILE.opml>` prints an OPML outline as commands for `apply` that add it as a nested list of links (#203f), and says on stderr what it couldn't keep; `outline write <SITE.webcraft> --page SLUG --path 1,0 [--title T] [--out FILE]` writes a list of a page back as OPML 2.0.
 //! - `seal check <FILE> [--json]` says whether a file of OpenPGP public keys can be sealed to (WC-35c, `docs/design.md` §27.6), for those who make keys with GnuPG: the checks `serve` makes at the start of a site that seals, by the same code. One line for each key: its fingerprint, and that it can be used and until when, or why not; and whether what is sealed to it is post-quantum (none is yet). A file with a secret key in it is refused, saying to make a new key. It exits 0 only when every key can be used now. Nothing is printed of a key's name or address.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
@@ -21,6 +22,7 @@
 //! parsed (every command is judged by `webcraft_edit::Document::apply`), and nothing panics.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod escrow;
 mod folder;
 mod run;
 
@@ -52,6 +54,66 @@ fn parse_styles(text: &str) -> Result<Styles, String> {
 struct Cli {
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Subcommand)]
+pub enum EscrowAction {
+    /// Begin an order: make its folder and an empty wallet in it, and write the first message for the other two
+    Start {
+        /// A new folder for this order alone
+        folder: PathBuf,
+        /// Which test network. There is no way to name the real one
+        #[arg(long, value_enum, default_value = "stagenet")]
+        network: escrow::Network,
+        /// The Monero node to ask, as ADDRESS:PORT; your own on this machine if you leave it out. Another's learns when you look
+        #[arg(long, value_name = "ADDRESS:PORT")]
+        node: Option<String>,
+    },
+    /// Read the other two's messages, and go on to the next of the four steps
+    Next {
+        folder: PathBuf,
+        /// Files with their messages, or `-` for what is piped in. The whole of the order's page, copied into a file, will do
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
+    /// Say where the order stands: the message to leave, or the address and what came in
+    Show { folder: PathBuf },
+    /// Before you pay: check the signature that the mediator or the seller put on the order's address
+    Check {
+        folder: PathBuf,
+        /// Their usual address, from somewhere that isn't the marketplace
+        #[arg(long, value_name = "ADDRESS")]
+        signer: String,
+        #[arg(long, value_name = "SIGNATURE")]
+        signature: String,
+    },
+    /// Before a payment out: write what the one who signs with you needs
+    Export {
+        folder: PathBuf,
+        /// Write a new one, when a wallet said that something is stale. A payment made with the one before is then no use
+        #[arg(long)]
+        again: bool,
+    },
+    /// Make the payment of all the order's money, for the other one to sign
+    Pay {
+        folder: PathBuf,
+        /// Files with what the other one's wallet exported, or the order's page
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Whom it goes to: an address for all of it, or two of these with shares that make a hundred, as ADDRESS=60
+        #[arg(long, required = true, value_name = "ADDRESS[=SHARE]", value_parser = escrow::share)]
+        to: Vec<escrow::Share>,
+    },
+    /// Say what a payment does and, with --to, sign it and send it if it pays that address everything and nobody else anything
+    Sign {
+        folder: PathBuf,
+        /// Files with the payment and with what the other one's wallet exported, or the order's page
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Whom it has to go to, as in `pay`
+        #[arg(long, value_name = "ADDRESS[=SHARE]", value_parser = escrow::share)]
+        to: Vec<escrow::Share>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -436,6 +498,11 @@ enum Command {
         #[command(subcommand)]
         action: ParcelAction,
     },
+    /// Do your side of a marketplace's escrow on your own machine, with Monero's own wallet and test coins only (docs/design.md section 41.8): make an order's wallet with the other two, see what came in, and look at a payment before you sign it. It never speaks to the marketplace: you carry the text
+    Escrow {
+        #[command(subcommand)]
+        action: EscrowAction,
+    },
     /// Read an OPML outline as a nested list, or write a list of a page as one (#203f, docs/design.md section 37.5)
     Outline {
         #[command(subcommand)]
@@ -518,6 +585,7 @@ fn main() -> ExitCode {
         Command::Gather { site, pages, data, most, wait, about, near } => run::gather(&site, &data, &pages, most, wait, about, near),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Parcel { action } => run::parcel(action),
+        Command::Escrow { action } => escrow::run(action),
         Command::Outline { action } => run::outline(action),
         Command::Seal { action: SealAction::Check { file, json } } => run::seal_check(&file, json),
         Command::Strings { compare, json } => run::strings(compare.as_deref(), json),

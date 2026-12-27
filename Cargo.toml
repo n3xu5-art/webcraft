@@ -157,6 +157,8 @@ craft-suite-account = { git = "https://github.com/storytold/craft-libs", rev = "
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 # A random read key and draft ids (WC-16d); `craft-update` uses this crate at this version for the same job. ISC.
 getrandom = "0.3"
+# The login of Monero's own wallet program (WC-40f) is HTTP Digest, which is MD5 and nothing else. Already in the lock through sqlx. MIT or Apache-2.0.
+md-5 = "0.10"
 # Opening a file without following a link (O_NOFOLLOW) in the parcel; already in the lock through getrandom, tokio and others.
 libc = "0.2.191"
 

@@ -4283,7 +4283,7 @@ and said yes, and after someone outside the project has tried to break it.
   - **The coin's interface** (§41.4) isn't code yet. In the sample it is six fields and one page. It becomes code when there is a second coin to tell apart.
   - **Not there yet:** one mediator's word is final as soon as either side signs with them; the clocks tell the mediators' desk and nobody by mail; the site can read the messages (§41.1); and
     nothing was tried on Monero's public test network, which can't be reached from where this was built.
-- **WC-40f:** the helper on a person's own machine, the mediator's first.
+- **WC-40f** (built 2026-12-26, `webcraft-cli escrow`): the helper on a person's own machine (§41.8).
 - **WC-40g:** Bitcoin, behind the same interface.
 
 ### 41.7 Nova's to decide
@@ -4292,6 +4292,35 @@ and said yes, and after someone outside the project has tried to break it.
 2. **Who may mediate.** Decided 2026-12-26: "Bar the owner. Still can't prevent them from running multiple accounts, but at least it's unwieldy." See §41.1 and §45.
 3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
    and invites one who isn't to say nothing.
+
+### 41.8 The helper on a person's own machine (WC-40f)
+
+`webcraft-cli escrow` does one person's side of an order, for any of the three. It starts Monero's own wallet program (`monero-wallet-rpc`), asks it for one thing, and stops it. The guide is
+[`docs/guide/escrow.md`](guide/escrow.md).
+
+- **Decided: it never speaks to the marketplace.** People carry the text, by copying the order's page into a file. That is more work than a program that signs in and answers by itself, which this section's
+  first plan had in mind for the mediator. But the site is what this whole design doesn't trust. A helper with an account there would hold a password beside a key, would have to believe
+  what the site says about who wrote what, and could be asked for a signature at any hour. This one can't be asked for anything.
+- **Decided: a step is made in a copy of the one before, and takes its place whole.** Four steps over several days are four chances to stop halfway. A wrong message, a machine that stops or
+  a program that fails leaves the step before as it was. The next message is written down before the step counts.
+- **Decided: signing takes the address, not a yes.** `sign` alone says what a payment does and signs nothing. With `--to` it signs only a payment that is one, takes everything the wallet
+  holds, locks nothing, gives no change, pays exactly the people named, and costs less than a twentieth in fees. A person who types where the money should go has looked in a way that pressing yes doesn't show.
+- **What it refuses** are the rows of §41.3: no address before the wallet is finished (1); the copy is opened, and is the wallet from then on (2, 9); an export is written once and shown again, so
+  a second look doesn't make the first one stale (4); money with a lock on it isn't in (5); a payment that was signed is sent again, never signed twice (6).
+- **Closing the wallet between the steps** has a second trap beside row 10. `prepare_multisig` marks the wallet as one that may be shared, and `monero-wallet-rpc` 0.18.3.1 doesn't write that down. If it stops
+  before the second step, the third is refused. The helper asks for the first message again before the second step, and the second step keeps the mark.
+- **The password is made up, and stands in the folder beside the key.** One key pays nobody, and a lost password loses a key as surely as a lost file. So there is one thing to keep.
+- **The wallet program listens** on this machine alone, on a port chosen each time, and takes only a login made up each time. The login is in a file that only this person can read, since
+  anyone on a machine can read a command line. A page open in a browser can reach a port too, and gets nowhere without it.
+- **The real network has no name in it.** A private chain writes its addresses as the real one does, so that one is taken only when a node on this machine says that it is private.
+
+- **One of the three can still type by hand.** An order with two helpers and Monero's command-line wallet was made and paid out twice, once with each side signing last. So what the helper leaves is
+  base64, as the page asks for, and it reads hex as well.
+- **Sharing leaves a little behind.** The wallet program tried here can't take its fee out of what several people get. So a two-hundredth is held back for it, and what the fee leaves of that goes back to the
+  order's wallet. Newer versions may do better.
+
+**Open:** Monero's public test network and its newest version are untried; a node reached
+through Tor isn't offered yet; the messages still pass through the site unsealed (§41.1); and for many orders at once a mediator types everything many times.
 
 ## 42. Fields and buttons sized to be read and tapped (issue #217, WC-41, built 2026-12-24)
 

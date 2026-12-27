@@ -25,6 +25,11 @@ webcraft-check = { workspace = true }
 webcraft-serve = { workspace = true }
 webcraft-parcel = { workspace = true }
 webcraft-strings = { workspace = true }
+# `escrow` (WC-40f) asks Monero's own wallet program, which it starts, over HTTP on this machine.
+ureq = { workspace = true }
+md-5 = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
 chrono = { workspace = true, features = ["now"] }
 serde_json = { workspace = true }
 

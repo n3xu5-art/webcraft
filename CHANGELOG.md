@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Your side of an escrow, on your own machine.** `webcraft-cli escrow` does what the marketplace sample had people type into Monero's command-line wallet: it makes an order's wallet with
+the other two, says what came in, and shows what a payment does before it signs. It signs only if everything goes to the address you give. It never speaks to the marketplace, so a site
+that lies can't ask it for anything. It needs Monero's own programs, and it is for test coins only. See the guide, "Escrow with test coins".
+
 **How text looks, in Properties.** A Text style group sets the weight, line height, letter spacing, capitals and the site's fonts, which only the site file could
 do before, and which side the lines stand against: the start, the middle or the end. The canvas shows them, and headings are bold on it. A site that uses
 the side needs this version or a later one to open.
