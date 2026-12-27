@@ -19,7 +19,9 @@ use taffy::style::{
 use taffy::style_helpers::{auto, fr, length, minmax, percent, zero};
 use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
-use webcraft_model::{Align, Breakpoint, Direction, Element, InputKind, Layout, Site, Tag, Track, rect_ok};
+use webcraft_model::{
+    Align, Breakpoint, Case, Direction, Element, InputKind, Layout, Site, Tag, TextAlign, Theme, Track, letter_spacing_ok, line_height_ok, rect_ok,
+};
 use webcraft_style::{
     AREA_HEIGHT, BUTTON_PADDING, Display, FIELD_HEIGHT, ISLAND_HEIGHT, ISLAND_LAYOUT, LINE_HEIGHT, LIST_INDENT, MARK_SIZE, Resolved, Size,
     StyleError, default_font_size, effective_layout, effective_width, is_island, is_replaced, number, resolve,
@@ -53,20 +55,78 @@ const BUTTON_BORDER: f32 = 2.0;
 /// The browser's own padding of the buttons of a carousel's bar, top and bottom.
 const BAR_PADDING: f32 = 1.0;
 
+/// How an element's words are set: by its own style, by what a browser gives its tag, or by what is around it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Words {
+    /// In CSS pixels.
+    pub size: f64,
+    /// A line's height, against the size.
+    pub line: f64,
+    /// 1 to 1000; 700 is bold.
+    pub weight: u16,
+    /// Between letters, in CSS pixels: a child of another size has the same.
+    pub spacing: f64,
+    pub case: Case,
+    pub align: TextAlign,
+}
+
+impl Words {
+    /// What the page itself sets, for a site with this theme.
+    pub fn of_page(theme: &Theme) -> Self {
+        let line = theme.line_height.filter(|v| line_height_ok(*v).is_ok()).unwrap_or(LINE_HEIGHT);
+        Words { size: 16.0, line, weight: 400, spacing: 0.0, case: Case::AsWritten, align: TextAlign::Start }
+    }
+
+    /// Those of `el`, inside something set as `self` says.
+    fn inside(&self, el: &Element) -> Result<Self, PreviewError> {
+        let mut w = *self;
+        // What a browser gives the tag, over what is around it. A header cell takes a side it is given from around it, but not the start.
+        match el.tag {
+            Tag::Heading(_) => (w.size, w.weight) = (default_font_size(&el.tag), 700),
+            Tag::Th { .. } => {
+                w.weight = 700;
+                if w.align == TextAlign::Start {
+                    w.align = TextAlign::Center;
+                }
+            }
+            Tag::Caption => w.align = TextAlign::Center,
+            Tag::Submit | Tag::Button | Tag::SignOut => (w.spacing, w.case, w.align) = (0.0, Case::AsWritten, TextAlign::Center),
+            Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } => (w.spacing, w.case, w.align) = (0.0, Case::AsWritten, TextAlign::Start),
+            _ => {}
+        }
+        let style = &el.style;
+        if let Some(size) = style.font_size {
+            w.size = number(size, "a font size").map_err(PreviewError::Style)?;
+        }
+        w.line = style.line_height.filter(|v| line_height_ok(*v).is_ok()).unwrap_or(w.line);
+        w.weight = style.weight.unwrap_or(w.weight);
+        w.spacing = style.letter_spacing.filter(|v| letter_spacing_ok(*v).is_ok()).map_or(w.spacing, |em| em * w.size);
+        w.case = style.case.unwrap_or(w.case);
+        w.align = style.align.unwrap_or(w.align);
+        Ok(w)
+    }
+
+    /// The same at another size, bolder if `bold`: a heading or a header row in a Markdown element.
+    pub fn sized(&self, size: f64, bold: bool) -> Self {
+        Words { size, weight: if bold { self.weight.max(700) } else { self.weight }, ..*self }
+    }
+}
+
 /// Measures text. The app implements this with egui's text layout; tests use [`FixedMeasure`].
 pub trait MeasureText {
-    /// The width and height of `text` at `font_size` CSS pixels, wrapped to `max_width` if given.
-    fn measure(&self, text: &str, font_size: f64, max_width: Option<f64>) -> (f64, f64);
+    /// The width and height of `text` set as `words` says, wrapped to `max_width` if given.
+    fn measure(&self, text: &str, words: &Words, max_width: Option<f64>) -> (f64, f64);
 }
 
 /// A measure with fixed metrics, so tests can work out the expected boxes by hand: every character
-/// is half the font size wide, a line is [`LINE_HEIGHT`] times the font size high, and text wraps
+/// is half the font size wide and its spacing, whatever its weight, and text wraps
 /// between characters at `max_width`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FixedMeasure;
 
 impl MeasureText for FixedMeasure {
-    fn measure(&self, text: &str, font_size: f64, max_width: Option<f64>) -> (f64, f64) {
+    fn measure(&self, text: &str, words: &Words, max_width: Option<f64>) -> (f64, f64) {
+        let font_size = words.size;
         let n = text.chars().count();
         if n == 0 {
             return (0.0, 0.0);
@@ -78,7 +138,7 @@ impl MeasureText for FixedMeasure {
         };
         let lines = n.div_ceil(per_line);
         let width = per_line.min(n) as f64 * char_width;
-        (width, lines as f64 * LINE_HEIGHT * font_size)
+        (width, lines as f64 * words.line * font_size)
     }
 }
 
@@ -91,8 +151,8 @@ pub struct Placed {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// The element's font size in CSS pixels: its own, a heading's default, or inherited.
-    pub font_size: f64,
+    /// How its words are set.
+    pub words: Words,
     /// Where the element's own text was laid out, in page coordinates (inside its padding and any
     /// list indent), if it has text. Draw the text here, wrapped to this width.
     pub text: Option<TextBox>,
@@ -137,12 +197,12 @@ impl std::error::Error for PreviewError {}
 enum Leaf {
     Text {
         text: String,
-        font_size: f64,
+        words: Words,
     },
     /// A Markdown element's blocks ([`markdown`]), laid out as the exported page stacks them.
     Markdown {
         blocks: Vec<markdown::Block>,
-        font_size: f64,
+        words: Words,
         gap: f64,
     },
     Image,
@@ -168,11 +228,11 @@ enum Control {
     /// A checkbox or a radio button.
     Mark,
     /// A list of choices, as wide as its longest choice (the text, at the control's font size) and its arrow.
-    Choice { longest: String, font_size: f64 },
+    Choice { longest: String, words: Words },
 }
 
 /// The control `el` is, if the browser draws it as a box of its own. A hidden field is drawn as nothing.
-fn control_of(el: &Element, font_size: f64) -> Option<Control> {
+fn control_of(el: &Element, set: &Words) -> Option<Control> {
     match &el.tag {
         Tag::Input { kind: InputKind::Hidden, .. } => None,
         Tag::Input { kind: InputKind::Checkbox | InputKind::Radio, .. } => Some(Control::Mark),
@@ -181,7 +241,7 @@ fn control_of(el: &Element, font_size: f64) -> Option<Control> {
         Tag::Select { .. } => {
             let words = el.children.iter().filter(|c| matches!(c.tag, Tag::SelectOption { .. })).filter_map(|c| c.text.as_deref());
             let longest = words.max_by_key(|t| t.chars().count()).unwrap_or_default().to_owned();
-            Some(Control::Choice { longest, font_size })
+            Some(Control::Choice { longest, words: *set })
         }
         _ => None,
     }
@@ -193,7 +253,7 @@ struct Entry {
     node: NodeId,
     /// The index in the entries of the element around this one (`None` for a top-level element).
     parent: Option<usize>,
-    font_size: f64,
+    words: Words,
     /// The text's leaf node, if the element has text.
     text: Option<NodeId>,
 }
@@ -202,7 +262,7 @@ struct Entry {
 /// document order. The body is a block `width` wide; each element's style is resolved at this width.
 pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureText) -> Result<Vec<Placed>, PreviewError> {
     let p = site.pages.get(page).ok_or(PreviewError::NoSuchPage(page))?;
-    layout_body(&p.body, &p.slug, &site.breakpoints, width, measure)
+    layout_body(&p.body, &p.slug, &site.breakpoints, &Words::of_page(&site.theme), width, measure)
 }
 
 /// [`layout_page`] for a body that isn't in a site as it stands, such as one with sample rows in it. `slug` names the page in an error.
@@ -210,6 +270,7 @@ pub fn layout_body(
     body: &[Element],
     slug: &str,
     breakpoints: &[Breakpoint],
+    page: &Words,
     width: f64,
     measure: &dyn MeasureText,
 ) -> Result<Vec<Placed>, PreviewError> {
@@ -225,7 +286,7 @@ pub fn layout_body(
     build.tree.disable_rounding();
     let mut kids = Vec::with_capacity(body.len());
     for (i, el) in body.iter().enumerate() {
-        kids.push(build.element(el, vec![i], None, None, 16.0, 1)?);
+        kids.push(build.element(el, vec![i], None, None, page, 1)?);
     }
     let body_style = TStyle { display: TDisplay::Block, size: TSize { width: length(width), height: auto() }, ..TStyle::default() };
     let root = build.tree.new_with_children(body_style, &kids).map_err(layout_err)?;
@@ -259,7 +320,7 @@ pub fn layout_body(
             }
             None => None,
         };
-        placed.push(Placed { path: e.path.clone(), x, y, w: f64::from(l.size.width), h: f64::from(l.size.height), font_size: e.font_size, text });
+        placed.push(Placed { path: e.path.clone(), x, y, w: f64::from(l.size.width), h: f64::from(l.size.height), words: e.words, text });
     }
     Ok(placed)
 }
@@ -285,37 +346,31 @@ impl<'a> Build<'a> {
     /// The leaf laid out before an element's children: its text, its Markdown, or a carousel's bar of buttons in place of its label.
     /// Out of line, so the frame of [`Build::element`], which recurses once a level, stays small.
     #[inline(never)]
-    fn lead(&mut self, el: &Element, font_size: f64) -> Result<Option<taffy::NodeId>, PreviewError> {
+    fn lead(&mut self, el: &Element, words: Words) -> Result<Option<taffy::NodeId>, PreviewError> {
         let leaf = match (&el.tag, &el.text) {
-            (Tag::Carousel, _) => Leaf::CarouselBar { font_size },
-            (Tag::Markdown { .. }, Some(text)) => Leaf::Markdown { blocks: markdown::blocks(text), font_size, gap: markdown::gap(el, &self.upto) },
-            (_, Some(text)) => Leaf::Text { text: text.clone(), font_size },
+            (Tag::Carousel, _) => Leaf::CarouselBar { font_size: words.size },
+            (Tag::Markdown { .. }, Some(text)) => Leaf::Markdown { blocks: markdown::blocks(text), words, gap: markdown::gap(el, &self.upto) },
+            (_, Some(text)) => Leaf::Text { text: text.clone(), words },
             (_, None) => return Ok(None),
         };
         self.tree.new_leaf_with_context(TStyle::default(), leaf).map(Some).map_err(layout_err)
     }
 
     /// Adds `el` and its children and returns its node. `parent_layout` is the parent's layout at
-    /// this width; `parent_font` is the parent's font size, which the element inherits.
+    /// this width; `around` is how the parent's words are set, which the element inherits.
     fn element(
         &mut self,
         el: &'a Element,
         path: Vec<usize>,
         parent: Option<usize>,
         parent_layout: Option<&'a Layout>,
-        parent_font: f64,
+        around: &Words,
         depth: usize,
     ) -> Result<NodeId, PreviewError> {
         if depth > MAX_DEPTH {
             return Err(PreviewError::TooDeep(self.slug.to_owned()));
         }
-        let font_size = match el.style.font_size {
-            Some(f) => number(f, "a font size").map_err(PreviewError::Style)?,
-            None => match el.tag {
-                Tag::Heading(_) => default_font_size(&el.tag),
-                _ => parent_font,
-            },
-        };
+        let words = around.inside(el)?;
         // An island holds nothing, so it is a block whatever layout it was given.
         let island = is_island(&el.tag);
         let own_layout = if island { &ISLAND_LAYOUT } else { effective_layout(el, &self.upto) };
@@ -327,6 +382,11 @@ impl<'a> Build<'a> {
             style.display = TDisplay::Flex;
             style.flex_wrap = FlexWrap::Wrap;
             style.align_items = AlignItems::BASELINE;
+            style.justify_content = match words.align {
+                TextAlign::Start => AlignContent::FLEX_START,
+                TextAlign::Center => AlignContent::CENTER,
+                TextAlign::End => AlignContent::FLEX_END,
+            };
         }
         if island && resolved.height == Size::Auto {
             // Nothing to measure: the box is as tall as the canvas draws a piece of code.
@@ -357,7 +417,7 @@ impl<'a> Build<'a> {
         }
         if let (true, true, Size::Auto, true, Some(text)) = (button, in_flow, resolved.width, el.children.is_empty(), &el.text) {
             // A button in flow is as wide as its words; taffy's block layout would stretch it across its parent.
-            let (w, _) = self.measure.measure(text, font_size, None);
+            let (w, _) = self.measure.measure(text, &words, None);
             let edges =
                 if browser_padding { 2.0 * (BUTTON_PADDING[1] as f32 + BUTTON_BORDER) } else { (resolved.padding[1] + resolved.padding[3]) as f32 };
             style.size.width = length(w as f32 + edges);
@@ -366,7 +426,7 @@ impl<'a> Build<'a> {
             // The browser's stylesheet hides it (`display: none`).
             style.display = TDisplay::None;
         }
-        if let Some(control) = control_of(el, font_size) {
+        if let Some(control) = control_of(el, &words) {
             if let Control::Mark = control {
                 let [top, right, bottom, left] = MARK_MARGIN;
                 style.margin = TRect { top: length(top), right: length(right), bottom: length(bottom), left: length(left) };
@@ -377,16 +437,16 @@ impl<'a> Build<'a> {
             }
             // A list's choices are inside it and get no box of their own: the browser shows only the chosen one.
             let node = self.tree.new_leaf_with_context(style, Leaf::Control(control)).map_err(layout_err)?;
-            self.out.push(Entry { path, node, parent, font_size, text: None });
+            self.out.push(Entry { path, node, parent, words, text: None });
             return Ok(node);
         }
 
         // Audio or a video is one box, the player and its caption: its title is drawn in it, not laid out as text.
         if let Tag::Media { kind, .. } = &el.tag {
             let caption = el.text.as_deref().is_some_and(|t| !t.trim().is_empty());
-            let leaf = Leaf::Player { video: *kind == webcraft_model::MediaKind::Video, caption, font_size };
+            let leaf = Leaf::Player { video: *kind == webcraft_model::MediaKind::Video, caption, font_size: words.size };
             let node = self.tree.new_leaf_with_context(style, leaf).map_err(layout_err)?;
-            self.out.push(Entry { path, node, parent, font_size, text: None });
+            self.out.push(Entry { path, node, parent, words, text: None });
             return Ok(node);
         }
         let is_image = matches!(el.tag, Tag::Img { .. });
@@ -396,7 +456,7 @@ impl<'a> Build<'a> {
             self.tree.new_with_children(style, &[]).map_err(layout_err)?
         };
         let idx = self.out.len();
-        self.out.push(Entry { path: path.clone(), node, parent, font_size, text: None });
+        self.out.push(Entry { path: path.clone(), node, parent, words, text: None });
         if is_image {
             return Ok(node);
         }
@@ -406,7 +466,7 @@ impl<'a> Build<'a> {
         // first shows it (§36.3). The other slides have no box; the layers list has them.
         let carousel = el.tag == Tag::Carousel;
         let mut kids = Vec::with_capacity(el.children.len().saturating_add(1));
-        if let Some(leaf) = self.lead(el, font_size)? {
+        if let Some(leaf) = self.lead(el, words)? {
             if let Some(entry) = self.out.get_mut(idx) {
                 entry.text = Some(leaf);
             }
@@ -417,7 +477,7 @@ impl<'a> Build<'a> {
         for (i, child) in el.children.iter().enumerate().take(if carousel { 1 } else { usize::MAX }) {
             let mut child_path = path.clone();
             child_path.push(i);
-            kids.push(self.element(child, child_path, Some(idx), Some(own_layout), font_size, depth.saturating_add(1))?);
+            kids.push(self.element(child, child_path, Some(idx), Some(own_layout), &words, depth.saturating_add(1))?);
         }
         self.in_nav = outside;
         self.tree.set_children(node, &kids).map_err(layout_err)?;
@@ -435,24 +495,24 @@ fn in_a_line(el: &Element) -> bool {
 /// The taffy size of a leaf: its known size, else what it measures (an image's default size).
 fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Option<f32>>, space: TSize<AvailableSpace>) -> TSize<f32> {
     match leaf {
-        Some(Leaf::Text { text, font_size }) => {
+        Some(Leaf::Text { text, words }) => {
             let max_width = match (known.width, space.width) {
                 (Some(w), _) => Some(f64::from(w)),
                 (None, AvailableSpace::Definite(w)) => Some(f64::from(w)),
                 (None, AvailableSpace::MinContent) => Some(0.0),
                 (None, AvailableSpace::MaxContent) => None,
             };
-            let (w, h) = measure.measure(text.as_str(), *font_size, max_width);
+            let (w, h) = measure.measure(text.as_str(), words, max_width);
             TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
         }
-        Some(Leaf::Markdown { blocks, font_size, gap }) => {
+        Some(Leaf::Markdown { blocks, words, gap }) => {
             let max_width = match (known.width, space.width) {
                 (Some(w), _) => Some(f64::from(w)),
                 (None, AvailableSpace::Definite(w)) => Some(f64::from(w)),
                 (None, AvailableSpace::MinContent) => Some(0.0),
                 (None, AvailableSpace::MaxContent) => None,
             };
-            let (_, w, h) = markdown::lay_out(blocks, *font_size, *gap, max_width, measure);
+            let (_, w, h) = markdown::lay_out(blocks, words, *gap, max_width, measure);
             TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
         }
         Some(Leaf::Image) => TSize { width: known.width.unwrap_or(IMAGE_WIDTH), height: known.height.unwrap_or(IMAGE_HEIGHT) },
@@ -486,8 +546,8 @@ fn control_size(measure: &dyn MeasureText, control: &Control) -> (f32, f32) {
         Control::Field => (FIELD_WIDTH, FIELD_HEIGHT as f32),
         Control::Area => (AREA_WIDTH, AREA_HEIGHT as f32),
         Control::Mark => (MARK_SIZE as f32, MARK_SIZE as f32),
-        Control::Choice { longest, font_size } => {
-            let (w, _) = measure.measure(longest, *font_size, None);
+        Control::Choice { longest, words } => {
+            let (w, _) = measure.measure(longest, words, None);
             (w as f32 + CHOICE_ROOM, FIELD_HEIGHT as f32)
         }
     }

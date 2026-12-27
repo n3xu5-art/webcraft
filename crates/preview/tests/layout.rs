@@ -219,7 +219,7 @@ fn text_boxes_sit_inside_padding_and_the_list_indent_with_the_inherited_size() {
     let placed = layout_page(&s, 0, 1024.0, &FixedMeasure).expect("lays out");
     // The h1 is at main's padding (16), with the 40 px font size it was drawn with.
     let h1 = at(&placed, &[1, 0]);
-    assert_eq!(h1.font_size, 40.0);
+    assert_eq!(h1.words.size, 40.0);
     let text = h1.text.expect("the h1 has text");
     assert_eq!((text.x, text.y), (h1.x, h1.y));
     // A card's heading is inside the card's 16 px padding.
@@ -229,7 +229,7 @@ fn text_boxes_sit_inside_padding_and_the_list_indent_with_the_inherited_size() {
     // A link inherits 16 px and sits inside its list item, 24 px in from the list.
     let list = at(&placed, &[0, 0, 0]);
     let link = at(&placed, &[0, 0, 0, 0, 0]);
-    assert_eq!(link.font_size, 16.0);
+    assert_eq!(link.words.size, 16.0);
     assert_eq!(link.text.expect("the link has text").x, list.x + 24.0);
     // Elements without text have no text box.
     assert!(at(&placed, &[1, 3]).text.is_none());
@@ -501,7 +501,7 @@ fn form_controls_take_the_stylesheets_own_sizes_in_flow() {
     assert_eq!(size(&[0, 4]), (0.0, 0.0), "a hidden field draws nothing");
     let send = at(&placed, &[0, 5]);
     assert!((send.w - (4.0 * font / 2.0 + 40.0)).abs() < 0.01, "a button is as wide as its words: {}", send.w);
-    assert!(send.h > 0.0 && send.font_size == font);
+    assert!(send.h > 0.0 && send.words.size == font);
     // The choices are inside the list and have no box of their own.
     assert!(placed.iter().all(|p| p.path.len() < 3), "{:?}", placed.iter().map(|p| &p.path).collect::<Vec<_>>());
     // One under another, each with the room the one above takes.
@@ -542,12 +542,16 @@ fn a_value_stands_after_its_words_and_wraps_when_there_is_no_room() {
     let hole = || Element::new(Tag::Hole { name: "phone".into(), needed: false, when: None }, "Phone").with_text("0123456789");
     let line = Element::new(Tag::P, "Line").with_text("Phone: ").with_children(vec![hole()]);
     let body = [line.clone(), Element::new(Tag::Div, "Box").with_children(vec![hole(), Element::new(Tag::P, "Note").with_text("Note")])];
-    let place = |width: f64| webcraft_preview::layout_body(&body, "index", &[], width, &FixedMeasure).expect("lays out");
+    let place = |width: f64| {
+        webcraft_preview::layout_body(&body, "index", &[], &webcraft_preview::Words::of_page(&Default::default()), width, &FixedMeasure)
+            .expect("lays out")
+    };
     let wide = place(400.0);
     assert_eq!((at(&wide, &[0, 0]).x, at(&wide, &[0, 0]).y, at(&wide, &[0, 0]).w), (56.0, 0.0, 80.0), "after seven letters of 8 px");
     let link = Element::new(Tag::A { href: webcraft_model::Href::Url("/".into()) }, "Link").with_children(vec![hole()]);
     let linked = [Element::new(Tag::P, "Line").with_text("Phone: ").with_children(vec![link])];
-    let linked = webcraft_preview::layout_body(&linked, "index", &[], 400.0, &FixedMeasure).expect("lays out");
+    let linked = webcraft_preview::layout_body(&linked, "index", &[], &webcraft_preview::Words::of_page(&Default::default()), 400.0, &FixedMeasure)
+        .expect("lays out");
     assert_eq!((at(&linked, &[0, 0]).x, at(&linked, &[0, 0]).w), (56.0, 80.0), "a link that holds the value, as it does");
     let narrow = place(100.0);
     assert_eq!((at(&narrow, &[0, 0]).x, at(&narrow, &[0, 0]).y > 0.0), (0.0, true), "on the next line");
@@ -560,9 +564,63 @@ fn every_button_has_the_room_the_export_gives_it() {
     let line = 16.0 * webcraft_style::LINE_HEIGHT;
     for tag in [Tag::Submit, Tag::Button, Tag::SignOut] {
         let body = [Element::new(tag.clone(), "Send").with_text("Send")];
-        let placed = webcraft_preview::layout_body(&body, "index", &[], 400.0, &FixedMeasure).expect("lays out");
+        let placed = webcraft_preview::layout_body(&body, "index", &[], &webcraft_preview::Words::of_page(&Default::default()), 400.0, &FixedMeasure)
+            .expect("lays out");
         let button = at(&placed, &[0]);
         assert_eq!(button.w, 72.0, "{tag:?}");
         assert!((button.h - (line + 28.0)).abs() < 0.01, "{tag:?}: {}", button.h);
     }
+}
+
+#[test]
+fn words_are_set_as_css_inherits_them_and_as_a_browser_sets_each_tag() {
+    use webcraft_model::{Case, Scope, Style, TextAlign};
+    let words = |tag: Tag, style: Style| Element { style, text: Some("0123456789".into()), ..Element::new(tag, "") };
+    let plain = Style::default;
+    let around = Style { line_height: Some(2.0), letter_spacing: Some(0.5), case: Some(Case::Upper), align: Some(TextAlign::End), ..plain() };
+    let row = Element::new(Tag::Tr, "").with_children(vec![words(Tag::Th { scope: Scope::Col }, plain())]);
+    let table = Element::new(Tag::Table, "").with_children(vec![Element::new(Tag::Thead, "").with_children(vec![row])]);
+    let inside = vec![
+        words(Tag::P, plain()),
+        words(Tag::P, Style { font_size: Some(32.0), line_height: Some(1.0), align: Some(TextAlign::Center), ..plain() }),
+        words(Tag::Heading(1), plain()),
+        words(Tag::Button, plain()),
+        table.clone(),
+    ];
+    let section = Element { style: around, ..Element::new(Tag::Section, "").with_children(inside) };
+    let mut site = one_page(vec![section, table]);
+    let placed = layout_page(&site, 0, 1000.0, &FixedMeasure).expect("lays out");
+    let set = |path: &[usize]| at(&placed, path).words;
+
+    let p = set(&[0, 0]);
+    assert_eq!((p.size, p.line, p.weight, p.spacing, p.case, p.align), (16.0, 2.0, 400, 8.0, Case::Upper, TextAlign::End));
+    assert_eq!(at(&placed, &[0, 0]).h, 32.0, "one line, twice its letters");
+    let own = set(&[0, 1]);
+    assert_eq!(
+        (own.line, own.spacing, own.align),
+        (1.0, 8.0, TextAlign::Center),
+        "the space between letters is a length, not a share of the new size"
+    );
+    assert_eq!((set(&[0, 2]).weight, set(&[0, 2]).align), (700, TextAlign::End));
+    let button = set(&[0, 3]);
+    assert_eq!((button.line, button.spacing, button.case, button.align), (2.0, 0.0, Case::AsWritten, TextAlign::Center));
+    assert_eq!((set(&[0, 4, 0, 0, 0]).weight, set(&[0, 4, 0, 0, 0]).align), (700, TextAlign::End), "a header cell takes a side from around it");
+    assert_eq!(set(&[1, 0, 0, 0]).align, TextAlign::Center, "but the start is no side");
+
+    site.theme.line_height = Some(1.5);
+    let placed = layout_page(&site, 0, 1000.0, &FixedMeasure).expect("lays out");
+    assert_eq!(at(&placed, &[1, 0, 0, 0]).words.line, 1.5, "the page's own line height, where nothing else says");
+}
+
+#[test]
+fn a_line_with_values_in_it_stands_where_its_text_does() {
+    use webcraft_model::{Style, TextAlign};
+    let hole = Element::new(Tag::Hole { name: "phone".into(), needed: false, when: None }, "Phone").with_text("0123456789");
+    let x = |align: Option<TextAlign>| {
+        let line = Element::new(Tag::P, "Line").with_text("01234").with_children(vec![hole.clone()]);
+        let line = Element { style: Style { align, ..Default::default() }, ..line };
+        at(&layout_page(&one_page(vec![line]), 0, 400.0, &FixedMeasure).expect("lays out"), &[0, 0]).x
+    };
+    // Fifteen characters of 8 pixels are 120, so 280 are left.
+    assert_eq!((x(None), x(Some(TextAlign::Center)), x(Some(TextAlign::End))), (40.0, 180.0, 320.0));
 }

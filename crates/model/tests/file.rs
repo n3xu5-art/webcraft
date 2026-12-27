@@ -126,6 +126,16 @@ fn a_site_with_a_style_island_is_version_2_and_reads_back_equal() {
 }
 
 #[test]
+fn a_site_that_says_where_a_text_stands_is_version_3_and_reads_back_equal() {
+    let mut site = site();
+    site.pages[0].body[0].style.align = Some(webcraft_model::TextAlign::End);
+    let text = to_json(&site).expect("writes");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!((&value["version"], &value["site"]["pages"][0]["body"][0]["style"]["align"]), (&3.into(), &"end".into()));
+    assert_eq!(from_json(&text).expect("reads"), site);
+}
+
+#[test]
 fn style_island_refuses_an_import_a_remote_address_and_an_oversize_source() {
     use webcraft_model::{MAX_STYLE_ISLAND_BYTES, style_island_error};
     assert_eq!(style_island_error("a:hover { color: red; }\n"), None);

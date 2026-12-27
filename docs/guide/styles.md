@@ -36,8 +36,9 @@ A colour with a dark value gives the site a dark mode. The page follows the read
 
 - Properties › Style › Font size sets a size in pixels for the element and what is inside it. Tick Default to go back to the inherited
   size.
-- Fonts, weight, line height, letter spacing and case are part of the site file and the export, but the editor has no panel for them
-  yet. See Not yet.
+- Properties › Text style sets the weight, the line height, the letter spacing, capitals, and whether the lines stand at the start, in the middle
+  or at the end. "Same as around it" leaves each to what the element is in. What is inside the element follows it.
+- The fonts of the site are on the same list, but making one is still done in the site file. See Not yet.
 
 ## Presets
 
@@ -47,7 +48,7 @@ what it holds.
 
 ## Not yet
 
-- Choosing fonts, weight, line height and letter spacing in the editor. Today they come from a preset or are set by a command from the
-  [command line](command-line.md) or an [agent](agents.md).
+- Making a font in the editor. Today a font comes from a preset or is set by a command from the
+  agent tools; Properties › Text style then has it on its list.
 - A button that lets readers switch between light and dark is in the model, but the Insert menu doesn't offer it yet.
 - More presets (a portfolio, a small shop, a zine) are on the [roadmap](../../ROADMAP.md).

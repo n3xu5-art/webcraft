@@ -32,6 +32,7 @@ use crate::{App, tags, tf, tr};
 pub(crate) mod data_fields;
 mod form_fields;
 mod media_fields;
+mod text_fields;
 pub(crate) use media_fields::new_track;
 
 /// The largest gap, padding or size a field takes, in px.
@@ -395,6 +396,7 @@ impl App {
             size_group(ui, state, &facts, &mut edits);
             if !island {
                 style_group(ui, state, &facts, site, mode, &mut edits);
+                text_fields::text_group(ui, state, &facts, site, &mut edits);
             }
             page_access_group(ui, &page, &mut page_edits);
             page_code_group(ui, state, &page, &mut page_edits);
@@ -952,8 +954,10 @@ fn number(
     let id = ui.make_persistent_id(("webcraft-number", key));
     let mut value = state.numbers.get(&id).copied().unwrap_or(current);
     let name = ui.label(label);
+    // A hundredth at a time where the whole of the range is a few steps of one.
+    let speed = if range.end() - range.start() <= 20.0 { 0.01 } else { 1.0 };
     let response = ui
-        .add_enabled(enabled, DragValue::new(&mut value).range(range).speed(1.0).update_while_editing(false))
+        .add_enabled(enabled, DragValue::new(&mut value).range(range).speed(speed).update_while_editing(false))
         .labelled_by(name.id)
         .tip(number_tip(key));
     // Each stay in a field, and each drag, is one typing group (the "Drawn at" fields use it).
@@ -1834,6 +1838,8 @@ fn number_tip(key: &str) -> &'static str {
         "width" => tr("The width of this part, in pixels."),
         "height" => tr("The height of this part, in pixels."),
         "font-size" => tr("The size of the text, in pixels."),
+        "line-height" => tr("How tall each line is, against the size of the letters: 1.5 is half as much again."),
+        "letter-spacing" => tr("How far apart the letters are, against their size: 0.1 is a tenth of it."),
         _ => tr("A number, in pixels."),
     }
 }

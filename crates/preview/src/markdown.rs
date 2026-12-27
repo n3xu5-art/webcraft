@@ -10,9 +10,9 @@
 
 use craft_flow::{FBlock, Inline, Kind};
 use webcraft_model::{Breakpoint, Direction, Element, Layout, Tag};
-use webcraft_style::{LINE_HEIGHT, LIST_INDENT, default_font_size, effective_layout};
+use webcraft_style::{LIST_INDENT, default_font_size, effective_layout};
 
-use crate::MeasureText;
+use crate::{MeasureText, Words};
 
 /// The space between one block and the next, in CSS pixels: the element's gap when it lays its children out in a column, which
 /// is what spaces the exported blocks; none otherwise, as the reset leaves them. `upto` is the breakpoints at or below the width.
@@ -202,16 +202,17 @@ pub struct Laid {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub font_size: f64,
+    pub words: Words,
 }
 
-/// The blocks laid out at `max_width` (unwrapped when `None`) with the element's font size `base` and `gap` between blocks: each
+/// The blocks laid out at `max_width` (unwrapped when `None`) with the element's words set as `base` says and `gap` between blocks: each
 /// block's place, and the width and height of them all.
-pub fn lay_out(blocks: &[Block], base: f64, gap: f64, max_width: Option<f64>, measure: &dyn MeasureText) -> (Vec<Laid>, f64, f64) {
+pub fn lay_out(blocks: &[Block], base: &Words, gap: f64, max_width: Option<f64>, measure: &dyn MeasureText) -> (Vec<Laid>, f64, f64) {
     let mut laid = Vec::with_capacity(blocks.len());
     let (mut y, mut widest) = (0.0_f64, 0.0_f64);
     for (n, block) in blocks.iter().enumerate() {
-        let font_size = block.font_size(base);
+        let words = base.sized(block.font_size(base.size), block.bold());
+        let line = words.line * words.size;
         if n > 0 {
             y += gap;
         }
@@ -219,13 +220,13 @@ pub fn lay_out(blocks: &[Block], base: f64, gap: f64, max_width: Option<f64>, me
         let room = max_width.map(|w| (w - x).max(0.0));
         let (w, h) = match block.kind {
             // A rule is a line, half a line tall.
-            BlockKind::Rule => (room.unwrap_or(0.0), 0.5 * LINE_HEIGHT * font_size),
+            BlockKind::Rule => (room.unwrap_or(0.0), 0.5 * line),
             _ => {
                 let text = block.text();
-                if text.is_empty() { (0.0, LINE_HEIGHT * font_size) } else { measure.measure(&text, font_size, room) }
+                if text.is_empty() { (0.0, line) } else { measure.measure(&text, &words, room) }
             }
         };
-        laid.push(Laid { x, y, w, h, font_size });
+        laid.push(Laid { x, y, w, h, words });
         widest = widest.max(x + w);
         y += h;
     }
@@ -236,6 +237,11 @@ pub fn lay_out(blocks: &[Block], base: f64, gap: f64, max_width: Option<f64>, me
 mod tests {
     use super::*;
     use crate::FixedMeasure;
+    use webcraft_style::LINE_HEIGHT;
+
+    fn base() -> Words {
+        Words::of_page(&webcraft_model::Theme::default())
+    }
 
     #[test]
     fn each_construct_is_a_block_of_its_kind() {
@@ -261,13 +267,13 @@ mod tests {
     #[test]
     fn blocks_stack_with_the_gap_and_headings_are_larger() {
         let b = blocks("# Big\n\nsmall\n");
-        let (laid, _, height) = lay_out(&b, 16.0, 12.0, Some(1000.0), &FixedMeasure);
-        assert_eq!(laid[0].font_size, 32.0);
+        let (laid, _, height) = lay_out(&b, &base(), 12.0, Some(1000.0), &FixedMeasure);
+        assert_eq!(laid[0].words.size, 32.0);
         assert_eq!(laid[0].h, LINE_HEIGHT * 32.0);
         assert_eq!(laid[1].y, LINE_HEIGHT * 32.0 + 12.0);
         assert_eq!(height, laid[1].y + LINE_HEIGHT * 16.0);
         // A list item is indented by the list indent for each level.
-        let (laid, _, _) = lay_out(&blocks("- a\n  - b\n"), 16.0, 0.0, Some(1000.0), &FixedMeasure);
+        let (laid, _, _) = lay_out(&blocks("- a\n  - b\n"), &base(), 0.0, Some(1000.0), &FixedMeasure);
         assert_eq!(laid[1].y, laid[0].h, "no gap: the reset leaves none");
         assert_eq!((laid[0].x, laid[1].x), (LIST_INDENT, 2.0 * LIST_INDENT));
     }

@@ -1127,6 +1127,9 @@ impl Css {
         if let Some(c) = st.case {
             d.push(("text-transform", c.keyword().to_owned()));
         }
+        if let Some(a) = st.align {
+            d.push(("text-align", a.keyword().to_owned()));
+        }
         Ok(d)
     }
 

@@ -67,8 +67,9 @@ pub use code::{
 };
 
 pub use font::{
-    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
-    font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
+    Case, Font, FontFile, Generic, LETTER_SPACINGS, LINE_HEIGHTS, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS,
+    MAX_SWITCH_LABEL_CHARS, TextAlign, TypeError, family_ok, font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok,
+    remember_ok, switch_labels_ok, type_ok, weight_ok,
 };
 
 pub use form::{
@@ -858,6 +859,9 @@ pub struct Style {
     /// How the text is cased when shown; the text itself stays as typed. Inherited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<Case>,
+    /// Which side its lines stand against. Inherited; a header cell of a table has its own, the middle, as browsers give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<TextAlign>,
 }
 
 /// What a breakpoint changes. `None` keeps the value from below.

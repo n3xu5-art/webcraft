@@ -3394,6 +3394,22 @@
       "additionalProperties": false,
       "description": "Visual styling.",
       "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "description": "The side the lines stand against, by the way the language is read. A child has its parent's.",
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "background": {
           "anyOf": [
             {

@@ -674,6 +674,14 @@ fn every_field_is_named_by_its_label_and_tab_follows_the_drawing_order() {
         (Role::Group, "Layout"),
         (Role::Group, "Size"),
         (Role::Group, "Style"),
+        (Role::ComboBox, "Weight"),
+        (Role::SpinButton, "Line height"),
+        (Role::CheckBox, "Lines as around it"),
+        (Role::SpinButton, "Letter spacing"),
+        (Role::CheckBox, "Letters as around it"),
+        (Role::ComboBox, "Capitals"),
+        (Role::ComboBox, "Lines stand"),
+        (Role::Group, "Text style"),
     ] {
         assert!(has(role, label), "{role:?} {label:?} in {named:?}");
     }
@@ -750,4 +758,79 @@ fn collect_text(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
         egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect_text(s, out)),
         _ => {}
     }
+}
+
+/// Where the row of text `words` was drawn: its left and right edges.
+fn drawn_at(harness: &Harness<'_, App>, words: &str) -> Vec<(f32, f32)> {
+    let rows = harness.output().shapes.iter().filter_map(|c| if let egui::epaint::Shape::Text(t) = &c.shape { Some(t) } else { None });
+    rows.filter(|t| t.galley.text() == words).map(|t| (t.pos.x + t.galley.rect.min.x, t.pos.x + t.galley.rect.max.x)).collect()
+}
+
+#[test]
+fn text_stands_where_properties_puts_it_and_what_is_inside_follows() {
+    use webcraft_model::TextAlign;
+    let mut site = slice_site();
+    let text = |tag: Tag, words: &str| Element { text: Some(words.into()), ..Element::new(tag, "") };
+    let head = Element { children: vec![text(Tag::Th { scope: webcraft_model::Scope::Col }, "head cell")], ..Element::new(Tag::Tr, "") };
+    let table = Element { children: vec![Element { children: vec![head], ..Element::new(Tag::Tbody, "") }], ..Element::new(Tag::Table, "") };
+    let section = Element { children: vec![text(Tag::P, "inside")], ..Element::new(Tag::Section, "") };
+    site.pages[0].body = vec![section, table];
+    let (mut harness, _log) = editor();
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.state_mut().document_mut().select(Some(vec![0])).unwrap();
+    harness.set_size(egui::vec2(1200.0, 2400.0));
+    harness.run();
+    let left = |h: &Harness<'_, App>, words| drawn_at(h, words)[0];
+    let start = left(&harness, "inside");
+    let cell = left(&harness, "head cell");
+
+    pick(&mut harness, "Lines stand", "At the end");
+    assert_eq!(element(&harness, &[0]).style.align, Some(TextAlign::End));
+    let end = left(&harness, "inside");
+    pick(&mut harness, "Lines stand", "In the middle");
+    let middle = left(&harness, "inside");
+    assert!(start.0 < middle.0 && middle.0 < end.0, "{start:?} {middle:?} {end:?}");
+    assert!((middle.0 - (start.0 + end.0) / 2.0).abs() < 1.5, "half way: {start:?} {middle:?} {end:?}");
+    assert!((left(&harness, "head cell").0 - cell.0).abs() < 0.1, "a table beside it is as it was");
+
+    pick(&mut harness, "Lines stand", "Same as around it");
+    assert_eq!(element(&harness, &[0]).style.align, None);
+    assert!((left(&harness, "inside").0 - start.0).abs() < 0.1);
+    assert_eq!(undo_steps(&mut harness), 3);
+}
+
+#[test]
+fn the_text_group_sets_each_thing_and_the_canvas_shows_it() {
+    use webcraft_model::Case;
+    let mut harness = form(&H1);
+    harness.set_size(egui::vec2(1200.0, 2400.0));
+    harness.run();
+    let words = element(&harness, &H1).text.clone().unwrap();
+    // The heading is the widest of them: the words are in a field of Properties too.
+    let wide = |h: &Harness<'_, App>, words: &str| drawn_at(h, words).iter().map(|(l, r)| r - l).reduce(f32::max);
+    let bold = wide(&harness, &words).expect("the heading is drawn");
+    let times = drawn_at(&harness, &words).len();
+
+    pick(&mut harness, "Weight", "Regular");
+    assert_eq!(element(&harness, &H1).style.weight, Some(400));
+    assert_eq!(drawn_at(&harness, &words).len(), times - 1, "a bold heading's letters are drawn twice");
+    assert!(wide(&harness, &words).unwrap() < bold);
+
+    pick(&mut harness, "Capitals", "All capitals");
+    assert_eq!(element(&harness, &H1).style.case, Some(Case::Upper));
+    assert_eq!(element(&harness, &H1).text.as_ref(), Some(&words), "the words stay as typed");
+    assert_eq!(drawn_at(&harness, &words.to_uppercase()).len(), 1);
+
+    harness.get_by_role_and_label(Role::CheckBox, "Lines as around it").click();
+    harness.run();
+    assert_eq!(element(&harness, &H1).style.line_height, Some(1.2), "starts from the page's own");
+    set_number(&mut harness, "Line height", "2.5");
+    assert_eq!(element(&harness, &H1).style.line_height, Some(2.5));
+    harness.get_by_role_and_label(Role::CheckBox, "Letters as around it").click();
+    harness.run();
+    set_number(&mut harness, "Letter spacing", "0.25");
+    assert_eq!(element(&harness, &H1).style.letter_spacing, Some(0.25));
+    harness.get_by_role_and_label(Role::CheckBox, "Letters as around it").click();
+    harness.run();
+    assert_eq!(element(&harness, &H1).style.letter_spacing, None);
 }

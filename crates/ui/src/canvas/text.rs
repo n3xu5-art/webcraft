@@ -7,11 +7,10 @@
 //! While you type, the page is laid out again from a copy of the site with the new text, so the
 //! boxes around it follow. The document itself is untouched until Enter (or a click elsewhere).
 
-use egui::text::{LayoutJob, TextFormat};
-use egui::{FontId, Frame, Id, Margin, Pos2, Rect, Response, TextEdit, Ui, UiBuilder, vec2};
+use egui::text::LayoutJob;
+use egui::{Frame, Id, Margin, Pos2, Rect, Response, TextEdit, Ui, UiBuilder, vec2};
 use webcraft_edit::ElementPath;
 use webcraft_model::{Element, Site, may_have_text};
-use webcraft_style::LINE_HEIGHT;
 
 use super::{Act, App, Laid, Page, box_id, lay_out};
 use crate::layers::element_at;
@@ -119,8 +118,8 @@ impl App {
         let Some(area) = item.placed.text.map(|t| [t.x, t.y, t.w, t.h]).or(editing.area) else { return };
         editing.area = Some(area);
         let [x, y, w, h] = area;
-        let size = (item.placed.font_size as f32 * scale).max(1.0);
-        let line = size * LINE_HEIGHT as f32;
+        let size = (item.placed.words.size as f32 * scale).max(1.0);
+        let line = size * item.placed.words.line as f32;
         let rect =
             Rect::from_min_size(origin + vec2(x as f32 * scale, y as f32 * scale), vec2((w as f32 * scale).max(8.0), (h as f32 * scale).max(line)));
 
@@ -136,9 +135,10 @@ impl App {
             ui.memory_mut(|m| m.request_focus(id));
         }
         let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, wrap: f32| {
-            let format = TextFormat { font_id: FontId::proportional(size), color: item.color, line_height: Some(line), ..TextFormat::default() };
+            let format = crate::measure::format(&item.placed.words, size, item.color);
             let mut job = LayoutJob::single_section(text.as_str().to_owned(), format);
             job.wrap.max_width = wrap;
+            job.halign = crate::measure::side(&item.placed.words);
             ui.fonts_mut(|f| f.layout_job(job))
         };
         let parent = box_id(page_id, &editing.path);
@@ -148,6 +148,7 @@ impl App {
             .id(id)
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
+            .align(egui::Align2([crate::measure::side(&item.placed.words), egui::Align::Min]))
             .desired_width(rect.width())
             .desired_rows(1)
             .return_key(None)

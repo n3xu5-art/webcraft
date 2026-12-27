@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use webcraft_model::{
-    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FONT_FILES, family_ok, font_src_ok, letter_spacing_ok, line_height_ok, weight_ok,
+    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FONT_FILES, TextAlign, family_ok, font_src_ok, letter_spacing_ok, line_height_ok, weight_ok,
 };
 
 /// What a `:root` font's value is rewritten to in the copy of the sheet the cascade runs on, so that
@@ -318,6 +318,16 @@ pub(crate) fn case(value: &str) -> Result<Case, String> {
         .into_iter()
         .find(|c| c.keyword() == v)
         .ok_or_else(|| format!("`{value}` isn't `none`, `uppercase`, `lowercase` or `capitalize`; the others aren't read"))
+}
+
+/// `text-align`. A side by name is the start or the end: WebCraft writes every page as read from the left.
+pub(crate) fn align(value: &str) -> Result<TextAlign, String> {
+    Ok(match value.trim().to_ascii_lowercase().as_str() {
+        "start" | "left" => TextAlign::Start,
+        "center" => TextAlign::Center,
+        "end" | "right" => TextAlign::End,
+        _ => return Err(format!("`{value}` isn't a side WebCraft holds: the start, the middle or the end")),
+    })
 }
 
 // ---------------------------------------------------------------------------------------------

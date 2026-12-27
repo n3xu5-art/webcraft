@@ -116,6 +116,17 @@ fn the_five_properties_are_read() {
 }
 
 #[test]
+fn a_side_is_read_by_either_of_its_names() {
+    let css = ".a { text-align: left; }\n.b { text-align: start; }\n.c { text-align: CENTER; }\n.d { text-align: right; }\n.e { text-align: end; }\n.f { text-align: justify; }\n";
+    let (site, report) = read("<p class=a>a</p><p class=b>b</p><p class=c>c</p><p class=d>d</p><p class=e>e</p><p class=f>f</p><p>g</p>", css);
+    let sides: Vec<_> = site.pages[0].body.iter().map(|e| e.style.align).collect();
+    use webcraft_model::TextAlign::{Center, End, Start};
+    assert_eq!(sides, [Some(Start), Some(Start), Some(Center), Some(End), Some(End), None, None]);
+    assert!(mentions(&report, "text-align: justify", "isn't a side"), "{:?}", report.items);
+    assert_eq!(report.items.len(), 1, "{:?}", report.items);
+}
+
+#[test]
 fn what_the_model_does_not_hold_is_reported_one_line_each() {
     let css = "h1 { font-weight: lighter; }\nh2 { font-weight: 1200; }\nh3 { font-weight: 450.5; }\n\
                h4 { line-height: 24px; }\n.a { line-height: 150%; }\n.b { line-height: 1.5em; }\n.c { line-height: normal; }\n.d { line-height: 11; }\n\

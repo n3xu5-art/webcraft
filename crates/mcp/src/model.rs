@@ -115,6 +115,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "lineHeight": nullable(number("A multiple of the font size, above 0 and at most 10.")),
                     "letterSpacing": nullable(number("In em, -1 to 1.")),
                     "case": nullable(def("case")),
+                    "align": nullable(one_of_strings(&["start", "center", "end"], "The side the lines stand against, by the way the language is read. A child has its parent's.")),
                 }),
                 &[],
                 "Visual styling.",

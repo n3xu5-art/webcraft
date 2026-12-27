@@ -270,11 +270,12 @@ pub fn site_has_data(site: &Site) -> bool {
 }
 
 /// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
-/// a repeat has words for no rows or a hole is needed (WC-38e), a filter has a second one (WC-38g), or a text is told what to look like (WC-45).
+/// a repeat has words for no rows or a hole is needed (WC-38e), a filter has a second one (WC-38g), a text is told what to look like (WC-45) or
+/// says which side it stands against (WC-47).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
-        _ if el.part.is_some() => true,
+        _ if el.part.is_some() || el.style.align.is_some() => true,
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
         Tag::Textarea { from, .. } => from.is_some(),
         Tag::Repeat { empty: Some(_), .. } => true,

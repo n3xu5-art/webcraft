@@ -145,6 +145,29 @@ impl Font {
     }
 }
 
+/// Which side the lines of a text stand against (`text-align`), by the way the page is read: the start is the left on a page read from
+/// the left. Not both sides at once: the uneven gaps that makes between words are hard to read for some people.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextAlign {
+    Start,
+    Center,
+    End,
+}
+
+impl TextAlign {
+    pub const ALL: [TextAlign; 3] = [TextAlign::Start, TextAlign::Center, TextAlign::End];
+
+    /// The CSS keyword.
+    pub fn keyword(self) -> &'static str {
+        match self {
+            TextAlign::Start => "start",
+            TextAlign::Center => "center",
+            TextAlign::End => "end",
+        }
+    }
+}
+
 /// How text is cased when shown (`text-transform`). The model keeps the text as typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

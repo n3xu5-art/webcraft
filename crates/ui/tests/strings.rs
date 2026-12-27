@@ -510,6 +510,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("background", "field id"),
     ("color", "field id"),
     ("font-size", "field id"),
+    ("letter-spacing", "field id"),
+    ("line-height", "field id"),
     (". ", "punctuation"),
     ("\\n- ", "a list bullet"),
     // HTML element names, as the layer tree shows them before the layer name.

@@ -3986,7 +3986,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 
 | # | Missing | Met in | What the sample does instead |
 |---|---|---|---|
-| 1 | Aligning text (`text-align`) | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
+| 1 | Aligning text (`text-align`). Built since, in WC-47 (§46); the event hasn't taken it up | The event's programme | A row's heading cell stays centred over its column, as browsers draw it |
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-42 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
 | 5 | Fields sized to be read and tapped without being told. Built since, in WC-41 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
@@ -4365,3 +4365,22 @@ account from having both. `serve --owner` even gave them both.
 - `keepRoleApart` sets it. A role can't be removed while a rule names it, so none is emptied without a word. A file with a rule says version 3, since an older build would drop it.
 
 **Open:** the editor keeps a rule and can't set one yet; the file and an agent's tools can.
+
+## 46. How words are set, in the window (issue #217, WC-47, built 2026-12-27)
+
+The site file has held a weight, a line height, letter spacing and capitals since WC-15, and the window set none of them. Which side a text stands
+against, no file could say.
+
+- **Decided: `align` on a style,** one of `start`, `center` and `end`, written as `text-align` and inherited as CSS inherits it. The start and the end go by the
+  way the page is read, so nothing says left or right. The importer reads `left` as the start and `right` as the end: WebCraft writes no `dir`, so every
+  page it exports is read from the left. **`justify` isn't held.** The uneven gaps it makes between words are hard to read for some people with
+  dyslexia (WCAG 1.4.8), and the importer says that it left one out.
+- **A file with it is version 3,** since an older build would drop it without a word.
+- **Properties has a Text style group:** the font (one of the site's), the weight, the line height, the letter spacing, capitals and the side. Each starts at
+  "Same as around it", which is what a style with nothing in it means. Making a font is still the file's.
+- **The canvas shows all but the font.** `webcraft_preview::Words` says how an element's words are set, by its style, by what a browser gives its tag, or by what is
+  around it, and the boxes are measured with it. Before, the canvas drew every text with one line height and one weight, whatever the file said.
+  - **Bold is the letters drawn twice,** a little apart, since egui has one weight. Headings and header cells are bold, as browsers draw them.
+  - A header cell and a table's caption stand in the middle, as a button's words do. A header cell in something that is given a side other than the start has that
+    side.
+  - Text being typed on the canvas is shown as typed, without the capitals.

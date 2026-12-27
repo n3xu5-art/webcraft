@@ -90,8 +90,9 @@ fn each_text_property_is_written() {
     h.style.line_height = Some(1.05);
     h.style.letter_spacing = Some(0.12);
     h.style.case = Some(Case::Upper);
+    h.style.align = Some(webcraft_model::TextAlign::Center);
     let css = file_of(&site(vec![font("head", &["Barlow Condensed"], Generic::SansSerif)], Theme::default(), vec![h]), "style.css");
-    for want in ["font-weight: 700;", "line-height: 1.05;", "letter-spacing: 0.12em;", "text-transform: uppercase;"] {
+    for want in ["font-weight: 700;", "line-height: 1.05;", "letter-spacing: 0.12em;", "text-transform: uppercase;", "text-align: center;"] {
         assert!(css.contains(want), "{want} in {css}");
     }
 }

@@ -156,6 +156,9 @@ pub fn utilities(property: &str, value: &str) -> Option<Vec<String>> {
         ("text-transform", "lowercase") => one("lowercase"),
         ("text-transform", "capitalize") => one("capitalize"),
         ("text-transform", "none") => one("normal-case"),
+        ("text-align", "start") => one("text-start"),
+        ("text-align", "center") => one("text-center"),
+        ("text-align", "end") => one("text-end"),
         _ => None,
     }
 }
@@ -530,6 +533,12 @@ pub fn declarations(class: &str, is_token: &dyn Fn(&str) -> bool, is_font: &dyn 
         "lowercase" => return one("text-transform", "lowercase"),
         "capitalize" => return one("text-transform", "capitalize"),
         "normal-case" => return one("text-transform", "none"),
+        "text-start" => return one("text-align", "start"),
+        "text-center" => return one("text-align", "center"),
+        "text-end" => return one("text-align", "end"),
+        // The sides by name are what the importer reads as the start and the end of a language read from the left.
+        "text-left" => return one("text-align", "left"),
+        "text-right" => return one("text-align", "right"),
         _ => {}
     }
     if let Some(inner) = class.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {

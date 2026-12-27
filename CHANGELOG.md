@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**How text looks, in Properties.** A Text style group sets the weight, line height, letter spacing, capitals and the site's fonts, which only the site file could
+do before, and which side the lines stand against: the start, the middle or the end. The canvas shows them, and headings are bold on it. A site that uses
+the side needs this version or a later one to open.
+
 **Start from a sample.** File, New from a Sample… has every sample to change and make yours, from a page of links to a marketplace and a CRM. Each opens as
 a new site, and what belongs beside it, such as its pictures, is put there when you save.
 

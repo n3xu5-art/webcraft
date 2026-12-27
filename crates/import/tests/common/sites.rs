@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use proptest::sample::select;
 use webcraft_model::{
     Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, InputKind, Layout, Length, Overrides, Page, Paint,
-    Scope, Site, Stack, Style, Tag, Theme, Token, Track, paints,
+    Scope, Site, Stack, Style, Tag, TextAlign, Theme, Token, Track, paints,
 };
 
 /// The ids of the fonts every generated site has (and keeps, when the page or an element uses them). `bold` and
@@ -40,7 +40,7 @@ fn font_def(index: usize) -> impl Strategy<Value = Font> {
 
 /// The type of one element: a font of the site, a weight, a line height, a letter spacing (never negative: the plain
 /// export refuses one) and a case, each or none.
-type TypeStyle = (Option<String>, Option<u16>, Option<f64>, Option<f64>, Option<Case>);
+type TypeStyle = (Option<String>, Option<u16>, Option<f64>, Option<f64>, Option<Case>, Option<TextAlign>);
 
 fn type_style() -> impl Strategy<Value = TypeStyle> {
     (
@@ -49,6 +49,7 @@ fn type_style() -> impl Strategy<Value = TypeStyle> {
         prop::option::of(select(vec![0.5, 1.0, 1.05, 1.6, 10.0])),
         prop::option::of(select(vec![0.0, 0.02, 0.08, 0.12, 1.0])),
         prop::option::of(select(vec![Case::AsWritten, Case::Upper, Case::Lower, Case::Capitalize])),
+        prop::option::of(select(TextAlign::ALL.to_vec())),
     )
 }
 
@@ -97,7 +98,7 @@ fn layout() -> impl Strategy<Value = Layout> {
 fn decorated(tag: Tag, text: Option<String>, tokens: Vec<String>, bps: Vec<String>) -> impl Strategy<Value = Element> {
     let p = || paint(tokens.clone());
     let style = (prop::option::of(p()), prop::option::of(p()), prop::option::of((8u32..=64).prop_map(f64::from)), type_style()).prop_map(
-        |(background, color, font_size, (font, weight, line_height, letter_spacing, case))| Style {
+        |(background, color, font_size, (font, weight, line_height, letter_spacing, case, align))| Style {
             background,
             color,
             font_size,
@@ -106,6 +107,7 @@ fn decorated(tag: Tag, text: Option<String>, tokens: Vec<String>, bps: Vec<Strin
             line_height,
             letter_spacing,
             case,
+            align,
         },
     );
     let overrides = bps

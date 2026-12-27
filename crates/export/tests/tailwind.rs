@@ -219,6 +219,9 @@ const ROWS: &[(&str, &str, &[&str])] = &[
     ("text-transform", "lowercase", &["lowercase"]),
     ("text-transform", "capitalize", &["capitalize"]),
     ("text-transform", "none", &["normal-case"]),
+    ("text-align", "start", &["text-start"]),
+    ("text-align", "center", &["text-center"]),
+    ("text-align", "end", &["text-end"]),
 ];
 
 fn is_token(id: &str) -> bool {
@@ -274,6 +277,7 @@ fn what_is_not_in_the_table_has_no_utility() {
         ("letter-spacing", "normal"),
         ("letter-spacing", "--1em"),
         ("text-transform", "full-width"),
+        ("text-align", "justify"),
         ("color", "red"),
         ("flex", "1"),
         ("justify-content", "space-around"),
@@ -447,9 +451,10 @@ fn decorated() -> impl Strategy<Value = Element> {
             select(vec![0.12, 0.02, 0.0, 1.0]),
         ),
         prop::option::of(select(vec![Case::AsWritten, Case::Upper, Case::Lower, Case::Capitalize])),
+        prop::option::of(select(webcraft_model::TextAlign::ALL.to_vec())),
     );
     let style = (paint.clone(), paint, prop::option::of(select(vec![12.0, 16.0, 18.0, 24.0, 40.0])), text).prop_map(
-        |(background, color, font_size, (font, weight, line_height, letter_spacing, case))| Style {
+        |(background, color, font_size, (font, weight, line_height, letter_spacing, case, align))| Style {
             background,
             color,
             font_size,
@@ -458,6 +463,7 @@ fn decorated() -> impl Strategy<Value = Element> {
             line_height,
             letter_spacing,
             case,
+            align,
         },
     );
     (stack_layout(), length(), length(), style, prop::option::of((prop::option::of(stack_layout()), prop::option::of(length())))).prop_map(

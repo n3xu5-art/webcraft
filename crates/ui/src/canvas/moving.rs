@@ -359,7 +359,7 @@ mod tests {
 
     fn item(path: &[usize], x: f64, y: f64, w: f64, h: f64) -> Item {
         Item {
-            placed: Placed { path: path.to_vec(), x, y, w, h, font_size: 16.0, text: None },
+            placed: Placed { path: path.to_vec(), x, y, w, h, words: webcraft_preview::Words::of_page(&Default::default()), text: None },
             kind: "Box",
             name: String::new(),
             node: None,

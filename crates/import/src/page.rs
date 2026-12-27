@@ -927,6 +927,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 "line-height" => typeface::line_height(&d.value).map(|v| style.line_height = Some(v)),
                 "letter-spacing" => typeface::letter_spacing(&d.value, size).map(|v| style.letter_spacing = Some(v)),
                 "text-transform" => typeface::case(&d.value).map(|c| style.case = Some(c)),
+                "text-align" => typeface::align(&d.value).map(|a| style.align = Some(a)),
                 _ => Err("WebCraft doesn't hold this property yet".to_owned()),
             };
             let sig = format!("{}.{}.{}:{}", k.el.name, first_class(k.el).unwrap_or(""), d.name, d.value);

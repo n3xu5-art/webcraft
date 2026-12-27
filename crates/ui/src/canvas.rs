@@ -16,12 +16,12 @@ use egui::{
 };
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Alt, Breakpoint, Colour, Element, InputKind, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
-use webcraft_preview::{Placed, layout_body};
-use webcraft_style::{FIELD_PADDING, LINE_HEIGHT};
+use webcraft_preview::{Placed, Words, layout_body};
+use webcraft_style::FIELD_PADDING;
 
 use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
-use crate::measure::EguiMeasure;
+use crate::measure::{self, EguiMeasure};
 use crate::properties::number_text;
 use crate::tips::Tip;
 use crate::tree::Shift;
@@ -379,7 +379,8 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let sampled = sample::sampled(site, page);
     let body = sampled.as_ref().map_or(&page.body, |s| &s.body);
-    let placed = layout_body(body, &page.slug, &site.breakpoints, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
+    let placed = layout_body(body, &page.slug, &site.breakpoints, &Words::of_page(&site.theme), width, &EguiMeasure::new(ctx.clone()))
+        .map_err(|why| why.to_string())?;
     let mut inherited = HashMap::new();
     let text = resolve(site, Some(&site.theme.text), mode).unwrap_or(Color32::BLACK);
     let page_colour = resolve(site, Some(&site.theme.page), mode).unwrap_or(Color32::WHITE);
@@ -1261,8 +1262,8 @@ fn in_a_field(rect: Rect, scale: f32, line: f32, lines: bool) -> Rect {
 
 /// An element's text, or an image's grey box and alt text, in `rect` (already scaled).
 fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, ground: Color32) {
-    let size = (item.placed.font_size as f32 * scale).max(1.0);
-    let line = size * LINE_HEIGHT as f32;
+    let size = (item.placed.words.size as f32 * scale).max(1.0);
+    let line = size * item.placed.words.line as f32;
     match &item.content {
         Content::Nothing => {}
         Content::Code(label) => {
@@ -1287,7 +1288,7 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
                 false,
             );
         }
-        Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, line, item.color),
+        Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, item.color),
         Content::Markdown { blocks, gap } => paint_markdown(painter, item, rect, scale, blocks, *gap),
         Content::Field { text, hint, lines } => {
             painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
@@ -1342,7 +1343,7 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             }
             painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
             if let Some(words) = words {
-                paint_laid_out(painter, item, rect, scale, words, size, line, *ink);
+                paint_laid_out(painter, item, rect, scale, words, size, *ink);
             }
         }
         Content::Player { video, title } => paint_player(painter, rect, scale, *video, title.as_deref(), size, line),
@@ -1402,23 +1403,23 @@ fn paint_carousel_bar(painter: &egui::Painter, item: &Item, rect: Rect, scale: f
 }
 
 /// `text` where the preview laid the element's text out, moved into the element's scaled rectangle.
-#[allow(clippy::too_many_arguments)]
-fn paint_laid_out(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, text: &str, size: f32, line: f32, colour: Color32) {
+fn paint_laid_out(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, text: &str, size: f32, colour: Color32) {
     let Some(boxed) = item.placed.text else { return };
     let origin = rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
-    paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, colour, false);
+    let words = &item.placed.words;
+    let job = LayoutJob::single_section(words.case.apply(text), measure::format(words, size, colour));
+    measure::paint(painter, job, words, size, origin, (boxed.w as f32 * scale).max(0.0), colour);
 }
 
 /// A Markdown element's blocks where the preview laid them out ([`webcraft_preview::markdown::lay_out`], measured again here
 /// at the same width and size, so the places match the element's box): headings larger, list markers, a bar beside a quote, a
 /// tinted band behind code, a line for a rule; emphasis in italics, struck words struck, links underlined, code in a fixed
-/// width. egui has one weight, so bold isn't drawn bolder.
+/// width. A heading is bold; bold words inside a line aren't, since a line is drawn at once.
 #[inline(never)]
 fn paint_markdown(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, blocks: &[webcraft_preview::markdown::Block], gap: f64) {
     use webcraft_preview::markdown::{BlockKind, lay_out};
     let Some(boxed) = item.placed.text else { return };
-    let measure = crate::measure::EguiMeasure::new(painter.ctx().clone());
-    let (laid, _, _) = lay_out(blocks, item.placed.font_size, gap, Some(boxed.w), &measure);
+    let (laid, _, _) = lay_out(blocks, &item.placed.words, gap, Some(boxed.w), &EguiMeasure::new(painter.ctx().clone()));
     let s = f64::from(scale);
     let origin = rect.min + vec2(((boxed.x - item.placed.x) * s) as f32, ((boxed.y - item.placed.y) * s) as f32);
     let colour = item.color;
@@ -1427,7 +1428,7 @@ fn paint_markdown(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, 
         let top_left = origin + vec2((at.x * s) as f32, (at.y * s) as f32);
         let (w, h) = ((at.w * s) as f32, (at.h * s) as f32);
         let room = ((boxed.w - at.x).max(0.0) * s) as f32;
-        let size = (at.font_size as f32 * scale).max(1.0);
+        let size = (at.words.size as f32 * scale).max(1.0);
         match &block.kind {
             BlockKind::Rule => {
                 let y = top_left.y + h / 2.0;
@@ -1445,8 +1446,7 @@ fn paint_markdown(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, 
             _ => {}
         }
         let mut job = LayoutJob::default();
-        let base =
-            TextFormat { font_id: FontId::proportional(size), color: colour, line_height: Some(size * LINE_HEIGHT as f32), ..TextFormat::default() };
+        let base = measure::format(&at.words, size, colour);
         if let BlockKind::Item { marker, .. } = &block.kind {
             let mut prefix = marker.clone();
             prefix.push(' ');
@@ -1465,11 +1465,9 @@ fn paint_markdown(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, 
             if run.link {
                 f.underline = Stroke::new(1.0, colour);
             }
-            job.append(&run.text, 0.0, f);
+            job.append(&at.words.case.apply(&run.text), 0.0, f);
         }
-        job.wrap.max_width = room.max(w);
-        let galley = painter.layout_job(job);
-        painter.galley(top_left, galley, colour);
+        measure::paint(painter, job, &at.words, size, top_left, room.max(w), colour);
     }
 }
 
@@ -1573,7 +1571,7 @@ mod tests {
     #[test]
     fn tab_steps_through_the_elements_and_wraps() {
         let item = |path: Vec<usize>| Item {
-            placed: Placed { path, x: 0.0, y: 0.0, w: 1.0, h: 1.0, font_size: 16.0, text: None },
+            placed: Placed { path, x: 0.0, y: 0.0, w: 1.0, h: 1.0, words: Words::of_page(&Default::default()), text: None },
             kind: "",
             name: String::new(),
             node: None,

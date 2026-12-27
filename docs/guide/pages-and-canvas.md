@@ -168,8 +168,8 @@ One edit is one undo step.
 - **Width and spacing handles.** Pick an element. A handle on its right edge sets its width. A handle inside each edge sets its padding.
   Drag one, or press H to go to the first handle, H again for the next (Shift+H goes back). Arrow keys change the value, Shift+Arrow
   changes it by 8 px, Enter keeps it and Escape cancels. The status line says each handle and its value.
-- **Properties.** The Layout, Size and Style groups give the same controls as fields: direction, wrap, alignment, gap, padding, width,
-  height, background, text colour and font size.
+- **Properties.** The Layout, Size, Style and Text style groups give the same controls as fields: direction, wrap, alignment, gap, padding, width,
+  height, background, text colour, font size, weight and which side the text stands against.
 
 <!-- screenshot: a picked element with its width and padding handles -->
 
