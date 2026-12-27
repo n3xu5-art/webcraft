@@ -10,33 +10,29 @@ fn out(output: &std::process::Output) -> String {
 }
 
 #[test]
-fn the_template_has_a_row_for_every_string_with_the_translation_empty() {
+fn the_template_is_a_file_to_fill_in_with_no_mistakes_in_it() {
     let done = run(&["strings".as_ref()]);
     assert!(done.status.success());
     let text = out(&done);
-    assert!(text.starts_with("# WebCraft "));
-    let rows: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
-    assert_eq!(rows.len(), webcraft_strings::strings().len());
-    assert!(rows.iter().all(|r| r.starts_with('\t') && r.ends_with('\t') && r.matches('\t').count() == 2));
-    assert!(rows.contains(&"\tSave\t"));
+    assert!(text.starts_with("# WebCraft ") && text.lines().any(|l| l == "\tSave\t"));
+    let fresh = fresh_folder("strings-fresh").join("webcraft.tsv");
+    std::fs::write(&fresh, text).unwrap();
+    let done = run(&["strings".as_ref(), "--compare".as_ref(), fresh.as_os_str()]);
+    assert!(done.status.success(), "{}", out(&done));
+    assert!(out(&done).ends_with(&format!("\n0 of {} translated, 0 unused, 0 that can't be read\n", webcraft_strings::strings().len())));
 }
 
 #[test]
-fn the_template_compares_clean_and_a_stale_file_names_its_lines() {
-    let dir = fresh_folder("strings-compare");
-    let fresh = dir.join("fresh.tsv");
-    std::fs::write(&fresh, out(&run(&["strings".as_ref()]))).unwrap();
-    let done = run(&["strings".as_ref(), "--compare".as_ref(), fresh.as_os_str()]);
-    assert!(done.status.success(), "{}", out(&done));
-    assert!(out(&done).ends_with("0 gone, 0 missing, 0 unreadable\n"));
-
-    let stale = dir.join("stale.tsv");
+fn a_file_with_mistakes_fails_and_names_their_lines() {
+    let stale = fresh_folder("strings-compare").join("stale.tsv");
     std::fs::write(&stale, "\tSave\tEnregistrer\n\tA button that went away\tx\nnot a row\n").unwrap();
     let done = run(&["strings".as_ref(), "--compare".as_ref(), stale.as_os_str(), "--json".as_ref()]);
     assert_eq!(done.status.code(), Some(1));
     let json: serde_json::Value = serde_json::from_str(&out(&done)).unwrap();
-    assert_eq!(json["gone"][0]["line"], 2);
-    assert_eq!(json["gone"][0]["english"], "A button that went away");
-    assert_eq!(json["unreadable"], serde_json::json!([3]));
-    assert!(!json["missing"].as_array().unwrap().iter().any(|s| s == "Save"));
+    assert_eq!(json["translated"], 1);
+    assert_eq!(json["unused"], serde_json::json!([{"line": 2, "english": "A button that went away"}]));
+    assert!(json["problems"][0].as_str().unwrap().starts_with("line 3: "));
+    let missing = json["missing"].as_array().unwrap();
+    assert!(!missing.iter().any(|s| s["english"] == "Save"));
+    assert!(missing.contains(&serde_json::json!({"context": "size", "english": "Fill"})));
 }

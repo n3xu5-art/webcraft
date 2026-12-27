@@ -2783,6 +2783,20 @@ gone or a line unreadable (a missing row is normal: it shows in English). Rows i
 out, since the editor has none yet. The strings test checks that the list holds every string its own scan finds. **Not built yet:**
 Try a translation file in Preferences, left for a slice of its own (#17b2) since it needs a catalog read at run time behind `tr()`.
 
+**As built for #17b2 (2026-12-27), and what it changes above:**
+- **The catalogs live here,** `locales/<language>/webcraft.tsv`, not in craft-i18n. craft-i18n keeps an app's rows in the app's own repository until the
+  app's cutover (its `docs/integration.md`), and WebCraft isn't one of its apps yet. So there is no `craft-i18n.rev` and no change to the
+  release workflow: a merged file is in the next build of any kind, and a translator waits for nobody but this repository. If WebCraft joins, craft-i18n's
+  `tools/sync_app.py` takes the rows over. `crates/ui/build.rs` is now craft-libs' `craft-i18n-build`, whose `app_dir` is made for this;
+  `CRAFT_I18N_DIR` still adds a checkout's rows and shared words to a build that asks for them.
+- **A language is offered when its folder is there.** A test refuses a file with a row craft-i18n can't use, one without the language's own name, and a
+  script the editor doesn't draw yet (all but Latin, Cyrillic and Greek). Whether enough of it is translated is judged at the merge, since
+  "Same as the system" picks the language too.
+- **Trying a file** reads it through the editor's `Files`, looks its rows up in a second `I18n` that is kept until the editor closes (`tr()` hands out
+  `&'static str`), and touches no setting. The pseudo locale isn't offered: craft-i18n keeps it to debug builds.
+- **`tc(context, english)`** is for a word with two meanings ("Fill" the button and "Fill" the size), a row each; without its own row it takes the plain one.
+- **The menus are made again** when the language changes. They were kept from frame to frame, so a language chosen in Preferences left them in the old one.
+
 **As built for #17c (2026-12-14), the first file:** `tf(english, args)` in `webcraft-ui` is `tr()` and craft-i18n's `fmt` together: one
 sentence with `{name}` placeholders, looked up whole, so a translator can put the words in any order. Paths and numbers go in through
 `ltr`, whose marks `fmt` takes off again in English. The scanners in `tests/strings.rs` and `webcraft-strings` read `tf(…)`'s text as

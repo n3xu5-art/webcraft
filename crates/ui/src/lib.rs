@@ -77,7 +77,7 @@ pub use craft_keymap::{CommandRef, Platform};
 pub use craft_ui::{InstallError, InstallSpec};
 pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, MediaPick, NotesFolder, OpenedSite, SiteFiles};
-pub use i18n::{AUTO as LANGUAGE_AUTO, languages, ltr, set_language, stop, tf, tr};
+pub use i18n::{AUTO as LANGUAGE_AUTO, languages, ltr, set_language, stop, tc, tf, tr};
 pub use preferences::PrefsDialog;
 pub use prefs::Prefs;
 pub use regions::Region;

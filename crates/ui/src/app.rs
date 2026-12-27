@@ -85,6 +85,8 @@ pub(crate) enum Pending {
     Picture,
     /// The OPML outline the person chose to add to the page (#203f).
     Outline,
+    /// The translation file to show the editor in (#17b2).
+    Translation,
     /// Where to save the selected list as OPML (#203f), and the outline's text, made when it was asked.
     SaveOutline(String),
     /// A file the person chose for the audio or video at `path` of page `page` (#196c2).
@@ -1096,6 +1098,7 @@ impl App {
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Picture, answer) => self.picture_answered(answer),
             (Pending::Outline, Answer::Path(file)) => self.outline_chosen(&file),
+            (Pending::Translation, Answer::Path(file)) => self.try_translation(&file),
             (Pending::SaveOutline(text), Answer::Path(file)) => self.save_outline_to(&file, &text),
             (Pending::Media { page, path, pick }, answer) => self.media_answered(page, path, pick, answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
@@ -1550,6 +1553,14 @@ impl App {
         if took {
             self.escape(ctx);
         }
+    }
+
+    /// Lets go of everything made from words and kept, once the language has changed, so that the next frame makes it again.
+    pub(crate) fn forget_words(&mut self) {
+        (self.runtime.catalog, self.runtime.states_for, self.runtime.menus) = (None, None, None);
+        self.problem_state.cached = None;
+        self.notes_state.cached = None;
+        self.canvas.laid = None;
     }
 
     fn menu(&mut self, ui: &mut Ui) {

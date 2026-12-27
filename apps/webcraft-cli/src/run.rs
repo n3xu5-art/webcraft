@@ -681,7 +681,7 @@ fn max_catalog() -> u64 {
     webcraft_model::limits::most_bytes(webcraft_model::limits::current().files.catalog_bytes)
 }
 
-/// `strings [--compare FILE]`: the editor's English as a webcraft.tsv, or how a translation file compares with it.
+/// `strings [--compare FILE]`: the editor's English as a webcraft.tsv, or what a translation file has, lacks and gets wrong.
 pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
     let Some(file) = compare else {
         let template = webcraft_strings::template(env!("CARGO_PKG_VERSION"));
@@ -697,24 +697,28 @@ pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
         return Err(format!("{}: the file is too big to be a translation file", file.display()));
     }
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: the file isn't UTF-8 text", file.display()))?;
-    let c = webcraft_strings::compare(&text);
+    let c = webcraft_strings::check(&text);
     if json {
-        let gone: Vec<Value> = c.gone.iter().map(|(line, english)| json!({"line": line, "english": english})).collect();
-        let out = json!({"gone": gone, "missing": c.missing, "unreadable": c.unreadable});
+        let texts =
+            |texts: &[(&str, &str)]| texts.iter().map(|(context, english)| json!({"context": context, "english": english})).collect::<Vec<_>>();
+        let unused: Vec<Value> = c.unused.iter().map(|(line, english)| json!({"line": line, "english": english})).collect();
+        let out = json!({"translated": c.translated, "missing": texts(&c.missing), "unused": unused, "problems": c.problems});
         say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
     } else {
-        for line in &c.unreadable {
-            say(&format!("line {line}: not a row of three columns that craft-i18n can read"))?;
+        for (context, english) in &c.missing {
+            let context = if context.is_empty() { String::new() } else { format!(" ({context})") };
+            say(&format!("not translated{context}: {english:?}"))?;
         }
-        for (line, english) in &c.gone {
-            say(&format!("line {line}: the editor no longer shows {english:?}"))?;
+        for (line, english) in &c.unused {
+            say(&format!("line {line}: the editor shows no text that reads exactly {english:?}"))?;
         }
-        for english in &c.missing {
-            say(&format!("missing: {english:?}"))?;
+        for problem in &c.problems {
+            say(problem)?;
         }
-        say(&format!("{} gone, {} missing, {} unreadable", c.gone.len(), c.missing.len(), c.unreadable.len()))?;
+        let all = webcraft_strings::strings().len();
+        say(&format!("{} of {all} translated, {} unused, {} that can't be read", c.translated, c.unused.len(), c.problems.len()))?;
     }
-    Ok(if c.gone.is_empty() && c.unreadable.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+    Ok(if c.unused.is_empty() && c.problems.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
 /// `publish draft|versions|notes`: what anyone may do with the host the site names. The host is opened through

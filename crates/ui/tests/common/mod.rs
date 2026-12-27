@@ -278,6 +278,9 @@ impl Files for Fake {
     fn choose_outline(&mut self) -> Option<Ask> {
         Some(self.ask("choose_outline", ""))
     }
+    fn choose_translation(&mut self) -> Option<Ask> {
+        Some(self.ask("choose_translation", ""))
+    }
     fn read_outline(&mut self, _path: &Path) -> Result<Vec<u8>, String> {
         self.0.borrow().outline.clone().ok_or_else(|| "no such outline".to_owned())
     }

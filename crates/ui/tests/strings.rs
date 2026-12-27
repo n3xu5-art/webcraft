@@ -10,6 +10,12 @@ use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
 const NOT_SHOWN: &[(&str, &str)] = &[
+    // Trying a translation file (#17b2).
+    ("und", "the language code of a file that is tried: BCP 47's for undetermined"),
+    ("done", "a placeholder's name in a sentence"),
+    ("all", "a placeholder's name in a sentence"),
+    ("english", "a placeholder's name in a sentence"),
+    ("webcraft-translation-mistakes", "egui id"),
     // A new site from a sample (WC-38h1).
     ("file.new_from_sample", "command id"),
     ("webcraft-samples-dialog", "egui id"),
@@ -713,6 +719,7 @@ fn scan(file: &str, src: &str) -> Vec<Literal> {
     let mut out = Vec::new();
     let mut i = 0;
     let mut line = 1;
+    let mut after_context = false;
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
@@ -753,9 +760,11 @@ fn scan(file: &str, src: &str) -> Vec<Literal> {
             ('"', _) => {
                 let before: String = chars[..i].iter().collect();
                 let before = before.trim_end();
-                // `tf(` is a whole sentence with placeholders (#17c), as shown as `tr(`'s text.
-                let in_tr = (before.ends_with("tr(") || before.ends_with("tf("))
-                    && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                let called = |name: &str| before.strip_suffix(name).is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+                // `tf(` is a whole sentence with placeholders (#17c), as shown as `tr(`'s text. `tc(` takes two: a context, which the
+                // translator reads, and the word.
+                let in_tr = called("tr(") || called("tf(") || called("tc(") || std::mem::take(&mut after_context);
+                after_context = called("tc(");
                 let start_line = line;
                 let mut text = String::new();
                 i += 1;
@@ -822,10 +831,10 @@ fn the_allowlist_has_no_dead_entries() {
 
 #[test]
 fn the_scanner_reads_comments_chars_and_escapes() {
-    let src = "// \"in a comment\"\nlet a = tr(\"One\"); let b = 'x'; let c = '\\''; let d = \"a \\\" quote\"; fn f<'a>() {} /* \"c\" */ let e = tr( \"Two\" ); let g = other_tr(\"Three\");\n";
+    let src = "// \"in a comment\"\nlet a = tr(\"One\"); let b = 'x'; let c = '\\''; let d = \"a \\\" quote\"; fn f<'a>() {} /* \"c\" */ let e = tr( \"Two\" ); let g = other_tr(\"Three\"); tc(\"menu\", \"Four\"); f(\"Five\");\n";
     let found = scan("x.rs", src);
     let seen: Vec<(&str, bool)> = found.iter().map(|l| (l.text.as_str(), l.in_tr)).collect();
-    assert_eq!(seen, [("One", true), ("a \\\" quote", false), ("Two", true), ("Three", false)]);
+    assert_eq!(seen, [("One", true), ("a \\\" quote", false), ("Two", true), ("Three", false), ("menu", true), ("Four", true), ("Five", false)]);
 }
 
 /// The scanner's escapes read, for comparing with the list `build.rs` makes; `None` for one it doesn't read (`\u{…}`, a line
@@ -852,7 +861,7 @@ fn unescape(raw: &str) -> Option<String> {
 
 #[test]
 fn the_list_for_translators_has_every_string_the_scan_finds() {
-    let listed: BTreeSet<&str> = webcraft_strings::strings().iter().copied().collect();
+    let listed: BTreeSet<&str> = webcraft_strings::strings().iter().flat_map(|(context, english)| [*context, *english]).collect();
     let missing: Vec<String> = literals()
         .iter()
         .filter(|l| l.in_tr)

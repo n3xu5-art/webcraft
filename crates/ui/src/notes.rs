@@ -19,13 +19,13 @@ use webcraft_edit::notes::{self, FileKind, Item, Kind, Proposal, State, read_sna
 use crate::layers::{element_at, excerpt};
 use crate::listbox::{Event, ListBox};
 use crate::tips::Tip;
-use crate::{App, tags, tr};
+use crate::{App, tags, tc, tr};
 
 /// How many of the files a person opened that were left out are told one by one.
 const SHOWN_SKIPPED: usize = 3;
 
 /// The items as last worked out, for one revision of one document and one state of the open notes.
-struct Cached {
+pub(crate) struct Cached {
     generation: u64,
     revision: u64,
     notes: u64,
@@ -35,7 +35,7 @@ struct Cached {
 /// What the Notes area remembers. It is dropped when another document opens.
 #[derive(Default)]
 pub struct NotesState {
-    cached: Option<Cached>,
+    pub(crate) cached: Option<Cached>,
     /// The row that has the ring.
     active: usize,
     /// Why accepting a note was refused, by the note's id, until it is accepted or the note changes.
@@ -306,7 +306,7 @@ impl App {
         let site = self.doc.site();
         let mut parts = Vec::new();
         if !item.sender.trim().is_empty() {
-            parts.push(format!("{} {}", tr("From"), item.sender));
+            parts.push(format!("{} {}", tc("sender", "From"), item.sender));
         }
         if !item.words.trim().is_empty() {
             parts.push(item.words.clone());

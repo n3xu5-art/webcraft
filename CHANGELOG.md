@@ -5,6 +5,12 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**WebCraft in your language.** Preferences has **Try a translation file…**: it shows the whole window in a translation you are working on, names each
+row that can't show by its line, and reads the file again when you have changed it. Nothing is saved. A finished translation goes in the
+repository's `locales` folder, and the next nightly offers it in the Language menu. `webcraft-cli strings` now lists the texts in the order they
+stand in WebCraft, with the file dialogs' too, and gives a word with two meanings a row for each. No language is in yet: see the guide, "Translating
+WebCraft".
+
 **Whoever runs the marketplace can't read what an order's wallet holds.** `webcraft-cli escrow` now seals the one message that gives it away, to the other two of the order. A marketplace that puts a key of
 its own in between is found out before anyone pays, by the signature that the buyer checks. If one of you types by hand, start with `--by-hand`. The sample also says before a payment that a
 seller is paid when the buyer says nothing for 21 days, and reminds the buyer after 7 days and after 14.

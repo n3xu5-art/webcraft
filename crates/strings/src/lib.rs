@@ -1,102 +1,81 @@
 //! The translator's tools (#17b, `docs/design.md` §31.3): every English string the editor shows, as a `webcraft.tsv` to fill in,
-//! and a comparison of a catalog with the strings the editor has now. `webcraft-cli strings` prints both. `build.rs` reads the list
-//! from `crates/ui/src`, so the CLI has it without linking the editor.
+//! and what a filled-in one still lacks or gets wrong. `webcraft-cli strings` prints both and the editor's Preferences shows the second.
+//! `build.rs` reads the list from the editor's sources, so the CLI has it without linking the editor. What a row may be is craft-i18n's
+//! to say.
+
+use std::collections::BTreeSet;
+
+use craft_i18n::catalog;
 
 include!(concat!(env!("OUT_DIR"), "/strings.rs"));
 
-/// Every English string the editor shows, sorted, each once: the literals inside `tr(…)` and `tf(…)` in `crates/ui/src` (`build.rs` lists them).
-pub fn strings() -> &'static [&'static str] {
+/// Every English string the editor shows with its context (`""` for most), sorted, each once.
+pub fn strings() -> &'static [(&'static str, &'static str)] {
     STRINGS
 }
 
-/// craft-i18n's escaping for a column: a backslash, a tab and a line break written as `\\`, `\t` and `\n`.
-fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
-}
-
-/// The reverse of [`escape`], or `None` for an escape craft-i18n doesn't have.
-fn unescape(text: &str) -> Option<String> {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next()? {
-            'n' => out.push('\n'),
-            't' => out.push('\t'),
-            '\\' => out.push('\\'),
-            _ => return None,
-        }
-    }
-    Some(out)
-}
-
-/// Every string as a `webcraft.tsv` with the translations left empty: `context⇥English⇥translation`, after a few `#` lines that say
-/// what to do with it.
+/// Every string as a `webcraft.tsv` with the translations left empty: `context⇥English⇥translation`, after a few `#` lines that say what
+/// to do with it. The strings stand in the order of the editor's sources, a `#` line naming each file, so that words shown together are
+/// near each other.
 pub fn template(version: &str) -> String {
-    let mut out = format!("# WebCraft {version}");
-    for line in HEAD {
-        out.push_str(line);
-        out.push('\n');
-    }
-    for text in STRINGS {
-        out.push('\t');
-        out.push_str(&escape(text));
-        out.push('\t');
-        out.push('\n');
+    let mut out = format!("# WebCraft {version}{HEAD}");
+    for (place, texts) in PLACES {
+        out.push_str(&format!("\n# {place}\n"));
+        for (context, english) in *texts {
+            out.push_str(&format!("{}\t{}\t\n", catalog::escape(context), catalog::escape(english)));
+        }
     }
     out
 }
 
 /// The template's first lines, after `# WebCraft <version>`, for the translator: in English, like the rows under them.
-const HEAD: [&str; 3] = [
-    ": every string the editor shows, as craft-i18n's webcraft.tsv.",
-    "# Write each translation in the third column, after the second tab; leave a row out to show it in English.",
-    "# {name} placeholders stay as they are, in the order the language needs. A backslash and n is a line break, a backslash and t a tab.",
-];
+const HEAD: &str = ": every string the editor shows, as craft-i18n's webcraft.tsv.
+# Write each translation in the third column, after the second tab; what is left empty shows in English.
+# {name} placeholders stay as they are, in the order the language needs. A backslash and n is a line break, a backslash and t a tab.
+# A word in the first column says which of two meanings the English has there. Rows shown together are near each other.
+# Write the language's own name here, as its speakers do:
+@id\tlanguage.name\t
+";
 
-/// What a catalog has that the editor doesn't, and the reverse.
+/// What a translation file has and what it lacks.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Comparison {
-    /// Rows whose English the editor no longer shows: (line, the English).
-    pub gone: Vec<(usize, String)>,
-    /// Strings the editor shows that the catalog has no row for.
-    pub missing: Vec<&'static str>,
-    /// Lines that aren't a row of three columns with escapes craft-i18n reads.
-    pub unreadable: Vec<usize>,
+pub struct Check {
+    /// How many of [`strings`] it translates.
+    pub translated: usize,
+    /// The strings it has no translation for, with their contexts.
+    pub missing: Vec<(&'static str, &'static str)>,
+    /// Translations of English the editor doesn't show, so nobody sees them: (line, the English).
+    pub unused: Vec<(usize, String)>,
+    /// Rows craft-i18n can't use, each with its line and why.
+    pub problems: Vec<String>,
 }
 
-/// Compares a `webcraft.tsv` with the strings the editor has now. Rows in a reserved context (`@plural`, `@id`, `@msg`) are left
-/// out: the editor has none of those yet. A row with an empty translation still counts as a row.
-pub fn compare(tsv: &str) -> Comparison {
-    let mut out = Comparison::default();
-    let mut has = std::collections::BTreeSet::new();
-    let tsv = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
-    for (i, line) in tsv.split('\n').enumerate() {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if line.is_empty() || line.starts_with('#') {
+/// `tsv` with the rows nobody has filled in yet as empty lines, which craft-i18n would call errors. Each line keeps its number.
+pub fn filled(tsv: &str) -> String {
+    let empty = |line: &str| line.trim_end_matches('\r').split('\t').nth(2).is_some_and(|t| t.trim().is_empty()) && line.matches('\t').count() == 2;
+    tsv.split('\n').map(|line| if empty(line) { "" } else { line }).collect::<Vec<_>>().join("\n")
+}
+
+/// Holds a `webcraft.tsv` against the strings the editor has now and craft-i18n's rules.
+pub fn check(tsv: &str) -> Check {
+    let tsv = filled(tsv);
+    // One plural form: the editor has no `@plural` strings yet, so a file has no such rows to count the forms of.
+    let (_, problems) = catalog::parse(&tsv, 1);
+    let mut out = Check { problems, ..Check::default() };
+    let mut has = BTreeSet::new();
+    for (i, line) in tsv.trim_start_matches('\u{feff}').split('\n').enumerate() {
+        // `parse_row` doesn't know a comment from a row.
+        let Some(row) = (!line.starts_with('#')).then(|| catalog::parse_row(line.trim_end_matches('\r'), 1).ok()).flatten() else { continue };
+        if row.context.starts_with('@') {
             continue;
         }
-        let columns: Vec<&str> = line.split('\t').collect();
-        let [context, source, _] = columns.as_slice() else {
-            out.unreadable.push(i + 1);
-            continue;
-        };
-        if context.starts_with('@') {
-            continue;
+        match STRINGS.binary_search(&(row.context.as_str(), row.source.as_str())) {
+            Ok(at) => _ = has.insert(at),
+            Err(_) => out.unused.push((i + 1, row.source)),
         }
-        let Some(source) = unescape(source) else {
-            out.unreadable.push(i + 1);
-            continue;
-        };
-        if STRINGS.binary_search(&source.as_str()).is_err() {
-            out.gone.push((i + 1, source.clone()));
-        }
-        has.insert(source);
     }
-    out.missing = STRINGS.iter().copied().filter(|s| !has.contains(*s)).collect();
+    out.translated = has.len();
+    out.missing = STRINGS.iter().enumerate().filter(|(at, _)| !has.contains(at)).map(|(_, text)| *text).collect();
     out
 }
 
@@ -105,32 +84,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_list_is_sorted_once_each_and_has_the_editors_words() {
+    fn the_list_is_sorted_once_each_and_has_the_words_of_the_editor_and_its_apps() {
         assert!(STRINGS.windows(2).all(|w| w[0] < w[1]), "sorted, each once");
-        assert!(STRINGS.contains(&"Save") && STRINGS.contains(&"Preferences"), "the list has the editor's words");
+        assert!(STRINGS.contains(&("", "Save")) && STRINGS.contains(&("", "Preferences")), "the editor's");
+        assert!(STRINGS.contains(&("", "Open a site")), "a file dialog's title, which the desktop app says");
     }
 
     #[test]
-    fn the_template_holds_every_string_and_reads_back_with_nothing_missing() {
-        let t = template("0.1");
-        assert!(t.lines().next().is_some_and(|l| l.starts_with("# WebCraft 0.1")));
-        assert_eq!(t.lines().filter(|l| !l.starts_with('#')).count(), STRINGS.len());
-        assert_eq!(compare(&t), Comparison::default());
+    fn a_word_with_two_meanings_has_a_row_for_each() {
+        assert!(STRINGS.contains(&("", "Fill")) && STRINGS.contains(&("size", "Fill")));
+        let one = check("\tFill\tRellenar\n");
+        assert!(one.missing.contains(&("size", "Fill")) && !one.missing.contains(&("", "Fill")));
     }
 
     #[test]
-    fn a_comparison_names_rows_gone_strings_missing_and_lines_it_cant_read() {
-        let tsv = "# a comment\n\tSave\tEnregistrer\n\tA string the editor no longer has\tx\n@plural\t{n} page|{n} pages\t{n} page|{n} pages\nnot a row\n\tbad \\q escape\tx\n";
-        let c = compare(tsv);
-        assert_eq!(c.gone, vec![(3, "A string the editor no longer has".to_owned())]);
-        assert_eq!(c.unreadable, vec![5, 6]);
-        assert!(!c.missing.contains(&"Save") && c.missing.contains(&"Preferences"));
-        assert_eq!(c.missing.len(), STRINGS.len() - 1);
+    fn the_template_holds_every_string_once_and_nothing_in_it_is_a_mistake() {
+        let template = template("0.1");
+        assert!(template.starts_with("# WebCraft 0.1: "));
+        assert_eq!(PLACES.iter().map(|(_, texts)| texts.len()).sum::<usize>(), STRINGS.len());
+        let empty = check(&template);
+        assert_eq!((empty.translated, empty.missing.len()), (0, STRINGS.len()));
+        assert_eq!((empty.unused, empty.problems), (vec![], vec![]), "a row not filled in yet is no mistake");
+        // Filled in, whatever the English holds (tabs, line breaks, placeholders), it is a whole translation.
+        let full: String = template
+            .lines()
+            .map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+                [_, english, ""] => format!("{line}{english}\n"),
+                _ => format!("{line}\n"),
+            })
+            .collect();
+        assert_eq!(check(&full), Check { translated: STRINGS.len(), ..Check::default() });
     }
 
     #[test]
-    fn escapes_go_both_ways() {
-        let text = "a\tb\nc\\d";
-        assert_eq!(unescape(&escape(text)).as_deref(), Some(text));
+    fn mistakes_are_named_by_their_line_and_the_other_rows_still_count() {
+        let tsv = "\u{feff}# a comment\r\n\tSave\tGuardar\r\n\tA string the editor no longer has\tx\r\n\tCanvas\t\r\nnot a row\r\n\t1 of {n}\tuno\r\n\tSave\tSalvar\r\n@id\tlanguage.name\tEspañol\r\n";
+        let found = check(tsv);
+        assert_eq!(found.translated, 1);
+        assert_eq!(found.unused, vec![(3, "A string the editor no longer has".to_owned())]);
+        let lines: Vec<&str> = found.problems.iter().filter_map(|p| p.split(':').next()).collect();
+        assert_eq!(lines, ["line 5", "line 6", "line 7"], "{:?}", found.problems);
+        assert_eq!(found.missing.len(), STRINGS.len() - 1);
+    }
+
+    #[test]
+    fn hostile_files_are_read_to_the_end() {
+        for tsv in ["", "\t\t", "\t\t\t\t", "\n\n\n", "\u{feff}", "\t\\\t\\", "@id\t\t", "\tSave\t\u{0}", "\r\r\n\t"] {
+            assert_eq!(check(tsv).translated, 0, "{tsv:?}");
+        }
     }
 }

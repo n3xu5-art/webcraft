@@ -198,6 +198,11 @@ pub trait Files {
     fn save_outline(&mut self, _suggested: &str) -> Option<Ask> {
         None
     }
+    /// Asks the person which translation file to show the editor in (Preferences, Try a translation file…, #17b2): one `.tsv`, answered
+    /// with [`Answer::Path`] or [`Answer::Cancelled`] and then read with [`Files::read`]. `None` when the person can't be asked here.
+    fn choose_translation(&mut self) -> Option<Ask> {
+        None
+    }
     /// Asks the person which file to use for audio or a video (`pick` says which, and so which files the picker shows): one file,
     /// answered with [`Answer::Path`] or [`Answer::Cancelled`]. `None` when the person can't be asked here. Only a person's choice in
     /// this dialog names a file: no agent tool does.

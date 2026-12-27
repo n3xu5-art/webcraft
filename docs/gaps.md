@@ -6187,17 +6187,18 @@ Reviewed by a separate agent at Nova's word (2026-12-17): eleven findings, none 
 `crates/ui/build.rs` embeds from `CRAFT_I18N_DIR` (none when it is unset, so every build today is English only), and the language chosen
 in Preferences (**Language**: "Same as the system", then each offered language by its own name) is kept as `Prefs.language` by both builds.
 No language but English is offered yet (`OFFERED` is empty). Tests: `crates/ui/tests/preferences.rs` (the box, the change, the saved
-default), the unit test in `i18n.rs`, and the strings test as before. **Left:** `craft-i18n.rev` and the release workflow's
-`CRAFT_I18N_REQUIRED=1` (a CI file, its own pull request, house rule 17); #17b (the translator's tools); #17c (whole sentences).
+default), the unit test in `i18n.rs`, and the strings test as before. **Since #17b2** the catalogs are `locales/<language>/webcraft.tsv` in this
+repository, so every build has them and no CI file changes. **Left:** #17c (whole sentences); the words `webcraft-catalogue` makes (a rating, its
+age), which are English only.
 
-### #17b: translations, the translator's tools · C · **built in part** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+### #17b: translations, the translator's tools · C · **built** (2026-12-14; #17b2 2026-12-27)
 
 `docs/design.md` §31.3. `webcraft-cli strings` prints every English string the editor shows as a `webcraft.tsv` to fill in, and
 `webcraft-cli strings --compare FILE [--json]` says which rows are gone, which strings are missing and which lines can't be read
 (`crates/strings`, a new crate whose `build.rs` reads the list from `crates/ui/src`). Tests: the unit tests in `crates/strings`,
-`apps/webcraft-cli/tests/strings.rs`, and a new check in `crates/ui/tests/strings.rs` that the list misses nothing. **Left (#17b2):** Try
-a translation file in Preferences, which reads a `.tsv` while the editor runs and shows it, with craft-i18n's problems by line, saving
-nothing.
+`apps/webcraft-cli/tests/strings.rs`, and a new check in `crates/ui/tests/strings.rs` that the list misses nothing. **#17b2:** Try
+a translation file… in Preferences reads a `.tsv` while the editor runs and shows it, with the rows that can't show by line, saving
+nothing; `tc(context, …)` gives a word with two meanings two rows; the guide's "Translating WebCraft". Tests: `crates/ui/tests/translation.rs`.
 
 ### #17c: translations, whole sentences · C · **started** (2026-12-14; merged 2026-12-16)
 

@@ -516,10 +516,10 @@ enum Command {
         #[command(subcommand)]
         action: SealAction,
     },
-    /// Print every English string the editor shows as a webcraft.tsv for a translator to fill in (docs/design.md section 31), or,
-    /// with --compare, what a translation file has that the editor no longer shows and what it is missing
+    /// Print every English string the editor shows as a webcraft.tsv for a translator to fill in (docs/guide/translating.md), or,
+    /// with --compare, what a translation file still lacks and which of its rows can't show
     Strings {
-        /// A webcraft.tsv to compare with the strings the editor has now; exits 1 when a row is gone or a line can't be read
+        /// A webcraft.tsv to compare with the strings the editor has now; exits 1 when a row matches none of them or can't be read
         #[arg(long, value_name = "FILE")]
         compare: Option<PathBuf>,
         /// Print the comparison as JSON

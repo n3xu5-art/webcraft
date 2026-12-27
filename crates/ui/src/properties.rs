@@ -27,7 +27,7 @@ use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
 use crate::shared_part::{self, Standing};
 use crate::tips::Tip;
-use crate::{App, tags, tf, tr};
+use crate::{App, tags, tc, tf, tr};
 
 pub(crate) mod data_fields;
 mod form_fields;
@@ -1578,7 +1578,7 @@ fn stack_fields(ui: &mut Ui, state: &mut PropertiesState, stack: &Stack, edits: 
         edits.push(stack_edit(move |s| s.wrap = wrap));
     }
     padding_fields(ui, state, stack.padding, edits);
-    let main = [tr("Start"), tr("Centre"), tr("End"), tr("Space between")];
+    let main = [tc("alignment", "Start"), tr("Centre"), tc("alignment", "End"), tr("Space between")];
     let main_values = [Align::Start, Align::Center, Align::End, Align::SpaceBetween];
     let selected = main_values.iter().position(|a| *a == stack.main).unwrap_or(0);
     if let Some(picked) = radios(ui, tr("Align along"), tr("Sets how the parts sit along the direction of the stack."), &main, selected)
@@ -1586,7 +1586,7 @@ fn stack_fields(ui: &mut Ui, state: &mut PropertiesState, stack: &Stack, edits: 
     {
         edits.push(stack_edit(move |s| s.main = picked));
     }
-    let cross = [tr("Start"), tr("Centre"), tr("End"), tr("Stretch")];
+    let cross = [tc("alignment", "Start"), tr("Centre"), tc("alignment", "End"), tr("Stretch")];
     let cross_values = [Align::Start, Align::Center, Align::End, Align::Stretch];
     let selected = cross_values.iter().position(|a| *a == stack.cross).unwrap_or(0);
     if let Some(picked) = radios(ui, tr("Align across"), tr("Sets how the parts sit across the direction of the stack."), &cross, selected)
@@ -1723,7 +1723,7 @@ fn length_fields(
     px_label: &'static str,
     current: Length,
 ) -> Option<Length> {
-    let kinds = [tr("Natural size"), tr("Fill"), tr("Fixed"), tr("Fill up to")];
+    let kinds = [tr("Natural size"), tc("size", "Fill"), tr("Fixed"), tr("Fill up to")];
     let (kind, px) = match current {
         Length::Auto => (0, None),
         Length::Fill => (1, None),

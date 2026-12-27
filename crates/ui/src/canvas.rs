@@ -67,7 +67,7 @@ pub(crate) struct CanvasState {
     /// The width while the handle is dragged, before it is rounded.
     drag: Option<f64>,
     /// The page as last laid out.
-    laid: Option<Laid>,
+    pub(crate) laid: Option<Laid>,
     /// The selection the canvas has already scrolled to.
     revealed: Option<ElementPath>,
     /// The drag on the page that is going on: drawing a box, or moving or resizing one.

@@ -7,13 +7,17 @@
 //! allow it); this crate only shows and edits them: [`App::agent_settings`] and
 //! [`App::take_agent_settings_change`].
 
+use std::path::{Path, PathBuf};
+
 use craft_control::agents::{AgentSettings, WhenAppClosed};
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers};
+use webcraft_strings::Check;
 
 use crate::App;
+use crate::app::Pending;
 use crate::tips::Tip;
-use crate::tr;
+use crate::{ltr, tf, tr};
 
 /// What the editor knows about agents: the saved settings, whether the launcher's switch lets
 /// them in, and whether one used the window lately.
@@ -43,11 +47,19 @@ pub(crate) struct LanguageState {
     choice: String,
     /// Chosen here since the app last took it.
     changed: bool,
+    /// The translation file the editor is shown in (Try a translation file…, #17b2), until another language is chosen or WebCraft closes.
+    trial: Option<Trial>,
+}
+
+/// A translation file somebody is working on, and how it held up when it was last read.
+struct Trial {
+    file: PathBuf,
+    found: Result<Check, String>,
 }
 
 impl Default for LanguageState {
     fn default() -> Self {
-        Self { choice: crate::i18n::AUTO.to_owned(), changed: false }
+        Self { choice: crate::i18n::AUTO.to_owned(), changed: false, trial: None }
     }
 }
 
@@ -71,9 +83,37 @@ impl App {
     /// Sets the language, for restoring it at start-up, and shows the editor in it. This is not a change by the person:
     /// [`App::take_language_change`] stays empty.
     pub fn set_language(&mut self, choice: &str) {
-        self.language.choice = choice.to_owned();
-        self.language.changed = false;
+        self.language = LanguageState { choice: choice.to_owned(), ..LanguageState::default() };
         crate::i18n::set_language(choice);
+        self.forget_words();
+        self.status = tr("Ready.").to_owned();
+    }
+
+    /// Preferences, Try a translation file…: asks which.
+    fn ask_translation(&mut self) {
+        match self.files.choose_translation() {
+            Some(ask) => self.pending.push((ask, Pending::Translation)),
+            None => self.status = tr("Trying a translation file isn't available here.").to_owned(),
+        }
+    }
+
+    /// Reads `file` and shows the editor in it. Nothing is saved: the language kept is still the one chosen before.
+    pub(crate) fn try_translation(&mut self, file: &Path) {
+        let found = self.files.read(file).map(|tsv| {
+            crate::i18n::try_catalog(&tsv);
+            webcraft_strings::check(&tsv)
+        });
+        self.forget_words();
+        self.language.trial = Some(Trial { file: file.to_owned(), found });
+        self.status = self.language.trial.as_ref().map(Trial::said).unwrap_or_default();
+    }
+
+    /// Goes back from a tried file to the language chosen before.
+    fn end_trial(&mut self) {
+        self.language.trial = None;
+        crate::i18n::set_language(&self.language.choice);
+        self.forget_words();
+        self.status = tr("Stopped trying the translation file.").to_owned();
     }
 
     /// The language, once the person has chosen another in Preferences, for the app to save.
@@ -203,9 +243,15 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             if let Some(choice) = language_choice(ui, &self.language.choice) {
-                self.language.choice = choice;
-                self.language.changed = true;
-                crate::i18n::set_language(&self.language.choice);
+                crate::i18n::set_language(&choice);
+                self.forget_words();
+                self.language = LanguageState { choice, changed: true, trial: None };
+            }
+            match trial_section(ui, self.language.trial.as_ref()) {
+                Some(TrialAsk::Choose) => self.ask_translation(),
+                Some(TrialAsk::Again(file)) => self.try_translation(&file),
+                Some(TrialAsk::Stop) => self.end_trial(),
+                None => {}
             }
             ui.add_space(6.0);
             ui.strong(tr("Agents"));
@@ -252,6 +298,77 @@ impl App {
             self.prefs_dialog = Some(dialog);
         }
     }
+}
+
+impl Trial {
+    /// How the file held up, in a sentence.
+    fn said(&self) -> String {
+        let name = self.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match &self.found {
+            Ok(found) => tf(
+                "Showing {file}: {done} of {all} texts translated, the rest in English.",
+                &[("file", &ltr(&name)), ("done", &found.translated.to_string()), ("all", &webcraft_strings::strings().len().to_string())],
+            ),
+            Err(why) => tf("Couldn't read {file}: {why}. A translation file is text saved as UTF-8.", &[("file", &ltr(&name)), ("why", why)]),
+        }
+    }
+
+    /// A sentence for each row that won't show, by line.
+    fn mistakes(&self) -> Vec<String> {
+        let Ok(found) = &self.found else { return Vec::new() };
+        let unused = found.unused.iter().map(|(line, english)| {
+            tf("line {n}: WebCraft shows no text that reads exactly “{english}”", &[("n", &line.to_string()), ("english", english)])
+        });
+        found.problems.iter().cloned().chain(unused).collect()
+    }
+}
+
+/// What was asked for in the part of Preferences about trying a translation file.
+enum TrialAsk {
+    Choose,
+    Again(PathBuf),
+    Stop,
+}
+
+/// Try a translation file…, and while one is tried, a way to read it again after an edit and how it held up, line by line. What was
+/// found stands below the buttons, so that they keep the keyboard when it changes.
+fn trial_section(ui: &mut egui::Ui, trial: Option<&Trial>) -> Option<TrialAsk> {
+    let mut asked = None;
+    ui.horizontal_wrapped(|ui| {
+        let choose = ui
+            .button(tr("Try a translation file…"))
+            .tip(tr("Shows WebCraft in a webcraft.tsv you are working on, until you close WebCraft. Nothing is saved or sent."));
+        if choose.clicked() {
+            asked = Some(TrialAsk::Choose);
+        }
+        if let Some(trial) = trial {
+            if ui.button(tr("Read it again")).tip(tr("Reads the file again, for the changes you have saved in it since.")).clicked() {
+                asked = Some(TrialAsk::Again(trial.file.clone()));
+            }
+            if ui.button(tr("Stop trying it")).tip(tr("Goes back to the language chosen above.")).clicked() {
+                asked = Some(TrialAsk::Stop);
+                choose.request_focus();
+            }
+        }
+    });
+    let Some(trial) = trial else { return asked };
+    ui.label(trial.said());
+    let mistakes = trial.mistakes();
+    if !mistakes.is_empty() {
+        ui.label(tf("Rows that don't show ({n}):", &[("n", &mistakes.len().to_string())]));
+        let row = ui.text_style_height(&egui::TextStyle::Body);
+        egui::ScrollArea::vertical().id_salt("webcraft-translation-mistakes").max_height(row * 8.0).show_rows(
+            ui,
+            row,
+            mistakes.len(),
+            |ui, shown| {
+                for mistake in mistakes.get(shown).into_iter().flatten() {
+                    ui.add(egui::Label::new(mistake).truncate());
+                }
+            },
+        );
+    }
+    asked
 }
 
 /// What each choice of "when WebCraft is closed" does.

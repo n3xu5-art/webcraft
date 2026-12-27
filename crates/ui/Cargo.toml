@@ -32,6 +32,8 @@ craft-window = { workspace = true }
 craft-control = { workspace = true }
 craft-settings = { workspace = true }
 craft-i18n = { workspace = true }
+# What a translation file somebody tries still lacks or gets wrong, held against the editor's own words.
+webcraft-strings = { workspace = true }
 # The age of a rating, said in days (house rule: all time goes through chrono); the clock is std's.
 chrono = { workspace = true }
 serde = { workspace = true }
@@ -44,6 +46,10 @@ publish = ["dep:webcraft-publish"]
 # Editing text in the person's own browser (WC-20, docs/design.md section 33); off for the web build.
 live-edit = ["dep:webcraft-live"]
 
+[build-dependencies]
+# Embeds `locales/` (`build.rs`).
+craft-i18n-build = { workspace = true }
+
 [dev-dependencies]
 base64 = { workspace = true }
 # `testing`: the headless runtime the tests host (`install_spec`: no native windows, jobs run inline).
@@ -54,8 +60,6 @@ egui = { workspace = true, features = ["default_fonts"] }
 # The stand-in n3xu5 the publish crate's tests use (hashes of blobs, form and address parsing); already in the workspace.
 sha2 = { workspace = true }
 url = { workspace = true }
-# `tests/strings.rs` checks that the list for translators holds every string in `tr(…)`.
-webcraft-strings = { workspace = true }
 
 [lints]
 workspace = true

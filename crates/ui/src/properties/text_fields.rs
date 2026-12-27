@@ -10,7 +10,7 @@ use webcraft_preview::Words;
 use super::{Edit, Facts, PropertiesState, group, number};
 use crate::pick::{Pick, entries};
 use crate::tips::Tip;
-use crate::{tf, tr};
+use crate::{tc, tf, tr};
 
 /// The smallest line height the field steps down to; the site file may hold a smaller one.
 const LEAST_LINE: f64 = 0.1;
@@ -25,7 +25,7 @@ pub(super) fn text_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts
         let weights = [
             (100, tr("Thin")),
             (200, tr("Extra light")),
-            (300, tr("Light")),
+            (300, tc("font weight", "Light")),
             (400, tr("Regular")),
             (500, tr("Medium")),
             (600, tr("Semibold")),

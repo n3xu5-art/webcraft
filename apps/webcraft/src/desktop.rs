@@ -319,6 +319,13 @@ impl Files for Desktop {
         Some(ask)
     }
 
+    fn choose_translation(&mut self) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = FileDialog::open().title(tr("Choose a translation file")).filter(tr("Translation files"), &["tsv", "txt"]);
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
     fn choose_media(&mut self, pick: MediaPick) -> Option<Ask> {
         let ask = self.next();
         let dialog = match pick {
