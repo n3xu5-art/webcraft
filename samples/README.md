@@ -250,7 +250,7 @@ network, which are worth nothing. It shows how escrow works and isn't ready for 
 7. The buyer pays into it, the seller sees it come in and sends the thing. The buyer says that it came, or asks a mediator. Then two of the three sign the payment out. Every step is written on the order's page, with who and when.
    Before paying, the buyer looks for the mediator's address where the mediator says that they print it. Whoever runs the market can't be its mediator, but they could make a second account, and no site can
    tell.
-8. The mediator's page lists what waits for one of them, what is in dispute, and what has waited too long: paid and not sent for 7 days, or sent and not a word for 21. Nothing decides by itself.
+8. The mediator's page lists what waits for one of them, what is in dispute, and what has waited too long: paid and not sent for 7 days, or sent and not a word for 21, when the seller is to have the money. The buyer is reminded on their own page after 7 days and after 14. Nothing decides by itself.
 9. When an order has ended, its buyer can review it, once. The shop's page counts them.
 
 **Who can open an order:** its buyer, its seller and the mediators. It is a rule of the collection (`shownTo`, by the people a row names), so a page made later can't show
@@ -258,7 +258,7 @@ orders to anyone else by mistake. A keeper is told that there is no such page. W
 
 **What you can still read:** whoever runs the machine can read its database, addresses of orders that haven't ended too. Say so to the people who use it.
 
-**The money:** the site holds no key and can't pay. Whoever runs it can read the messages between the wallets, and with them what an order's wallet holds. Any two of the three can pay out
+**The money:** the site holds no key and can't pay. Whoever runs it knows the price, and can read what an order's wallet holds unless all three use the helper, which seals that. Any two of the three can pay out
 against the third. Running an escrow, or deciding disputes for others, can need a licence where you are.
 
 **What can't be sold** is a page of the site. Read it, and add what the law says where you are: whoever runs a market answers for it.

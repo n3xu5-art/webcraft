@@ -15,12 +15,16 @@ use std::process::ExitCode;
 use base64::Engine as _;
 use clap::ValueEnum;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::EscrowAction;
 use wallet::Wallet;
 
 /// The rounds of messages from all three, and the exchange that ends them.
 const LAST: u8 = 4;
+/// What the helper's own texts begin with: the key that the others seal to, and a first message that is sealed. Base64 follows.
+const KEY: &str = "WebcraftKey";
+const SEALED: &str = "WebcraftSealed";
 /// What each text of Monero's wallets begins with.
 const LETTER: &str = "MultisigxV";
 const EXPORT: &[u8] = b"Monero multisig export";
@@ -48,6 +52,8 @@ pub struct Order {
     node: String,
     /// The wallet's. It stands beside the wallet, since a lost password loses a key as surely as a lost file, and one key pays nobody.
     password: String,
+    /// Whether the first message is sealed to the other two, so that whoever carries it can't work out what the wallet holds.
+    sealed: bool,
 }
 
 /// Whom the money goes to, and how much of each hundred.
@@ -188,6 +194,16 @@ fn part(of: u64, percent: u64) -> u64 {
     u64::try_from(u128::from(of) * u128::from(percent) / 100).unwrap_or(u64::MAX)
 }
 
+/// A text of several lines as the one word that the page takes, and back.
+fn wrapped(kind: &str, text: &str) -> String {
+    format!("{kind}{}", base64::engine::general_purpose::STANDARD.encode(text))
+}
+
+fn unwrapped(words: &[String], kind: &str) -> Vec<String> {
+    let open = |w: &String| String::from_utf8(base64::engine::general_purpose::STANDARD.decode(w.strip_prefix(kind)?).ok()?).ok();
+    words.iter().filter_map(open).collect()
+}
+
 /// What a payment has to be for this person to sign it: the whole of the order's money, to the people named here and nobody else.
 fn judge(what: &Value, holds: u64, to: &[Share], order: &str) -> Result<(), String> {
     let [one] = list(what, "desc") else {
@@ -245,6 +261,7 @@ impl Order {
                 network: Network::from_str(about.get("network")?.as_str()?, false).ok()?,
                 node: about.get("node")?.as_str()?.to_owned(),
                 password: about.get("password")?.as_str()?.to_owned(),
+                sealed: about.get("sealed").and_then(Value::as_bool).unwrap_or(false),
             })
         };
         read().ok_or_else(|| format!("{} can't be read", about.display()))
@@ -256,6 +273,52 @@ impl Order {
 
     fn keep(&self) -> PathBuf {
         self.folder.join("keep")
+    }
+
+    /// A file of the sealing: `seal.asc` is this order's own secret key and `seal.pub` its public half, `code.txt` what stands for all three,
+    /// and `sealed.txt` the first message as the other two get it.
+    fn sealing(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.folder.join(name)).ok()
+    }
+
+    /// What the mediator's and the seller's usual wallets sign: the address, and under it what stands for the three keys that the first
+    /// messages were sealed to. A site that put a key of its own in one's place gives someone another code, and their check fails.
+    fn to_be_signed(&self) -> Option<String> {
+        let address = self.kept("address.txt")?;
+        if !self.sealed { Some(address) } else { Some(format!("{address}\n{}", self.sealing("code.txt")?)) }
+    }
+
+    /// Seals the first message to the other two, once their keys are here.
+    fn seal(&self, words: &[String]) -> Result<(), String> {
+        let mine = self.sealing("seal.pub").ok_or("this folder has lost its own key")?;
+        let theirs: Vec<String> = unwrapped(words, KEY).into_iter().filter(|k| *k != mine).collect();
+        if theirs.len() != 2 {
+            return Err(format!(
+                "this needs the key of each of the other two, and there are {} in what you gave. If one of them types by hand, start again with `--by-hand`",
+                theirs.len()
+            ));
+        }
+        let read =
+            |keys: &str| webcraft_seal::Recipients::parse(keys.as_bytes()).map_err(|why| format!("one of the keys can't be used: the file {why}"));
+        let now = chrono::Utc::now().timestamp();
+        let sealed = read(&theirs.join("\n"))?.seal(&self.letter(1)?, now).map_err(|_| "the message couldn't be sealed to those keys".to_owned())?;
+        let all = read(&format!("{mine}\n{}", theirs.join("\n")))?;
+        let mut names: Vec<&str> = all.keys().iter().map(|k| k.fingerprint()).collect();
+        names.sort_unstable();
+        write_private(&self.folder.join("code.txt"), &wallet::hex(&Sha256::digest(names.join("\n").as_bytes())))?;
+        write_private(&self.folder.join("sealed.txt"), &wrapped(SEALED, &sealed))
+    }
+
+    /// The other two's first messages, opened.
+    fn unseal(&self, words: &[String]) -> Result<Vec<String>, String> {
+        let mine = self.sealing("sealed.txt").unwrap_or_default();
+        let others: Vec<String> = words.iter().filter(|w| **w != mine).cloned().collect();
+        if others.iter().any(|w| w.starts_with(LETTER)) {
+            return Err("one of the others left a first message that isn't sealed. Either all three use the helper this way, or all start again with `--by-hand`".to_owned());
+        }
+        let secret = webcraft_offline::read_secret(&self.sealing("seal.asc").unwrap_or_default(), &self.password).map_err(|e| e.to_string())?;
+        let open = |sealed: String| webcraft_offline::open(&secret, &self.password, sealed.as_bytes()).map_err(|e| e.to_string());
+        unwrapped(&others, SEALED).into_iter().map(open).collect()
     }
 
     fn kept(&self, name: &str) -> Option<String> {
@@ -324,7 +387,8 @@ impl Order {
         write_private(&new.join("proof.txt"), &copy.text("export_multisig_info", json!({}), "info")?)?;
         copy.close()?;
         write_private(&new.join("address.txt"), &address)?;
-        fs::rename(&new, self.keep()).map_err(trouble(&new))
+        fs::rename(&new, self.keep()).map_err(trouble(&new))?;
+        write_private(&self.folder.join("to-sign.txt"), &self.to_be_signed().unwrap_or_default())
     }
 
     fn next(&self, files: &[PathBuf]) -> Result<(), String> {
@@ -332,6 +396,13 @@ impl Order {
         if at < LAST {
             let mine = self.letter(at)?;
             let mut words = read_words(files)?;
+            if self.sealed && at == 1 {
+                if self.sealing("sealed.txt").is_none() {
+                    self.seal(&words)?;
+                    return self.show();
+                }
+                words = self.unseal(&words)?;
+            }
             words.retain(|w| w.starts_with(LETTER) && *w != mine);
             if words.len() != 2 {
                 return Err(format!("step {at} needs one message from each of the other two, and there are {} in what you gave", words.len()));
@@ -356,9 +427,16 @@ impl Order {
 
     fn show(&self) -> Result<(), String> {
         let at = self.at();
+        if at == 1 && self.sealed && self.sealing("sealed.txt").is_none() {
+            say("Before the first step, the three of you swap keys, so that whoever runs the marketplace can't read what the wallet holds.")?;
+            return self.leave("Leave your key for the other two on the order's page.", &wrapped(KEY, &self.sealing("seal.pub").unwrap_or_default()));
+        }
         if at < LAST {
             say(&format!("Step {at} of {LAST}. The wallet isn't finished, and no address it might show is the order's."))?;
-            return self.leave("Leave this message for the other two on the order's page.", &self.letter(at)?);
+            return self.leave(
+                "Leave this message for the other two on the order's page.",
+                &self.sealing("sealed.txt").filter(|_| at == 1).map_or_else(|| self.letter(at), Ok)?,
+            );
         }
         let address = self.kept("address.txt").ok_or("the wallet is made and not yet checked: run `escrow next` once more")?;
         say(&format!("The wallet is finished, and its copy opens. The order's address:\n\n{address}\n"))?;
@@ -373,8 +451,9 @@ impl Order {
             return Ok(());
         }
         say(&format!(
-            "Keep the whole folder {} until the order is done, and put a copy of it somewhere else. Your usual wallet signs the address: put it alone in a file, address.txt, and type `sign address.txt` there.",
-            self.folder.display()
+            "Keep the whole folder {} until the order is done, and put a copy of it somewhere else. If you sell or mediate, your usual wallet signs the address: type `sign {}` there.",
+            self.folder.display(),
+            self.folder.join("to-sign.txt").display()
         ))?;
         self.leave(
             "Leave the address, that signature and this proof on the order's page.",
@@ -383,12 +462,14 @@ impl Order {
     }
 
     fn check(&self, signer: &str, signature: &str) -> Result<(), String> {
-        let address = self.kept("address.txt").ok_or("this order's wallet isn't finished yet")?;
+        let signed = self.to_be_signed().ok_or("this order's wallet isn't finished yet")?;
         let wallet = self.finished()?;
-        let answer = wallet.ask("verify", json!({"data": address.trim(), "address": signer, "signature": signature}));
+        let answer = wallet.ask("verify", json!({"data": signed, "address": signer, "signature": signature}));
         wallet.close()?;
         if answer?.get("good") != Some(&Value::Bool(true)) {
-            return Err("that signature isn't good for this order's address. Don't pay: someone may have changed a message on the way".to_owned());
+            return Err(
+                "that signature isn't good for this order's address. Don't pay: someone may have changed a message or a key on the way".to_owned()
+            );
         }
         say(&format!(
             "Good: whoever has the wallet {signer} signed this order's address.\nIt says nothing of who that is. Compare it with the address they print somewhere that isn't the marketplace."
@@ -541,7 +622,7 @@ fn money(wallet: &Wallet) -> Result<Money, String> {
     Ok(Money { all, free, words: lines.join("\n") })
 }
 
-fn start(folder: &Path, network: Network, node: Option<String>) -> Result<(), String> {
+fn start(folder: &Path, network: Network, node: Option<String>, sealed: bool) -> Result<(), String> {
     if folder.exists() {
         return Err(format!("{} is there already: each order needs a folder of its own", folder.display()));
     }
@@ -549,8 +630,13 @@ fn start(folder: &Path, network: Network, node: Option<String>) -> Result<(), St
     let password = wallet::random()?;
     make_folder(folder)?;
     let name = network.to_possible_value().map(|v| v.get_name().to_owned()).unwrap_or_default();
-    write_private(&folder.join("order.json"), &json!({"network": name, "node": node, "password": password}).to_string())?;
+    write_private(&folder.join("order.json"), &json!({"network": name, "node": node, "password": password, "sealed": sealed}).to_string())?;
     let order = Order::open(folder)?;
+    if sealed {
+        let key = webcraft_offline::make_key("An order", &password).map_err(|e| e.to_string())?;
+        write_private(&folder.join("seal.asc"), &key.secret)?;
+        write_private(&folder.join("seal.pub"), &key.public)?;
+    }
     let made = order.make(1, "create_wallet", |w| w.text("prepare_multisig", json!({"enable_multisig_experimental": true}), "multisig_info"));
     if made.is_err() {
         // Nothing was made, so the same command can be typed again.
@@ -562,7 +648,7 @@ fn start(folder: &Path, network: Network, node: Option<String>) -> Result<(), St
 
 pub fn run(action: EscrowAction) -> Result<ExitCode, String> {
     match action {
-        EscrowAction::Start { folder, network, node } => start(&folder, network, node)?,
+        EscrowAction::Start { folder, network, node, by_hand } => start(&folder, network, node, !by_hand)?,
         EscrowAction::Next { folder, files } => Order::open(&folder)?.next(&files)?,
         EscrowAction::Show { folder } => Order::open(&folder)?.show()?,
         EscrowAction::Check { folder, signer, signature } => Order::open(&folder)?.check(&signer, &signature)?,

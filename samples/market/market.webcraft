@@ -4164,6 +4164,780 @@
                     "tag": {
                       "type": "section"
                     },
+                    "name": "Say so",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Did it come?",
+                        "text": "Did it come?",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 22.0,
+                          "font": "display",
+                          "lineHeight": 1.25
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "What was sent to you more than 7 days ago stands here until you say that it came, or what is wrong. After 21 days without a word the seller has the money.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "orders",
+                            "filter": {
+                              "field": "buyer",
+                              "value": "person.id",
+                              "and": {
+                                "field": "state",
+                                "is": "On its way",
+                                "and": {
+                                  "field": "moved",
+                                  "beforeDay": -14
+                                }
+                              }
+                            },
+                            "order": {
+                              "field": "moved"
+                            },
+                            "limit": 50
+                          }
+                        },
+                        "name": "Last reminder",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Order",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  12.0,
+                                  16.0,
+                                  12.0,
+                                  16.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "card"
+                              },
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 18.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "order"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Order link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "stack",
+                                      "value": {
+                                        "direction": "column",
+                                        "gap": 0.0,
+                                        "wrap": false,
+                                        "padding": [
+                                          4.0,
+                                          0.0,
+                                          4.0,
+                                          0.0
+                                        ],
+                                        "main": "start",
+                                        "cross": "stretch"
+                                      }
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "title hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "State",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "state"
+                                      }
+                                    },
+                                    "name": "state hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Other",
+                                "text": "Last reminder, sent more than 14 days ago. From ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "shop_name"
+                                      }
+                                    },
+                                    "name": "shop_name hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Moved",
+                                "text": "Since ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 14.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "moved"
+                                      }
+                                    },
+                                    "name": "moved hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "repeat",
+                          "value": {
+                            "collection": "orders",
+                            "filter": {
+                              "field": "buyer",
+                              "value": "person.id",
+                              "and": {
+                                "field": "state",
+                                "is": "On its way",
+                                "and": {
+                                  "field": "moved",
+                                  "beforeDay": -7,
+                                  "and": {
+                                    "field": "moved",
+                                    "fromDay": -14
+                                  }
+                                }
+                              }
+                            },
+                            "order": {
+                              "field": "moved"
+                            },
+                            "limit": 50
+                          }
+                        },
+                        "name": "Reminder",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "article"
+                            },
+                            "name": "Order",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 4.0,
+                                "wrap": false,
+                                "padding": [
+                                  12.0,
+                                  16.0,
+                                  12.0,
+                                  16.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "card"
+                              },
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 3
+                                },
+                                "name": "Title",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 18.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "a",
+                                      "value": {
+                                        "href": {
+                                          "type": "row",
+                                          "value": {
+                                            "page": "order"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "name": "Order link",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "stack",
+                                      "value": {
+                                        "direction": "column",
+                                        "gap": 0.0,
+                                        "wrap": false,
+                                        "padding": [
+                                          4.0,
+                                          0.0,
+                                          4.0,
+                                          0.0
+                                        ],
+                                        "main": "start",
+                                        "cross": "stretch"
+                                      }
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "title"
+                                          }
+                                        },
+                                        "name": "title hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "State",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "state"
+                                      }
+                                    },
+                                    "name": "state hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Other",
+                                "text": "Sent more than 7 days ago. From ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "shop_name"
+                                      }
+                                    },
+                                    "name": "shop_name hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Moved",
+                                "text": "Since ",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 14.0
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "hole",
+                                      "value": {
+                                        "name": "moved"
+                                      }
+                                    },
+                                    "name": "moved hole",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
                     "name": "Buying",
                     "text": null,
                     "layout": {
@@ -5724,7 +6498,30 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
+                            "text": "Whoever runs this site knows the price, and can read what this order's wallet holds unless all three of you use Webcraft's helper, which seals that. Either way they can't take it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "When the thing was sent and the buyer says nothing for 21 days, a mediator signs with the seller, and the seller has the money. My orders reminds the buyer after 7 days and after 14.",
                             "layout": {
                               "type": "flow"
                             },
@@ -6169,6 +6966,737 @@
                             },
                             "at": {},
                             "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "Keys",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "round",
+                                "when": {
+                                  "is": 1
+                                }
+                              }
+                            },
+                            "name": "When round",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "First, if all three of you use Webcraft's helper",
+                            "text": "First, if all three of you use Webcraft's helper",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Leave the key that it wrote. When all three are here, further down, each helper seals its first message to the other two, and this site can't read what the wallet holds. If one of you types by hand, leave no key, and say so to the others.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "form",
+                              "value": {
+                                "action": "/orders/key-buyer",
+                                "flow": "key_buyer"
+                              }
+                            },
+                            "name": "Key form buyer",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 16.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "buyer",
+                                    "when": {
+                                      "value": "person.id"
+                                    }
+                                  }
+                                },
+                                "name": "When buyer",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "hidden",
+                                    "name": "order",
+                                    "from": "id"
+                                  }
+                                },
+                                "name": "Order field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "label",
+                                  "value": {}
+                                },
+                                "name": "What the helper wrote. It begins with WebcraftKey label",
+                                "text": "What the helper wrote. It begins with WebcraftKey",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      0.0,
+                                      0.0,
+                                      0.0,
+                                      0.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "start"
+                                  }
+                                },
+                                "width": {
+                                  "type": "max",
+                                  "value": 480.0
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "textarea",
+                                      "value": {
+                                        "name": "words",
+                                        "required": true
+                                      }
+                                    },
+                                    "name": "What the helper wrote. It begins with WebcraftKey field",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "fill"
+                                    },
+                                    "height": {
+                                      "type": "px",
+                                      "value": 140.0
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 16.0
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "submit"
+                                },
+                                "name": "Send button",
+                                "text": "Leave the key",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      12.0,
+                                      20.0,
+                                      12.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "plum"
+                                  },
+                                  "color": {
+                                    "token": "cream"
+                                  },
+                                  "fontSize": 16.0,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "form",
+                              "value": {
+                                "action": "/orders/key-seller",
+                                "flow": "key_seller"
+                              }
+                            },
+                            "name": "Key form seller",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 16.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "seller",
+                                    "when": {
+                                      "value": "person.id"
+                                    }
+                                  }
+                                },
+                                "name": "When seller",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "hidden",
+                                    "name": "order",
+                                    "from": "id"
+                                  }
+                                },
+                                "name": "Order field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "label",
+                                  "value": {}
+                                },
+                                "name": "What the helper wrote. It begins with WebcraftKey label",
+                                "text": "What the helper wrote. It begins with WebcraftKey",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      0.0,
+                                      0.0,
+                                      0.0,
+                                      0.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "start"
+                                  }
+                                },
+                                "width": {
+                                  "type": "max",
+                                  "value": 480.0
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "textarea",
+                                      "value": {
+                                        "name": "words",
+                                        "required": true
+                                      }
+                                    },
+                                    "name": "What the helper wrote. It begins with WebcraftKey field",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "fill"
+                                    },
+                                    "height": {
+                                      "type": "px",
+                                      "value": 140.0
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 16.0
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "submit"
+                                },
+                                "name": "Send button",
+                                "text": "Leave the key",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      12.0,
+                                      20.0,
+                                      12.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "plum"
+                                  },
+                                  "color": {
+                                    "token": "cream"
+                                  },
+                                  "fontSize": 16.0,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "form",
+                              "value": {
+                                "action": "/orders/key-mediator",
+                                "flow": "key_mediator"
+                              }
+                            },
+                            "name": "Key form mediator",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 16.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "start"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "mediator",
+                                    "when": {
+                                      "value": "person.id"
+                                    }
+                                  }
+                                },
+                                "name": "When mediator",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "input",
+                                  "value": {
+                                    "kind": "hidden",
+                                    "name": "order",
+                                    "from": "id"
+                                  }
+                                },
+                                "name": "Order field",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "label",
+                                  "value": {}
+                                },
+                                "name": "What the helper wrote. It begins with WebcraftKey label",
+                                "text": "What the helper wrote. It begins with WebcraftKey",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      0.0,
+                                      0.0,
+                                      0.0,
+                                      0.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "start"
+                                  }
+                                },
+                                "width": {
+                                  "type": "max",
+                                  "value": 480.0
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "textarea",
+                                      "value": {
+                                        "name": "words",
+                                        "required": true
+                                      }
+                                    },
+                                    "name": "What the helper wrote. It begins with WebcraftKey field",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "fill"
+                                    },
+                                    "height": {
+                                      "type": "px",
+                                      "value": 140.0
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 16.0
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "submit"
+                                },
+                                "name": "Send button",
+                                "text": "Leave the key",
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 0.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      12.0,
+                                      20.0,
+                                      12.0,
+                                      20.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "plum"
+                                  },
+                                  "color": {
+                                    "token": "cream"
+                                  },
+                                  "fontSize": 16.0,
+                                  "weight": 700
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
                           }
                         ]
                       },
@@ -6686,8 +8214,8 @@
                               "type": "label",
                               "value": {}
                             },
-                            "name": "What your wallet wrote. It begins with MultisigxV2 label",
-                            "text": "What your wallet wrote. It begins with MultisigxV2",
+                            "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it label",
+                            "text": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it",
                             "layout": {
                               "type": "stack",
                               "value": {
@@ -6726,7 +8254,7 @@
                                     "required": true
                                   }
                                 },
-                                "name": "What your wallet wrote. It begins with MultisigxV2 field",
+                                "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it field",
                                 "text": null,
                                 "layout": {
                                   "type": "flow"
@@ -6921,8 +8449,8 @@
                               "type": "label",
                               "value": {}
                             },
-                            "name": "What your wallet wrote. It begins with MultisigxV2 label",
-                            "text": "What your wallet wrote. It begins with MultisigxV2",
+                            "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it label",
+                            "text": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it",
                             "layout": {
                               "type": "stack",
                               "value": {
@@ -6961,7 +8489,7 @@
                                     "required": true
                                   }
                                 },
-                                "name": "What your wallet wrote. It begins with MultisigxV2 field",
+                                "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it field",
                                 "text": null,
                                 "layout": {
                                   "type": "flow"
@@ -7156,8 +8684,8 @@
                               "type": "label",
                               "value": {}
                             },
-                            "name": "What your wallet wrote. It begins with MultisigxV2 label",
-                            "text": "What your wallet wrote. It begins with MultisigxV2",
+                            "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it label",
+                            "text": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it",
                             "layout": {
                               "type": "stack",
                               "value": {
@@ -7196,7 +8724,7 @@
                                     "required": true
                                   }
                                 },
-                                "name": "What your wallet wrote. It begins with MultisigxV2 field",
+                                "name": "What your wallet wrote. It begins with MultisigxV2, or with WebcraftSealed if the helper sealed it field",
                                 "text": null,
                                 "layout": {
                                   "type": "flow"
@@ -8374,6 +9902,311 @@
                             "children": []
                           }
                         ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "The keys",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "round",
+                                "when": {
+                                  "is": 1
+                                }
+                              }
+                            },
+                            "name": "When round",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "The keys, for the helper",
+                            "text": "The keys, for the helper",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Copy the whole page into a file. The helper finds them in it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "repeat",
+                              "value": {
+                                "collection": "letters",
+                                "filter": {
+                                  "field": "order",
+                                  "value": "id",
+                                  "and": {
+                                    "field": "round",
+                                    "is": 0
+                                  }
+                                },
+                                "order": {
+                                  "field": "by"
+                                },
+                                "empty": "None yet."
+                              }
+                            },
+                            "name": "Keys list",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "article"
+                                },
+                                "name": "Key",
+                                "text": null,
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 4.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      12.0,
+                                      16.0,
+                                      12.0,
+                                      16.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": {
+                                    "token": "card"
+                                  },
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "p"
+                                    },
+                                    "name": "By",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null,
+                                      "weight": 700
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "by"
+                                          }
+                                        },
+                                        "name": "by hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "p"
+                                    },
+                                    "name": "Words",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": 14.0
+                                    },
+                                    "at": {},
+                                    "children": [
+                                      {
+                                        "tag": {
+                                          "type": "hole",
+                                          "value": {
+                                            "name": "words"
+                                          }
+                                        },
+                                        "name": "words hole",
+                                        "text": null,
+                                        "layout": {
+                                          "type": "flow"
+                                        },
+                                        "width": {
+                                          "type": "auto"
+                                        },
+                                        "height": {
+                                          "type": "auto"
+                                        },
+                                        "style": {
+                                          "background": null,
+                                          "color": null,
+                                          "fontSize": null
+                                        },
+                                        "at": {},
+                                        "children": []
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   },
@@ -8575,7 +10408,7 @@
                           "type": "p"
                         },
                         "name": "Text",
-                        "text": "Check two signatures first. If you don't, you trust this site with the money: it could have shown you an address of its own.",
+                        "text": "Check two signatures first. If you don't, you trust this site with the money: it could have shown you an address of its own. If you use the helper, it checks them: webcraft-cli escrow check.",
                         "layout": {
                           "type": "flow"
                         },
@@ -12220,7 +14053,7 @@
                           "type": "p"
                         },
                         "name": "Text",
-                        "text": "Then you sign the payment to the seller, below. If it isn't right, don't press it: say what is wrong. If you say nothing for 21 days, a mediator may let the seller have the money.",
+                        "text": "Then you sign the payment to the seller, below. If it isn't right, don't press it: say what is wrong. If you say nothing for 21 days, a mediator signs with the seller, and the seller has the money.",
                         "layout": {
                           "type": "flow"
                         },
@@ -21127,7 +22960,30 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Whoever runs this site can read the messages, and with them what this order's wallet holds. They can't take it.",
+                            "text": "Whoever runs this site knows the price, and can read what this order's wallet holds unless all three of you use Webcraft's helper, which seals that. Either way they can't take it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "When the thing was sent and the buyer says nothing for 21 days, a mediator signs with the seller, and the seller has the money. My orders reminds the buyer after 7 days and after 14.",
                             "layout": {
                               "type": "flow"
                             },
@@ -22601,7 +24457,7 @@
                           "type": "p"
                         },
                         "name": "Text",
-                        "text": "The shop and the mediator put the address in a file, with nothing else in it, and sign the file with their usual wallet. The buyer makes the same file and checks both signatures.",
+                        "text": "The shop and the mediator put the address in a file, with nothing else in it, and sign the file with their usual wallet. The buyer makes the same file and checks both signatures. With the helper, sign its file to-sign.txt instead, and check with webcraft-cli escrow check: a code for the three keys stands in it too.",
                         "layout": {
                           "type": "flow"
                         },
@@ -33036,8 +34892,8 @@
             {
               "name": "words",
               "kind": {
-                "type": "text",
-                "max": 1000
+                "type": "longText",
+                "max": 4000
               },
               "required": true
             },
@@ -34316,6 +36172,742 @@
           }
         },
         {
+          "id": "key_buyer",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "order",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "orders"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "words",
+                    "kind": {
+                      "type": "longText",
+                      "max": 4000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "WebcraftKey"
+                      ],
+                      "letters": "base64",
+                      "min": 100
+                    }
+                  }
+                ]
+              },
+              "inputs": {
+                "order": {
+                  "node": "trigger",
+                  "output": "order"
+                },
+                "words": {
+                  "node": "trigger",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "read"
+              }
+            },
+            {
+              "id": "read",
+              "kind": {
+                "type": "get",
+                "collection": "orders"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "who"
+              }
+            },
+            {
+              "id": "who",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "buyer"
+                },
+                "right": {
+                  "node": "trigger",
+                  "output": "person.id"
+                }
+              },
+              "next": {
+                "then": "making",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "making",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "state"
+                },
+                "right": "Making the wallet"
+              },
+              "next": {
+                "then": "held",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "held",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "held"
+                },
+                "right": true
+              },
+              "next": {
+                "then": "first",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "first",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "round"
+                },
+                "right": 1
+              },
+              "next": {
+                "then": "mine",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "mine",
+              "kind": {
+                "type": "total",
+                "collection": "letters",
+                "filter": {
+                  "field": "order",
+                  "value": "order",
+                  "and": {
+                    "field": "round",
+                    "is": 0,
+                    "and": {
+                      "field": "by",
+                      "is": "The buyer"
+                    }
+                  }
+                }
+              },
+              "inputs": {
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "once"
+              }
+            },
+            {
+              "id": "once",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "mine",
+                  "output": "total"
+                },
+                "right": 0
+              },
+              "next": {
+                "then": "store",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "letters"
+              },
+              "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
+                "by": "The buyer",
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                },
+                "round": 0,
+                "words": {
+                  "node": "check",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "open"
+              }
+            },
+            {
+              "id": "open",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "order",
+                  "values": {
+                    "id": {
+                      "node": "check",
+                      "output": "order"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "refuse",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "not-now"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "signedIn"
+          }
+        },
+        {
+          "id": "key_seller",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "order",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "orders"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "words",
+                    "kind": {
+                      "type": "longText",
+                      "max": 4000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "WebcraftKey"
+                      ],
+                      "letters": "base64",
+                      "min": 100
+                    }
+                  }
+                ]
+              },
+              "inputs": {
+                "order": {
+                  "node": "trigger",
+                  "output": "order"
+                },
+                "words": {
+                  "node": "trigger",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "read"
+              }
+            },
+            {
+              "id": "read",
+              "kind": {
+                "type": "get",
+                "collection": "orders"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "who"
+              }
+            },
+            {
+              "id": "who",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "seller"
+                },
+                "right": {
+                  "node": "trigger",
+                  "output": "person.id"
+                }
+              },
+              "next": {
+                "then": "making",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "making",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "state"
+                },
+                "right": "Making the wallet"
+              },
+              "next": {
+                "then": "held",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "held",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "held"
+                },
+                "right": true
+              },
+              "next": {
+                "then": "first",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "first",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "round"
+                },
+                "right": 1
+              },
+              "next": {
+                "then": "mine",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "mine",
+              "kind": {
+                "type": "total",
+                "collection": "letters",
+                "filter": {
+                  "field": "order",
+                  "value": "order",
+                  "and": {
+                    "field": "round",
+                    "is": 0,
+                    "and": {
+                      "field": "by",
+                      "is": "The seller"
+                    }
+                  }
+                }
+              },
+              "inputs": {
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "once"
+              }
+            },
+            {
+              "id": "once",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "mine",
+                  "output": "total"
+                },
+                "right": 0
+              },
+              "next": {
+                "then": "store",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "letters"
+              },
+              "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
+                "by": "The seller",
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                },
+                "round": 0,
+                "words": {
+                  "node": "check",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "open"
+              }
+            },
+            {
+              "id": "open",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "order",
+                  "values": {
+                    "id": {
+                      "node": "check",
+                      "output": "order"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "refuse",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "not-now"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "signedIn"
+          }
+        },
+        {
+          "id": "key_mediator",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "order",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "orders"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "words",
+                    "kind": {
+                      "type": "longText",
+                      "max": 4000
+                    },
+                    "required": true,
+                    "looks": {
+                      "starts": [
+                        "WebcraftKey"
+                      ],
+                      "letters": "base64",
+                      "min": 100
+                    }
+                  }
+                ]
+              },
+              "inputs": {
+                "order": {
+                  "node": "trigger",
+                  "output": "order"
+                },
+                "words": {
+                  "node": "trigger",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "read"
+              }
+            },
+            {
+              "id": "read",
+              "kind": {
+                "type": "get",
+                "collection": "orders"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "who"
+              }
+            },
+            {
+              "id": "who",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "mediator"
+                },
+                "right": {
+                  "node": "trigger",
+                  "output": "person.id"
+                }
+              },
+              "next": {
+                "then": "making",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "making",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "state"
+                },
+                "right": "Making the wallet"
+              },
+              "next": {
+                "then": "held",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "held",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "held"
+                },
+                "right": true
+              },
+              "next": {
+                "then": "first",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "first",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "round"
+                },
+                "right": 1
+              },
+              "next": {
+                "then": "mine",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "mine",
+              "kind": {
+                "type": "total",
+                "collection": "letters",
+                "filter": {
+                  "field": "order",
+                  "value": "order",
+                  "and": {
+                    "field": "round",
+                    "is": 0,
+                    "and": {
+                      "field": "by",
+                      "is": "The mediator"
+                    }
+                  }
+                }
+              },
+              "inputs": {
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                }
+              },
+              "next": {
+                "next": "once"
+              }
+            },
+            {
+              "id": "once",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "mine",
+                  "output": "total"
+                },
+                "right": 0
+              },
+              "next": {
+                "then": "store",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "letters"
+              },
+              "inputs": {
+                "at": {
+                  "node": "trigger",
+                  "output": "time.now"
+                },
+                "by": "The mediator",
+                "order": {
+                  "node": "check",
+                  "output": "order"
+                },
+                "round": 0,
+                "words": {
+                  "node": "check",
+                  "output": "words"
+                }
+              },
+              "next": {
+                "next": "open"
+              }
+            },
+            {
+              "id": "open",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "order",
+                  "values": {
+                    "id": {
+                      "node": "check",
+                      "output": "order"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "refuse",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "not-now"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "mediator"
+          }
+        },
+        {
           "id": "letter_buyer",
           "trigger": {
             "type": "form"
@@ -34338,15 +36930,16 @@
                   {
                     "name": "words",
                     "kind": {
-                      "type": "text",
-                      "max": 1000
+                      "type": "longText",
+                      "max": 4000
                     },
                     "required": true,
                     "looks": {
                       "starts": [
-                        "Multisigx"
+                        "Multisigx",
+                        "WebcraftSealed"
                       ],
-                      "letters": "plain",
+                      "letters": "base64",
                       "min": 100
                     }
                   }
@@ -34738,15 +37331,16 @@
                   {
                     "name": "words",
                     "kind": {
-                      "type": "text",
-                      "max": 1000
+                      "type": "longText",
+                      "max": 4000
                     },
                     "required": true,
                     "looks": {
                       "starts": [
-                        "Multisigx"
+                        "Multisigx",
+                        "WebcraftSealed"
                       ],
-                      "letters": "plain",
+                      "letters": "base64",
                       "min": 100
                     }
                   }
@@ -35138,15 +37732,16 @@
                   {
                     "name": "words",
                     "kind": {
-                      "type": "text",
-                      "max": 1000
+                      "type": "longText",
+                      "max": 4000
                     },
                     "required": true,
                     "looks": {
                       "starts": [
-                        "Multisigx"
+                        "Multisigx",
+                        "WebcraftSealed"
                       ],
-                      "letters": "plain",
+                      "letters": "base64",
                       "min": 100
                     }
                   }

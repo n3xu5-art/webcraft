@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Whoever runs the marketplace can't read what an order's wallet holds.** `webcraft-cli escrow` now seals the one message that gives it away, to the other two of the order. A marketplace that puts a key of
+its own in between is found out before anyone pays, by the signature that the buyer checks. If one of you types by hand, start with `--by-hand`. The sample also says before a payment that a
+seller is paid when the buyer says nothing for 21 days, and reminds the buyer after 7 days and after 14.
+
 **Your side of an escrow, on your own machine.** `webcraft-cli escrow` does what the marketplace sample had people type into Monero's command-line wallet: it makes an order's wallet with
 the other two, says what came in, and shows what a payment does before it signs. It signs only if everything goes to the address you give. It never speaks to the marketplace, so a site
 that lies can't ask it for anything. It needs Monero's own programs, and it is for test coins only. See the guide, "Escrow with test coins".

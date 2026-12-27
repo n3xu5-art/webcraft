@@ -1553,7 +1553,14 @@ async fn a_keeper_of_the_market_is_never_its_mediator_however_they_came_by_it() 
         assert_eq!((s.get(&path, &mia).await.status, s.get("/disputes.html", &mia).await.status), (404, 403));
         assert_eq!(s.get(&format!("/settle/{order}"), &mia).await.status, 403);
         assert_eq!(s.get("/keepers.html", &mia).await.status, 200, "still a keeper");
-        for flow in ["/disputes/stand", "/disputes/settle", "/orders/letter-mediator", "/orders/finished-mediator", "/orders/box-mediator"] {
+        for flow in [
+            "/disputes/stand",
+            "/disputes/settle",
+            "/orders/key-mediator",
+            "/orders/letter-mediator",
+            "/orders/finished-mediator",
+            "/orders/box-mediator",
+        ] {
             assert_eq!(s.post(flow, &mia, &[("order", &order)]).await.status, 403, "{flow}");
         }
         assert_eq!((s.count("steps").await, s.count("letters").await, s.count("parcels").await), steps);
@@ -1610,6 +1617,7 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
             "It is right now",
             "Call the order off",
             "Send the review",
+            "Leave the key",
             "Leave it for the other two",
             "My wallet is finished",
             "I have paid",
@@ -1629,7 +1637,7 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     }
     // The three of them make the order's wallet: nobody writes before a mediator stands there, and that isn't one of the two.
     act(&sam, "agree", "").await;
-    let letter = |by: &str, round: u8| format!("MultisigxV2{}", format!("{by}{round}").repeat(50));
+    let letter = |by: &str, round: u8| format!("{}{}", if round == 1 { "WebcraftSealed" } else { "MultisigxV2" }, format!("{by}{round}").repeat(50));
     let write = async |who: &str, by: &str, round: u8| act(who, &format!("letter-{by}"), &letter(by, round)).await;
     assert!(write(&sam, "seller", 1).await.contains("That can't be done now"));
     sees(&sam, &["No, call it off"]).await;
@@ -1644,8 +1652,15 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
             .await
             .contains("You can't settle that one")
     );
-    sees(&sam, &["No, call it off", "Leave it for the other two"]).await;
-    assert!(act(&sam, "letter-seller", "4".repeat(120).as_str()).await.contains("words must begin with Multisigx"));
+    sees(&sam, &["No, call it off", "Leave the key", "Leave it for the other two"]).await;
+    // The helper's keys come before the first step, once each, from each of the three alone. A sealed first message is as good as a plain one.
+    let key = |by: &str| format!("WebcraftKey{}", by.repeat(150));
+    assert!(act(&sam, "key-seller", &letter("seller", 1)).await.contains("words must begin with WebcraftKey"));
+    assert!(act(&sam, "key-seller", &key("seller")).await.contains(&key("seller")) && s.read(&path, &bo).await.contains(&key("seller")));
+    assert!(act(&sam, "key-seller", &key("another")).await.contains("That can't be done now"));
+    assert!(act(&sam, "key-buyer", &key("another")).await.contains("That can't be done now"));
+    assert_eq!(s.post("/orders/key-mediator", &bo, &[("order", &order), ("words", &key("another"))]).await.status, 403);
+    assert!(act(&sam, "letter-seller", "4".repeat(120).as_str()).await.contains("words must begin with Multisigx or WebcraftSealed"));
     for round in 1..=3 {
         // Whoever writes sees nothing of the others' before all three are in, and nobody writes twice in one step or for someone else.
         assert!(!write(&sam, "seller", round).await.contains(&letter("seller", round)));
@@ -1685,8 +1700,9 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
         "experimental",
         "Any two of you three",
         "the money is gone",
-        "They can't take it",
+        "they can't take it",
         "what the law says",
+        "says nothing for 21 days",
         "make a second account",
     ] {
         assert!(ready.contains(limit) && s.read("/money.html", "").await.contains(limit), "{limit}");
@@ -1702,6 +1718,20 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     sees(&sam, &["It is on its way<", "Ask a mediator", "Leave it<", "Give it back"]).await;
     act(&sam, "sent", "").await;
     sees(&bo, &["It came, and it is right", "Ask a mediator", "Leave it<"]).await;
+    // A buyer who says nothing is reminded twice, and then it is on the mediators' desk. Nobody else is reminded of it.
+    let sent = async |days: i64| {
+        let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", s.data.join("site.db").display())).await.expect("opens");
+        let day = (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%d").to_string();
+        sqlx::query("UPDATE orders SET moved = ?1").bind(day).execute(&pool).await.expect("written");
+        pool.close().await;
+        let [mine, theirs, desk] = [("/orders.html", &bo), ("/orders.html", &sam), ("/disputes.html", &mia)].map(|(page, who)| s.read(page, who));
+        let (mine, theirs, desk) = (mine.await, theirs.await, desk.await);
+        assert!(mine.contains("After 21 days without a word the seller has the money") && !theirs.contains("days ago. From"));
+        (mine.contains("Sent more than 7 days ago. From"), mine.contains("Last reminder, sent more than 14 days ago"), desk.contains("Oak spoon"))
+    };
+    for (days, told) in [(0, (false, false, false)), (8, (true, false, false)), (15, (false, true, false)), (22, (false, true, true))] {
+        assert_eq!(sent(days).await, told, "after {days} days");
+    }
     assert!(act(&bo, "say-wrong", "It came in two halves.").await.contains("In dispute"));
     sees(&bo, &["Send it<", "It is right now", "Leave it<"]).await;
     sees(&sam, &["Send it<", "Leave it<", "Give it back"]).await;

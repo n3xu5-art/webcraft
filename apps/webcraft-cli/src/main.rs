@@ -58,7 +58,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 pub enum EscrowAction {
-    /// Begin an order: make its folder and an empty wallet in it, and write the first message for the other two
+    /// Begin an order: make its folder and an empty wallet in it, and write what the other two need first
     Start {
         /// A new folder for this order alone
         folder: PathBuf,
@@ -68,8 +68,11 @@ pub enum EscrowAction {
         /// The Monero node to ask, as ADDRESS:PORT; your own on this machine if you leave it out. Another's learns when you look
         #[arg(long, value_name = "ADDRESS:PORT")]
         node: Option<String>,
+        /// Seal nothing, because one of the three types into Monero's command-line wallet. Whoever runs the marketplace can then read what the order's wallet holds
+        #[arg(long)]
+        by_hand: bool,
     },
-    /// Read the other two's messages, and go on to the next of the four steps
+    /// Read the other two's messages, and go on to the next step
     Next {
         folder: PathBuf,
         /// Files with their messages, or `-` for what is piped in. The whole of the order's page, copied into a file, will do

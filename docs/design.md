@@ -4093,8 +4093,9 @@ which is a test before there is a page.
 - **The site has none of the keys, and doesn't look.** It is the board on which the three leave each other messages, and it keeps the clocks. It never
   speaks to the Monero network and never says whether money came in: the seller's own wallet shows that to the seller, who is the one who has to know
   before shipping.
-- **Whoever runs the site can still read what the order's wallet holds.** The first round's messages carry the half of the key that shows amounts, so that the
-  three can each see them, and they pass through the site. Nobody can pay with it. Sealing each message to the other two (§27) would end this, and the page says how it is until then.
+- **Whoever runs the site can't read what the order's wallet holds, when all three use the helper.** The first round's messages carry the half of the key that shows amounts, so that the
+  three can each see them, and they pass through the site. Nobody can pay with it. The helper seals each to the other two (§41.8), and the page says how it is for people who type by hand. The price of the
+  order is on the site either way.
 - **People sign in their own wallet, never on the page.** A page that made or used a key would come from the server, so whoever holds the server
   would hold the key. It would also need script, which an onion site hasn't got.
 - **The mediator's wallet is not on the server.** It has to be online to answer each order, so it can't be on §28's offline machine as Bitcoin's could. It is on
@@ -4168,7 +4169,7 @@ whoever is still there. These are the operator's to change, and the order shows 
 | Any of the three, while the wallet is made | 2 days | The order is dropped and the stock goes back. No money is in |
 | Buyer, before paying | 1 day | The order is dropped and the stock goes back |
 | Seller, paid and not shipped | 7 days | Mediator and buyer sign: all back to the buyer |
-| Buyer, shipped and not a word | 21 days, with two reminders on the site | Mediator and seller sign: all to the seller |
+| Buyer, shipped and not a word | 21 days, with a reminder on the buyer's own page after 7 and after 14 | Mediator and seller sign: all to the seller |
 | One side of a dispute | 7 days after being asked | The mediator decides on what the other said |
 | The mediator | 7 days into a dispute | The deputy signs with the same key |
 | The mediator and the deputy | No limit | The money waits until buyer and seller agree. **This is the one that Bitcoin's design could end by itself and Monero's can't** |
@@ -4281,7 +4282,7 @@ and said yes, and after someone outside the project has tried to break it.
     never adds or compares money: the wallets do.
   - **What it needed** is a field that says what its text must look like (§44): a real network's address is refused, and so is the early one.
   - **The coin's interface** (§41.4) isn't code yet. In the sample it is six fields and one page. It becomes code when there is a second coin to tell apart.
-  - **Not there yet:** one mediator's word is final as soon as either side signs with them; the clocks tell the mediators' desk and nobody by mail; the site can read the messages (§41.1); and
+  - **Not there yet:** one mediator's word is final as soon as either side signs with them; the clocks tell the mediators' desk and the buyer's own page, and nobody by mail; and
     nothing was tried on Monero's public test network, which can't be reached from where this was built.
 - **WC-40f** (built 2026-12-26, `webcraft-cli escrow`): the helper on a person's own machine (§41.8).
 - **WC-40g:** Bitcoin, behind the same interface.
@@ -4290,8 +4291,8 @@ and said yes, and after someone outside the project has tried to break it.
 
 1. **Bitcoin or Monero first for escrow.** Decided 2026-12-26: "Monero first".
 2. **Who may mediate.** Decided 2026-12-26: "Bar the owner. Still can't prevent them from running multiple accounts, but at least it's unwieldy." See §41.1 and §45.
-3. **Who a silent buyer's money goes to.** The design says the seller after 21 days, as markets commonly do. The other way protects a buyer who is ill or in hospital,
-   and invites one who isn't to say nothing.
+3. **Who a silent buyer's money goes to.** Decided 2026-12-26: "Pay the seller", after 21 days, as markets commonly do. The other way would protect a buyer who is ill or in hospital, and
+   invite one who isn't to say nothing. So the rule stands among the limits that a buyer reads before paying.
 
 ### 41.8 The helper on a person's own machine (WC-40f)
 
@@ -4319,8 +4320,18 @@ and said yes, and after someone outside the project has tried to break it.
 - **Sharing leaves a little behind.** The wallet program tried here can't take its fee out of what several people get. So a two-hundredth is held back for it, and what the fee leaves of that goes back to the
   order's wallet. Newer versions may do better.
 
+**Sealing the first message** (WC-40h, built 2026-12-26). The site used to be able to work out the key that shows what an order's wallet holds.
+
+- **Only the first message gives it away.** Each one's holds a part of that key, and whoever has all three has the key. The later rounds hold public keys only. What the wallets write before a payment, and
+  the payment itself, are encrypted by Monero with that same key. So one message is sealed and the rest stay as they are.
+- **Before the first step the three swap keys,** made for the order by the code that makes the offline machine's keys (§28) and sealed to by the code that seals a tip (§27): OpenPGP, Curve25519 and
+  AES-256. The page takes them as one more kind of text. Nobody has to: with `--by-hand` the helper seals nothing, for an order in which someone types into Monero's command-line wallet.
+- **The site carries the keys, so it could put its own in one's place,** read the message and pass it on sealed anew. Nobody would see it in the wallet's address. So the mediator and the seller
+  sign the address together with a code made from all three keys, and the buyer checks that, which they do before paying anyway. A swapped key gives another code. A test does the swap.
+- **What the site still knows:** the price, who the three are, when each did what, and the payment's number that the buyer leaves. It isn't post-quantum (§27.5).
+
 **Open:** Monero's public test network and its newest version are untried; a node reached
-through Tor isn't offered yet; the messages still pass through the site unsealed (§41.1); and for many orders at once a mediator types everything many times.
+through Tor isn't offered yet; and for many orders at once a mediator types everything many times.
 
 ## 42. Fields and buttons sized to be read and tapped (issue #217, WC-41, built 2026-12-24)
 
