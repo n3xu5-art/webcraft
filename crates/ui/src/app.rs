@@ -53,6 +53,8 @@ use webcraft_export::targets::Target as Format;
 pub(crate) enum After {
     Nothing,
     New,
+    /// Open a copy of this sample (WC-38h1).
+    Sample(usize),
     /// Open this file, or ask which when `None`.
     Open(Option<PathBuf>),
     /// Ask for a folder of HTML files and a stylesheet, and open it as a new site.
@@ -196,6 +198,9 @@ pub struct App {
     pub(crate) widget_dialog: Option<WidgetDialog>,
     /// The search list of Insert → Insert….
     pub(crate) insert_dialog: Option<crate::insert_search::InsertDialog>,
+    pub(crate) samples_dialog: Option<crate::samples::SamplesDialog>,
+    /// What goes beside a new site from a sample when it is first saved: each path there, and the text.
+    pub(crate) beside: &'static [(&'static str, &'static str)],
     /// The confirmation before a video from another party is added or changed (WC-17c).
     pub(crate) third_party_dialog: Option<crate::third_party::ThirdPartyDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
@@ -299,6 +304,8 @@ impl App {
             island_dialog: None,
             widget_dialog: None,
             insert_dialog: None,
+            samples_dialog: None,
+            beside: &[],
             third_party_dialog: None,
             remove_code_dialog: None,
             discard_dialog: None,
@@ -391,6 +398,7 @@ impl App {
             || self.island_dialog.is_some()
             || self.widget_dialog.is_some()
             || self.insert_dialog.is_some()
+            || self.samples_dialog.is_some()
             || self.third_party_dialog.is_some()
             || self.remove_code_dialog.is_some()
             || self.discard_dialog.is_some()
@@ -502,6 +510,7 @@ impl App {
         }
         match command.id.as_str() {
             commands::FILE_NEW => self.guard(ctx, After::New),
+            commands::FILE_NEW_SAMPLE => self.open_samples_dialog(),
             commands::FILE_OPEN => self.guard(ctx, After::Open(None)),
             commands::FILE_OPEN_FOLDER => self.guard(ctx, After::OpenFolder),
             commands::FILE_OPEN_NOTES => self.ask_open_notes(false),
@@ -757,6 +766,7 @@ impl App {
                 self.open_document(Document::new(blank_site()), None);
                 self.status = tr("New site.").to_owned();
             }
+            After::Sample(index) => self.open_sample(index),
             After::Open(Some(path)) => self.open_path(&path),
             After::Open(None) => {
                 let ask = self.files.open();
@@ -794,6 +804,8 @@ impl App {
         self.island_dialog = None;
         self.widget_dialog = None;
         self.insert_dialog = None;
+        self.samples_dialog = None;
+        self.beside = &[];
         self.third_party_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
@@ -948,6 +960,7 @@ impl App {
                 self.path = Some(path.to_owned());
                 self.remember(path);
                 self.status = format!("{}: {}", tr("Saved"), self.doc.site().name);
+                self.write_beside(path);
                 true
             }
             Err(why) => {
@@ -1336,6 +1349,7 @@ impl App {
         self.island_modal(&ctx);
         self.widget_modal(&ctx);
         self.insert_modal(&ctx);
+        self.samples_modal(&ctx);
         self.third_party_modal(&ctx);
         self.remove_code_modal(&ctx);
         self.discard_modal(&ctx);

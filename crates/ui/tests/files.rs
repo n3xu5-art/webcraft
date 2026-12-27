@@ -34,8 +34,8 @@ fn file_open_from_the_keyboard_asks_open_and_the_answer_loads_the_site() {
     log.borrow_mut().files.insert(path.clone(), webcraft_model::file::to_json(&slice_site()).unwrap());
     log.borrow_mut().answer("open", Answer::Path(path.clone()));
 
-    // F10 puts the keyboard on the bar, Down opens File and lights New, and Down again lights Open…
-    file_menu_item(&mut harness, 1);
+    // F10 puts the keyboard on the bar, Down opens File and lights New, and twice more lights Open…
+    file_menu_item(&mut harness, 2);
     let open = harness.get_by_role_and_label(Role::MenuItem, "Open…");
     assert!(open.accesskit_node().is_focused(), "Open… has the keyboard");
     press(&mut harness, Key::Enter);

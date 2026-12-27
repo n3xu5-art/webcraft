@@ -24,7 +24,7 @@ The people and businesses in them are made up, and every address in them is at `
 Pictures are drawn by a program that is beside them, or are in the public domain with their source named, and never come from an image model.
 Only the zine has any today.
 
-**To start from one:** copy its folder, open the `.webcraft` file in WebCraft, and change it. To see it in a browser, run
+**To start from one:** choose File, New from a Sample… in WebCraft, or copy its folder and open the `.webcraft` file. To see it in a browser, run
 `webcraft-cli serve samples/links/links.webcraft --data links-data` and open `http://127.0.0.1:8080`. A sample that needs no server can
 also be written out as plain files for any host: `webcraft-cli export samples/links/links.webcraft out/`.
 

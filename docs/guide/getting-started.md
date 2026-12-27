@@ -35,7 +35,7 @@ the truth.
 
 1. Choose File › Open… (Ctrl+O) and pick a `.webcraft` file. File › Open Recent lists the last five.
 2. Choose File › Save (Ctrl+S) to keep your work. File › Save As… (Ctrl+Shift+S) saves under a new name. File › New (Ctrl+N) starts an
-   empty site.
+   empty site, and File › New from a Sample… starts from one of [the samples](../../samples/README.md).
 
 File › Open Site Folder… opens a folder of HTML files, such as a site WebCraft exported earlier. If a file can't be opened, the
 message says where the problem is and why.

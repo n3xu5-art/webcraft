@@ -47,12 +47,11 @@ fn hand_written() -> SiteFiles {
 fn open_folder(harness: &mut Harness<'_, App>, log: &std::rc::Rc<std::cell::RefCell<Log>>, files: Result<SiteFiles, String>) {
     log.borrow_mut().folders.insert(PathBuf::from(FOLDER), files);
     log.borrow_mut().answer("open_folder", Answer::Path(PathBuf::from(FOLDER)));
-    // The File menu from the keyboard: Open Site Folder… follows Open… and Open Recent.
+    // The File menu from the keyboard: Open Site Folder… follows New from a Sample…, Open… and Open Recent.
     press(harness, Key::F10);
-    press(harness, Key::ArrowDown);
-    press(harness, Key::ArrowDown);
-    press(harness, Key::ArrowDown);
-    press(harness, Key::ArrowDown);
+    for _ in 0..5 {
+        press(harness, Key::ArrowDown);
+    }
     harness.get_by_role_and_label(Role::MenuItem, "Open Site Folder…");
     press(harness, Key::Enter);
     harness.run_steps(4);
@@ -110,7 +109,7 @@ fn unsaved_changes_are_asked_about_first() {
     let before = harness.state().document().site().clone();
 
     press(&mut harness, Key::F10);
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut harness, Key::ArrowDown);
     }
     press(&mut harness, Key::Enter);
@@ -121,7 +120,7 @@ fn unsaved_changes_are_asked_about_first() {
 
     log.borrow_mut().answer("confirm_discard", Answer::Choice(Choice::DontSave));
     press(&mut harness, Key::F10);
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut harness, Key::ArrowDown);
     }
     press(&mut harness, Key::Enter);

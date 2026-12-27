@@ -109,11 +109,11 @@ fn open(site: Site, saved: bool, files: &[(&str, Value)]) -> (Harness<'static, A
     (harness, log)
 }
 
-/// File → Open Notes… (the fifth item of File, after Open Site Folder…), answered with `paths`.
+/// File → Open Notes… (the sixth item of File, after Open Site Folder…), answered with `paths`.
 fn open_notes(harness: &mut Harness<'_, App>, log: &Rc<RefCell<Log>>, paths: &[&str]) {
     log.borrow_mut().answer("open_notes", Answer::Paths(paths.iter().map(PathBuf::from).collect()));
     press(harness, Key::F10);
-    for _ in 0..5 {
+    for _ in 0..6 {
         press(harness, Key::ArrowDown);
     }
     harness.get_by_role_and_label(Role::MenuItem, "Open Notes…");
@@ -212,7 +212,7 @@ fn a_folder_of_mixed_files_skips_what_is_not_notes_and_says_so() {
     );
     log.borrow_mut().answer("open_notes_folder", Answer::Path(PathBuf::from("/n")));
     press(&mut harness, Key::F10);
-    for _ in 0..6 {
+    for _ in 0..7 {
         press(&mut harness, Key::ArrowDown);
     }
     harness.get_by_role_and_label(Role::MenuItem, "Open Notes Folder…");
@@ -536,7 +536,7 @@ fn on_a_site_that_seals_an_agent_cant_accept_a_note_that_changes_a_form() {
     log.borrow_mut().answer("open_notes", Answer::Paths(vec![PathBuf::from("/n/s.json")]));
     let before = harness.state().document().site().clone();
     press(&mut harness, Key::F10);
-    for _ in 0..5 {
+    for _ in 0..6 {
         press(&mut harness, Key::ArrowDown);
     }
     press(&mut harness, Key::Enter);

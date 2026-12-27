@@ -3842,7 +3842,7 @@ was WC-38g's, 15, one header for every page, was WC-39's (§40), and 16, making 
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
+| 17 | Rows to begin with | A sample opens empty | the command line | WC-38h2 |
 
 ### 39.7 Slices
 
@@ -3959,8 +3959,12 @@ Each is one pull request with its tests, and each changes the sample to use what
     between braces, which closes gap 13 of the Quiet Ledger. Sealing follows a value through it, as through a component.
   - **A date as a value in a flow** wasn't needed for this. Comparing times to the hour (gap 22, the dead-man switch) still waits.
   - The CRM has a Late part on Deals and on My deals. Once a day, when any answer is late, its owner is told how many, and never whose.
-- **WC-38h, starting from a sample:** File › New from a sample in the editor, rows to begin with that a person chooses to load, and samples 3, 4
-  and 8. It follows WC-28c, so that what a sample opens with can be changed in the window.
+- **WC-38h1, starting from a sample (built 2026-12-25):** File, New from a Sample… lists every site in `samples/`, simplest first, with a sentence on each,
+  and opens a copy as a new site that isn't saved yet.
+  - **In the program,** so it needs no network and no folder, and works in the browser too. The files are as they are in `samples/`, and a test fails
+    when a folder there isn't on the list (`crates/ui/src/samples.rs`).
+  - **A sample's pictures, and the VPN service's script,** are put beside the site's file when it is first saved, and never over a file that is there.
+- **WC-38h2, rows to begin with** that a person chooses to load. A sample opens empty until then.
 
 ### 39.8 Not decided here
 

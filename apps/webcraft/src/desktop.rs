@@ -168,6 +168,16 @@ impl Files for Desktop {
         written.map_err(|e| e.to_string())
     }
 
+    fn write_new(&mut self, path: &Path, text: &str) -> Result<bool, String> {
+        if path.try_exists().map_err(|e| e.to_string())? {
+            return Ok(false);
+        }
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        }
+        self.write(path, text).map(|()| true)
+    }
+
     fn write_site(
         &mut self,
         dir: &Path,

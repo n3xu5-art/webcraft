@@ -128,6 +128,13 @@ pub trait Files {
     }
     /// Writes a file, or says why it can't.
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String>;
+    /// Writes a file where there is none, with the folder it goes in, and leaves one that is there as it is; whether it was written.
+    fn write_new(&mut self, path: &Path, text: &str) -> Result<bool, String> {
+        if self.read(path).is_ok() {
+            return Ok(false);
+        }
+        self.write(path, text).map(|()| true)
+    }
     /// Writes the site as `target` (plain HTML and CSS files, or a project for a template system) into
     /// `dir`; the number of files written, and the export's report of what stayed behind (code kept
     /// in the site file, declarations with no utility class).

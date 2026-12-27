@@ -15,6 +15,7 @@ use crate::tags;
 use crate::tr;
 
 pub const FILE_NEW: &str = "file.new";
+pub const FILE_NEW_SAMPLE: &str = "file.new_from_sample";
 pub const FILE_OPEN: &str = "file.open";
 pub const FILE_OPEN_FOLDER: &str = "file.open_folder";
 pub const FILE_OPEN_NOTES: &str = "file.open_notes";
@@ -146,6 +147,7 @@ pub fn catalog(platform: Platform) -> Vec<CommandDef> {
         catalog.push(bindable);
     };
     add(FILE_NEW, tr("New"), tr("File"), false, &["Cmd+N"]);
+    add(FILE_NEW_SAMPLE, tr("New from a Sample…"), tr("File"), false, &[]);
     add(FILE_OPEN, tr("Open…"), tr("File"), false, &["Cmd+O"]);
     add(FILE_OPEN_FOLDER, tr("Open Site Folder…"), tr("File"), false, &[]);
     add(FILE_OPEN_NOTES, tr("Open Notes…"), tr("File"), false, &[]);
@@ -296,6 +298,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
         tr("File"),
         vec![
             item(FILE_NEW, tr("New")),
+            item(FILE_NEW_SAMPLE, tr("New from a Sample…")),
             item(FILE_OPEN, tr("Open…")),
             Node::submenu(tr("Open Recent"), recent),
             item(FILE_OPEN_FOLDER, tr("Open Site Folder…")),

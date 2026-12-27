@@ -5,6 +5,9 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Start from a sample.** File, New from a Sample… has every sample to change and make yours, from a page of links to a marketplace and a CRM. Each opens as
+a new site, and what belongs beside it, such as its pictures, is put there when you save.
+
 **Pages that show your data, made in the window.** Until now only the site file and agents could make a page that lists what people sent. Insert… now
 has the rows of a collection, a value of one row, a count, and a month. Properties chooses which rows, their order and where each one's link goes, all from
 lists. The canvas shows such a page with example rows, so you see how it will look. Nothing is shown to visitors until you say who may see it, on the
