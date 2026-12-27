@@ -31,7 +31,7 @@ fn a_file_with_mistakes_fails_and_names_their_lines() {
     let json: serde_json::Value = serde_json::from_str(&out(&done)).unwrap();
     assert_eq!(json["translated"], 1);
     assert_eq!(json["unused"], serde_json::json!([{"line": 2, "english": "A button that went away"}]));
-    assert!(json["problems"][0].as_str().unwrap().starts_with("line 3: "));
+    assert_eq!(json["problems"][0]["line"], 3);
     let missing = json["missing"].as_array().unwrap();
     assert!(!missing.iter().any(|s| s["english"] == "Save"));
     assert!(missing.contains(&serde_json::json!({"context": "size", "english": "Fill"})));

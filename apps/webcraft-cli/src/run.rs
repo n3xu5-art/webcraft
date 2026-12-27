@@ -701,8 +701,9 @@ pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
     if json {
         let texts =
             |texts: &[(&str, &str)]| texts.iter().map(|(context, english)| json!({"context": context, "english": english})).collect::<Vec<_>>();
-        let unused: Vec<Value> = c.unused.iter().map(|(line, english)| json!({"line": line, "english": english})).collect();
-        let out = json!({"translated": c.translated, "missing": texts(&c.missing), "unused": unused, "problems": c.problems});
+        let rows = |rows: &[(usize, String)], what: &str| rows.iter().map(|(line, text)| json!({"line": line, what: text})).collect::<Vec<_>>();
+        let (unused, problems) = (rows(&c.unused, "english"), rows(&c.problems, "why"));
+        let out = json!({"translated": c.translated, "missing": texts(&c.missing), "unused": unused, "problems": problems});
         say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
     } else {
         for (context, english) in &c.missing {
@@ -712,8 +713,8 @@ pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
         for (line, english) in &c.unused {
             say(&format!("line {line}: the editor shows no text that reads exactly {english:?}"))?;
         }
-        for problem in &c.problems {
-            say(problem)?;
+        for (line, why) in &c.problems {
+            say(&format!("line {line}: {why}"))?;
         }
         let all = webcraft_strings::strings().len();
         say(&format!("{} of {all} translated, {} unused, {} that can't be read", c.translated, c.unused.len(), c.problems.len()))?;

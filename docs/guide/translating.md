@@ -75,8 +75,8 @@ WebCraft's English changes from week to week. New texts show in English until so
 
 ## Not there yet
 
-- **Languages in other scripts.** Latin, Cyrillic and Greek letters work. Arabic, Hebrew, Chinese, Japanese, Korean and the scripts
-  of India wait for fonts and, for some, a mirrored window ([design](../design.md), section 31). Open an issue if you'd like one of them, so that we
-  know who is waiting.
+- **Languages whose letters WebCraft's font lacks.** Most languages in Latin, Cyrillic and Greek letters work. Vietnamese, Arabic, Hebrew,
+  Chinese, Japanese, Korean and the scripts of India wait for fonts and, for some, a mirrored window ([design](../design.md), section 31).
+  Trying your file names each letter that is missing. Open an issue if you'd like one of these languages, so that we know who is waiting.
 - **Some sentences are still made of pieces**, so their words stand in the English order. They are being joined up, file by file.
 - **The ratings of widgets, WebCraft Offline and the command line** are in English only.

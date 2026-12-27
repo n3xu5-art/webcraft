@@ -96,21 +96,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_language_is_offered_when_its_catalog_reads_whole_and_its_script_is_one_the_editor_draws() {
-        assert_eq!(languages().first(), Some(&("en".to_owned(), "English".to_owned())));
-        assert_eq!(I18N.check_all(), Vec::<String>::new(), "rows craft-i18n can't use, by language and line");
-        for (code, _, tsv) in CRAFT_I18N {
-            let name = tsv.lines().find_map(|l| l.strip_prefix("@id\tlanguage.name\t")).map(str::trim).unwrap_or_default();
-            assert!(!name.is_empty(), "locales/{code}/webcraft.tsv has no row with the language's own name (@id, language.name)");
-            let drawn = |s: &craft_i18n::Script| matches!(s, craft_i18n::Script::Latn | craft_i18n::Script::Cyrl | craft_i18n::Script::Grek);
-            assert!(
-                craft_i18n::scripts(code).iter().all(drawn),
-                "{name}: the editor's fonts and panels aren't ready for this script (docs/design.md §31.2)"
-            );
-        }
-    }
-
-    #[test]
     fn a_whole_sentence_fills_its_placeholders_and_english_keeps_no_direction_marks() {
         let said = tf("Put {path} on the host?", &[("path", &ltr("blog/index.html"))]);
         assert_eq!(said, "Put blog/index.html on the host?");

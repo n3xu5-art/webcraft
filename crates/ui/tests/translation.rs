@@ -136,3 +136,47 @@ fn a_word_with_two_meanings_shows_the_row_of_the_one_it_has_there() {
     assert_eq!((webcraft_ui::tr("Light"), webcraft_ui::tc("font weight", "Light")), ("Claro", "Fina"));
     assert_eq!(webcraft_ui::tc("size", "Fill"), "Rellenar", "no row for this meaning: the plain one");
 }
+
+/// Why the translation `tsv` can't be offered as the language `code` yet, tried in the window; `None` when it can. A row whose English is
+/// gone is no reason: the English changes, and nothing waits for a translation.
+fn unfit(code: &str, tsv: &str) -> Option<String> {
+    let (mut harness, log) = editor();
+    // A letter the font lacks is a box, as in the app, where a test's window would stop at it.
+    harness.ctx.set_missing_glyph_policy(egui::epaint::text::MissingGlyphPolicy::Tofu);
+    try_file(&mut harness, &log, tsv);
+    if let Some((line, why)) = webcraft_strings::check(tsv).problems.first() {
+        return Some(format!("line {line}: {why}"));
+    }
+    if !tsv.lines().any(|line| line.strip_prefix("@id\tlanguage.name\t").is_some_and(|name| !name.trim().is_empty())) {
+        return Some("no row with the language's own name (@id, language.name)".to_owned());
+    }
+    if craft_i18n::direction(code) == craft_i18n::Direction::Rtl {
+        return Some("reads right to left, and the panels aren't mirrored yet (docs/design.md §31.2)".to_owned());
+    }
+    harness.query_by_label_contains("doesn't have these letters").and_then(|label| label.accesskit_node().label().or(label.accesskit_node().value()))
+}
+
+#[test]
+fn every_language_in_locales_reads_whole_can_be_drawn_and_is_offered_by_its_name() {
+    let _turn = Turn::take();
+    let locales = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+    for folder in std::fs::read_dir(locales).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.is_dir()) {
+        let code = folder.file_name().unwrap().to_str().unwrap();
+        let tsv = std::fs::read_to_string(folder.join("webcraft.tsv")).unwrap();
+        assert_eq!(unfit(code, &tsv), None, "locales/{code}/webcraft.tsv");
+        assert!(webcraft_ui::languages().iter().any(|(offered, name)| offered == code && name != code), "{code} is in the Language menu");
+    }
+}
+
+#[test]
+fn a_language_the_editor_cant_show_yet_is_refused_with_the_reason() {
+    let _turn = Turn::take();
+    let named = |rows: &str| format!("@id\tlanguage.name\tLengua\n{rows}");
+    assert_eq!(unfit("es", &named("\tSave\tGuardar ¿áéíóúüñ?\n\tGone\tIdo\n\tUndo\t\n")), None);
+    assert_eq!(unfit("uk", &named("\tSave\tЗберегти ґїє\n")), None);
+    assert!(unfit("es", "\tSave\tGuardar\n").unwrap().contains("own name"));
+    assert!(unfit("es", &named("\t1 of {n}\tuno\n")).unwrap().starts_with("line 2: "));
+    assert!(unfit("ar", &named("\tSave\tx\n")).unwrap().contains("right to left"));
+    assert!(unfit("vi", &named("\tClose\tĐợi\n")).unwrap().ends_with(": ợ"), "a letter the font lacks");
+    assert!(unfit("ja", &named("\tClose\t閉\n")).is_some());
+}

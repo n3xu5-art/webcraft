@@ -1098,7 +1098,7 @@ impl App {
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Picture, answer) => self.picture_answered(answer),
             (Pending::Outline, Answer::Path(file)) => self.outline_chosen(&file),
-            (Pending::Translation, Answer::Path(file)) => self.try_translation(&file),
+            (Pending::Translation, Answer::Path(file)) => self.try_translation(ctx, &file),
             (Pending::SaveOutline(text), Answer::Path(file)) => self.save_outline_to(&file, &text),
             (Pending::Media { page, path, pick }, answer) => self.media_answered(page, path, pick, answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),

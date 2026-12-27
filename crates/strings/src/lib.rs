@@ -46,8 +46,8 @@ pub struct Check {
     pub missing: Vec<(&'static str, &'static str)>,
     /// Translations of English the editor doesn't show, so nobody sees them: (line, the English).
     pub unused: Vec<(usize, String)>,
-    /// Rows craft-i18n can't use, each with its line and why.
-    pub problems: Vec<String>,
+    /// Rows craft-i18n can't use: (line, why).
+    pub problems: Vec<(usize, String)>,
 }
 
 /// `tsv` with the rows nobody has filled in yet as empty lines, which craft-i18n would call errors. Each line keeps its number.
@@ -61,7 +61,12 @@ pub fn check(tsv: &str) -> Check {
     let tsv = filled(tsv);
     // One plural form: the editor has no `@plural` strings yet, so a file has no such rows to count the forms of.
     let (_, problems) = catalog::parse(&tsv, 1);
-    let mut out = Check { problems, ..Check::default() };
+    // Each problem reads "line N: why".
+    let split = |problem: String| {
+        let (line, why) = problem.strip_prefix("line ")?.split_once(": ")?;
+        Some((line.parse().ok()?, why.to_owned()))
+    };
+    let mut out = Check { problems: problems.into_iter().filter_map(split).collect(), ..Check::default() };
     let mut has = BTreeSet::new();
     for (i, line) in tsv.trim_start_matches('\u{feff}').split('\n').enumerate() {
         // `parse_row` doesn't know a comment from a row.
@@ -122,8 +127,8 @@ mod tests {
         let found = check(tsv);
         assert_eq!(found.translated, 1);
         assert_eq!(found.unused, vec![(3, "A string the editor no longer has".to_owned())]);
-        let lines: Vec<&str> = found.problems.iter().filter_map(|p| p.split(':').next()).collect();
-        assert_eq!(lines, ["line 5", "line 6", "line 7"], "{:?}", found.problems);
+        let lines: Vec<usize> = found.problems.iter().map(|(line, _)| *line).collect();
+        assert_eq!(lines, [5, 6, 7], "{:?}", found.problems);
         assert_eq!(found.missing.len(), STRINGS.len() - 1);
     }
 

@@ -7,6 +7,7 @@
 //! allow it); this crate only shows and edits them: [`App::agent_settings`] and
 //! [`App::take_agent_settings_change`].
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use craft_control::agents::{AgentSettings, WhenAppClosed};
@@ -55,6 +56,8 @@ pub(crate) struct LanguageState {
 struct Trial {
     file: PathBuf,
     found: Result<Check, String>,
+    /// Its letters that the editor's font can't draw.
+    undrawn: String,
 }
 
 impl Default for LanguageState {
@@ -98,13 +101,15 @@ impl App {
     }
 
     /// Reads `file` and shows the editor in it. Nothing is saved: the language kept is still the one chosen before.
-    pub(crate) fn try_translation(&mut self, file: &Path) {
+    pub(crate) fn try_translation(&mut self, ctx: &Context, file: &Path) {
+        let mut undrawn = String::new();
         let found = self.files.read(file).map(|tsv| {
             crate::i18n::try_catalog(&tsv);
+            undrawn = undrawn_letters(ctx, &tsv);
             webcraft_strings::check(&tsv)
         });
         self.forget_words();
-        self.language.trial = Some(Trial { file: file.to_owned(), found });
+        self.language.trial = Some(Trial { file: file.to_owned(), found, undrawn });
         self.status = self.language.trial.as_ref().map(Trial::said).unwrap_or_default();
     }
 
@@ -249,7 +254,7 @@ impl App {
             }
             match trial_section(ui, self.language.trial.as_ref()) {
                 Some(TrialAsk::Choose) => self.ask_translation(),
-                Some(TrialAsk::Again(file)) => self.try_translation(&file),
+                Some(TrialAsk::Again(file)) => self.try_translation(ctx, &file),
                 Some(TrialAsk::Stop) => self.end_trial(),
                 None => {}
             }
@@ -316,11 +321,19 @@ impl Trial {
     /// A sentence for each row that won't show, by line.
     fn mistakes(&self) -> Vec<String> {
         let Ok(found) = &self.found else { return Vec::new() };
-        let unused = found.unused.iter().map(|(line, english)| {
-            tf("line {n}: WebCraft shows no text that reads exactly “{english}”", &[("n", &line.to_string()), ("english", english)])
-        });
-        found.problems.iter().cloned().chain(unused).collect()
+        let unused =
+            found.unused.iter().map(|(line, english)| (*line, tf("WebCraft shows no text that reads exactly “{english}”", &[("english", english)])));
+        let mut rows: Vec<(usize, String)> = found.problems.iter().cloned().chain(unused).collect();
+        rows.sort();
+        rows.iter().map(|(line, why)| tf("line {n}: {why}", &[("n", &line.to_string()), ("why", why)])).collect()
     }
+}
+
+/// The letters of the translations in `tsv` that the editor's font doesn't have, each once.
+fn undrawn_letters(ctx: &Context, tsv: &str) -> String {
+    let translations = tsv.lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split('\t').nth(2));
+    let letters: BTreeSet<char> = translations.flat_map(str::chars).filter(|c| !c.is_whitespace()).collect();
+    ctx.fonts_mut(|fonts| letters.into_iter().filter(|c| !fonts.has_glyph(&egui::FontId::default(), *c)).collect())
 }
 
 /// What was asked for in the part of Preferences about trying a translation file.
@@ -353,6 +366,9 @@ fn trial_section(ui: &mut egui::Ui, trial: Option<&Trial>) -> Option<TrialAsk> {
     });
     let Some(trial) = trial else { return asked };
     ui.label(trial.said());
+    if !trial.undrawn.is_empty() {
+        ui.label(tf("WebCraft's font doesn't have these letters yet: {letters}", &[("letters", &trial.undrawn)]));
+    }
     let mistakes = trial.mistakes();
     if !mistakes.is_empty() {
         ui.label(tf("Rows that don't show ({n}):", &[("n", &mistakes.len().to_string())]));

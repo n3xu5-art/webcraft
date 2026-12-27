@@ -2789,8 +2789,8 @@ Try a translation file in Preferences, left for a slice of its own (#17b2) since
   release workflow: a merged file is in the next build of any kind, and a translator waits for nobody but this repository. If WebCraft joins, craft-i18n's
   `tools/sync_app.py` takes the rows over. `crates/ui/build.rs` is now craft-libs' `craft-i18n-build`, whose `app_dir` is made for this;
   `CRAFT_I18N_DIR` still adds a checkout's rows and shared words to a build that asks for them.
-- **A language is offered when its folder is there.** A test refuses a file with a row craft-i18n can't use, one without the language's own name, and a
-  script the editor doesn't draw yet (all but Latin, Cyrillic and Greek). Whether enough of it is translated is judged at the merge, since
+- **A language is offered when its folder is there.** A test tries each file in the window and refuses one with a row craft-i18n can't use, without the
+  language's own name, with a letter the editor's font lacks (Vietnamese's are among them), or read right to left. Whether enough of it is translated is judged at the merge, since
   "Same as the system" picks the language too.
 - **Trying a file** reads it through the editor's `Files`, looks its rows up in a second `I18n` that is kept until the editor closes (`tr()` hands out
   `&'static str`), and touches no setting. The pseudo locale isn't offered: craft-i18n keeps it to debug builds.

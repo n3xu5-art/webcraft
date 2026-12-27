@@ -200,7 +200,7 @@ impl App {
 /// One pane: its heading, an optional line of words under it, and the read-only text with line
 /// numbers and `marks` highlighted. `reveal` is a line to scroll into view.
 fn pane(ui: &mut Ui, id: &'static str, name: &str, note: Option<&'static str>, text: &str, marks: &[Lines], reveal: Option<usize>) -> PaneOut {
-    let heading = ui.label(egui::RichText::new(name).strong());
+    let heading = ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate());
     if let Some(note) = note {
         ui.label(note);
     }

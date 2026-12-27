@@ -15,6 +15,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("done", "a placeholder's name in a sentence"),
     ("all", "a placeholder's name in a sentence"),
     ("english", "a placeholder's name in a sentence"),
+    ("letters", "a placeholder's name in a sentence"),
     ("webcraft-translation-mistakes", "egui id"),
     // A new site from a sample (WC-38h1).
     ("file.new_from_sample", "command id"),
