@@ -66,6 +66,27 @@ and Properties says how many places have it.
 - To make one page's copy different, choose the copy there and press **Stop sharing here**. The other pages keep theirs.
 - A shared part can't hold another shared part.
 
+## Pages that show data
+
+What people send through your forms is kept in a collection ([The backend](backend.md)). A page can list it.
+
+1. **Say who may see it.** In the Backend area, choose the collection. "Pages may show its rows to" starts at nobody. The page itself must be
+   for the same people or fewer ("Who may see this page" in Properties, with nothing selected).
+2. **Make the page of one row,** if each should have its own. Add a page, and with nothing selected, choose the collection under "Shows one row
+   of" in Properties. Then Insert… (Ctrl+I) has a "Value:" for each of its fields. Its title can name them too: `{title}: Second Kettle`.
+3. **Make the list.** On another page, choose where it goes, then Insert…, "Rows of" and the collection. Select inside it and use Insert… to add more values.
+4. **Choose which rows, and in what order,** in Properties with the list selected: only those that are late, that are open, that are whoever is
+   signed in's own, and so on. You can also set how many come before a link to more, and the words for when there are none.
+
+The canvas shows three rows with examples in them, in thin dashed edges. The examples are never in your site. `webcraft-cli serve` puts the real rows in
+([Serving](serving.md)).
+
+- **A count or a sum** is "How many … there are" in Insert….
+- **A calendar** is "A month of …", for a collection with a day in every row and a page for one row.
+- **A search box** is a form with a text field and no action. Then "Which rows" has "It has the words typed in" that field.
+- **A form that changes a row** stands on the page of one row. Each field's "Starts with" says which value it opens with.
+- **A choice list of rows,** such as every contact, is under "Its choices".
+
 ## Write in Markdown
 
 Insert › Parts › Outline from OPML… opens an OPML file and adds it as a nested list. Each outline's words are an item, a link to its
@@ -173,7 +194,5 @@ proposes a real layout (rows, columns or a grid) for what you drew, says what it
 
 - On the canvas, a link, button or image in normal flow is as wide as its parent. A browser shrinks it to its content. Layout inside
   stacks and grids matches.
-- A part shared across pages, such as one menu that is edited once, isn't there yet: the navigation is repeated on every page
-  ([gap 26](../dogfood/quiet-ledger.md)).
-- Pages that show data from the backend are filled by `serve` ([Serving](serving.md#pages-that-show-data)), but the editor can't make
-  them yet ([`docs/alpha.md`](../alpha.md)).
+- A page that shows data can't have its inputs, a feed or an image named by a row set in the window. The site file can hold them
+  ([Serving](serving.md#pages-that-show-data)).

@@ -43,8 +43,6 @@ with, which characters it may hold, how short it may be and what must not be in 
 ## Not yet
 
 - A number field can't say "whole numbers" in the form itself. Use a Validate node ([gap 12](../dogfood/quiet-ledger.md)).
-- The window can't yet make a page that lists what a flow stored, or a form that starts from a saved row. The site file can hold both, and
-  [`samples/crm`](../../samples/README.md) has them ([`serving.md`](serving.md) says how they work).
 - Answers are stored as plain text unless the form's flow seals them. To seal them, select the form and choose **Seal what this form
   sends** in Properties (the flow's settings have the same button). It is one step, and Ctrl+Z takes it back
   ([Sealing](serving.md#sealing-what-visitors-send)).

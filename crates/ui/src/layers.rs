@@ -236,9 +236,10 @@ fn rows_of(body: &[Element], version: Option<&str>) -> Vec<Row<ElementPath>> {
 /// `h1 Title`, `section`, `p Intro "Draw a page, get HTML & CSS…"`.
 fn label_of(element: &Element) -> String {
     let mut label = tag_name(&element.tag);
-    if !element.name.is_empty() {
+    let name = called(element);
+    if !name.is_empty() {
         label.push(' ');
-        label.push_str(&element.name);
+        label.push_str(name);
     }
     if let Some(text) = element.text.as_deref().filter(|t| !t.trim().is_empty()) {
         label.push(' ');
@@ -250,6 +251,14 @@ fn label_of(element: &Element) -> String {
         label = format!("{label} ({})", tr("shared"));
     }
     label
+}
+
+/// What an element is called: its name, else, for a value of the site's data, what the value is.
+pub(crate) fn called(element: &Element) -> &str {
+    match &element.tag {
+        Tag::Hole { name, .. } if element.name.is_empty() => name,
+        _ => &element.name,
+    }
 }
 
 /// The first 30 characters of `text` on one line. When that cuts a word, it is cut back to the
@@ -311,11 +320,12 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Markdown { .. } => "markdown",
         Tag::Media { kind, .. } => kind.element(),
         Tag::Carousel => "section",
-        Tag::MonthGrid { .. } => "div",
         Tag::Island { .. } => "code",
-        // A hole is written as nothing and a repeat as a `div` by a static export (`docs/design.md` §24.1); the editor draws them in WC-28c.
-        Tag::Hole { .. } | Tag::Total { .. } => "span",
-        Tag::Repeat { .. } => "div",
+        // What shows the site's data is named by what it is too: a `span` or a `div` says nothing of it.
+        Tag::Hole { .. } => "value",
+        Tag::Total { .. } => "total",
+        Tag::Repeat { .. } => "rows",
+        Tag::MonthGrid { .. } => "month",
     };
     name.to_owned()
 }

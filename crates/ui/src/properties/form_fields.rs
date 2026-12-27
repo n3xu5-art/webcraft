@@ -67,11 +67,20 @@ pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
     }
 }
 
-/// Says which value of the site's data a field starts from. Which one is chosen in the data slice's panel (WC-28c); here it is only named.
-fn comes_from(ui: &mut Ui, from: Option<&str>) {
-    if let Some(name) = from {
-        note(ui, &format!("{} {name}", tr("The value comes from the site's data:")));
+/// Which value of the site's data a field starts from, as a change of `tag`.
+fn comes_from(ui: &mut Ui, facts: &Facts<'_>, tag: &Tag, now: &Option<String>, edits: &mut Vec<Edit>) {
+    let Some(chosen) = super::data_fields::starts_from(ui, facts, now) else { return };
+    let mut tag = tag.clone();
+    match &mut tag {
+        // What it starts from is instead of a value of its own.
+        Tag::Input { from, value, .. } | Tag::Textarea { from, value, .. } => {
+            *value = None;
+            *from = chosen;
+        }
+        Tag::Select { from, .. } => *from = chosen,
+        _ => return,
     }
+    edits.push(Edit::Tag(tag));
 }
 
 /// The fields for the selected element, when it is one of the form's.
@@ -140,7 +149,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 InputKind::Hidden => tr("Value sent"),
                 _ => tr("Starting value"),
             };
-            comes_from(ui, from.as_deref());
+            comes_from(ui, facts, &facts.element.tag, from, edits);
             if (from.is_none() || matches!(kind, InputKind::Radio | InputKind::Checkbox))
                 && let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default())
             {
@@ -185,7 +194,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone())));
             }
             // More than one line: a text area's starting text may hold line breaks (#40).
-            comes_from(ui, from.as_deref());
+            comes_from(ui, facts, &facts.element.tag, from, edits);
             if from.is_none()
                 && let Some(typed) =
                     super::lines_on_leave(state, ui, "field-lines", tr("Starting text"), value.as_deref().unwrap_or_default(), true, 3).commit
@@ -205,10 +214,12 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if let Some(on) = tick(ui, tr("Required"), *required) {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), on)));
             }
-            comes_from(ui, from.as_deref());
-            match rows {
-                Some(rows) => note(ui, &format!("{} {}, {}", tr("The choices are the rows of"), rows.collection, rows.label)),
-                None => note(ui, tr("Add choices with Insert, Element, Choice.")),
+            comes_from(ui, facts, &facts.element.tag, from, edits);
+            if let Some(rows) = super::data_fields::choices_from(ui, facts, rows) {
+                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: id.clone(), required: *required, from: from.clone(), rows }));
+            }
+            if rows.is_none() {
+                note(ui, tr("Add choices with Insert, Element, Choice."));
             }
         }
         Tag::SelectOption { value } => {

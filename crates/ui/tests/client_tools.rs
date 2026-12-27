@@ -723,12 +723,13 @@ fn only_the_designers_own_window_code_builds_the_flag() {
         sources(&root.join(dir), &mut files);
     }
     assert!(files.len() > 50);
-    // `designer: true` is written in the files of the designer's own dialogs and buttons: the handover ones, and the
-    // confirmation of a video from another party with the trial that finds where it goes. (Tests build it to prove it.)
+    // `designer: true` is written in the files of the designer's own dialogs and buttons: the handover ones, who a
+    // page may show a collection's rows to, and the confirmation of a video from another party with the trial that finds where it goes. (Tests build it to prove it.)
     let building: Vec<&str> = files.iter().filter(|(_, text)| text.contains("designer: true")).map(|(path, _)| path.as_str()).collect();
     assert!(
         building.iter().all(|p| {
             p.ends_with("crates/ui/src/handover.rs")
+                || p.ends_with("crates/ui/src/backend_inspector.rs")
                 || p.ends_with("crates/ui/src/third_party.rs")
                 || p.ends_with("crates/ui/src/fits.rs")
                 || p.contains("/tests/")

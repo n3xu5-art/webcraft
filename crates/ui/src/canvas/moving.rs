@@ -153,7 +153,7 @@ fn inside(b: &webcraft_preview::Placed, (x, y): (f64, f64)) -> bool {
 /// around that, else in the page. Among the children it is put before the first one the pointer
 /// has not passed, in reading order. The second is why the deepest place was refused, if it was.
 pub(super) fn drop_target(body: &[Element], items: &[Item], moving: &[usize], at: (f64, f64)) -> (Option<Target>, Option<String>) {
-    let boxes: HashMap<&[usize], &Item> = items.iter().map(|i| (i.placed.path.as_slice(), i)).collect();
+    let boxes: HashMap<&[usize], &Item> = items.iter().filter(|i| !i.again).map(|i| (i.placed.path.as_slice(), i)).collect();
     // The boxes under the pointer, deepest first (later in the document first among equals).
     let mut around: Vec<&Item> = items
         .iter()
@@ -363,6 +363,8 @@ mod tests {
             kind: "Box",
             name: String::new(),
             node: None,
+            again: false,
+            example: false,
             free: false,
             drawn: None,
             color: Color32::BLACK,

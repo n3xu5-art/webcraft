@@ -5,6 +5,17 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Pages that show your data, made in the window.** Until now only the site file and agents could make a page that lists what people sent. Insert… now
+has the rows of a collection, a value of one row, a count, and a month. Properties chooses which rows, their order and where each one's link goes, all from
+lists. The canvas shows such a page with example rows, so you see how it will look. Nothing is shown to visitors until you say who may see it, on the
+collection in the Backend area. Rows for only the people they name, and a part of a page that stands only when a value is so, are choices there too.
+
+**Lists of choices say what they are for.** In Properties and the Backend area, each drop-down has its label above it again. Only screen readers had
+been told.
+
+**A truer canvas.** Every button has its face and its room, not only those that send a form, and one with colours of your own is drawn in them. The words
+in a field and a list of choices stand where a browser puts them. A value of your site's data stands on the line of the words beside it.
+
 **Roles that one person can't have together.** A site can say that nobody is, say, `mediator` while they are `keeper`: `"rolesApart": [{"role": "mediator", "notWith": ["keeper"]}]`. It holds however they came by
 the roles, `serve --owner` included. The marketplace uses it, so whoever runs one can't decide who gets the money in it. They could still make a second account, and the page says so
 where it shows the buyer who the mediator is.

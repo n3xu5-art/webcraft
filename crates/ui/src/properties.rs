@@ -27,8 +27,9 @@ use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
 use crate::shared_part::{self, Standing};
 use crate::tips::Tip;
-use crate::{App, tags, tr};
+use crate::{App, tags, tf, tr};
 
+pub(crate) mod data_fields;
 mod form_fields;
 mod media_fields;
 pub(crate) use media_fields::new_track;
@@ -197,6 +198,8 @@ enum PageEdit {
     Source(String, u64),
     /// Who may see the page: the n-th entry of `signin::access_entries` (WC-24d).
     Access(usize),
+    /// The collection the page shows one row of, or none (WC-28c).
+    Item(Option<String>),
 }
 
 /// What the Page code group needs to know about the open page.
@@ -207,6 +210,9 @@ struct PageFacts {
     who: Vec<String>,
     who_at: usize,
     signing_in: bool,
+    /// The collections a page may show, and the one this page shows a row of.
+    shown: Vec<String>,
+    item: Option<String>,
 }
 
 /// What the form needs to know about the selection.
@@ -233,6 +239,8 @@ struct Facts<'a> {
     island_scripts: Option<webcraft_model::IslandScripts>,
     /// The site's language, which a new track of a video starts in.
     lang: &'a str,
+    /// What of the site's data can be shown here (WC-28c).
+    data: Option<&'a data_fields::Data>,
 }
 
 impl Facts<'_> {
@@ -300,6 +308,8 @@ impl App {
                 who: crate::signin::access_entries(site),
                 who_at: crate::signin::access_index(site, &access),
                 signing_in: !site.backend.auth.is_empty(),
+                shown: site.backend.collections.iter().filter(|c| c.shown_to.is_some()).map(|c| c.name.clone()).collect(),
+                item: self.doc.open_page().and_then(|p| p.item.clone()),
             }
         };
         let (Some(path), Some(element)) = (selected, element) else {
@@ -327,6 +337,7 @@ impl App {
         let form_flows = form_fields::form_flows(self.doc.site());
         let sealed_flows = form_fields::sealed_flows(self.doc.site());
         let lang = self.doc.site().lang.clone();
+        let data = data_fields::data(self.doc.site(), self.doc.open_page(), &path);
         let facts = Facts {
             element: &element,
             breakpoints: &breakpoints,
@@ -340,6 +351,7 @@ impl App {
             sealed_flows: &sealed_flows,
             island_scripts: (self.doc.site().profile != webcraft_model::Profile::Onion).then_some(self.doc.site().island_scripts),
             lang: &lang,
+            data: Some(&data),
         };
         let mode = self.canvas_mode();
         let mut rating_lines = self.element_rating_lines(&path);
@@ -425,6 +437,17 @@ impl App {
             };
             return;
         }
+        if let PageEdit::Item(item) = edit {
+            let done = match &item {
+                Some(name) => tf("The page shows one row of {name}: a link to a row opens it.", &[("name", name)]),
+                None => tr("The page is an ordinary page.").to_owned(),
+            };
+            self.status = match self.apply(Command::SetPageItem { index, item }) {
+                Ok(()) => done,
+                Err(why) => format!("{} {why}", tr("Couldn't change the page:")),
+            };
+            return;
+        }
         let Some(code) = self.doc.open_page().map(|page| page.code.clone()) else { return };
         match (edit, code) {
             // Asks first: the code is the person's work.
@@ -445,7 +468,7 @@ impl App {
                 let base = old.source.clone();
                 self.set_page_code(index, Some(PageCode { syntax: old.syntax, source }), Some(base), Some(group));
             }
-            (PageEdit::Source(..), None) | (PageEdit::Access(_), _) => {}
+            (PageEdit::Source(..), None) | (PageEdit::Access(_) | PageEdit::Item(_), _) => {}
         }
     }
 
@@ -553,6 +576,7 @@ impl App {
             sealed_flows: &[],
             island_scripts: None,
             lang: "",
+            data: None,
         };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
@@ -708,6 +732,7 @@ pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: 
         sealed_flows: &[],
         island_scripts: None,
         lang: "",
+        data: None,
     };
     let padding = match facts.layout() {
         Layout::Stack(s) => Some(s.padding),
@@ -739,6 +764,7 @@ pub(crate) fn size_command(
         sealed_flows: &[],
         island_scripts: None,
         lang: "",
+        data: None,
     };
     match change {
         SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
@@ -971,11 +997,15 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         let island = matches!(element.tag, Tag::Island { .. });
         // A code island is never chosen as a tag and never turns into another: its box lists only itself.
         let video = matches!(element.tag, Tag::Video { .. });
+        // Nor is a part that shows the site's data: what it shows is chosen under it.
+        let data = tags::data_name(&element.tag);
         let entries = if island {
             vec![(tags::island_name(), element.tag.clone())]
         } else if video {
             // A video is never chosen as a tag and never turns into another: its box lists only itself.
             vec![(tags::video_name(), element.tag.clone())]
+        } else if let Some(name) = data {
+            vec![(name, element.tag.clone())]
         } else {
             tags::all(facts.open_slug)
         };
@@ -986,7 +1016,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
             .enumerate()
             .map(|(i, (label, _))| {
                 let entry = craft_ui::contract::Entry::new(i, (*label).to_owned());
-                match facts.tag_fits.get(i).filter(|_| !island && !video).and_then(|answer| answer.as_ref().err()) {
+                match facts.tag_fits.get(i).filter(|_| !island && !video && data.is_none()).and_then(|answer| answer.as_ref().err()) {
                     Some(why) => entry.enabled(false).disabled_reason(why.clone()),
                     None => entry,
                 }
@@ -1026,6 +1056,9 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 | Tag::Markdown { .. }
                 | Tag::Media { .. }
                 | Tag::Carousel
+                | Tag::Hole { .. }
+                | Tag::Total { .. }
+                | Tag::MonthGrid { .. }
         ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -1073,6 +1106,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
             Tag::Form { .. } | Tag::Label { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } => {
                 form_fields::fields(ui, state, facts, edits)
             }
+            Tag::Hole { .. } | Tag::Total { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. } => data_fields::fields(ui, state, facts, edits),
             Tag::Th { scope } => {
                 let heads = [tr("A column"), tr("A row")];
                 let selected = usize::from(*scope == Scope::Row);
@@ -1217,6 +1251,7 @@ impl App {
             sealed_flows: &[],
             island_scripts: None,
             lang: "",
+            data: None,
         };
         let mut edits = Vec::new();
         let state = &mut self.props;
@@ -1281,7 +1316,8 @@ fn page_access_group(ui: &mut Ui, page: &PageFacts, edits: &mut Vec<PageEdit>) {
         let list = crate::pick::entries(&page.who);
         let picked = ui
             .add_enabled_ui(page.signing_in, |ui| {
-                let (response, picked) = crate::pick::Pick::new("webcraft-page-access", tr("Who may see this page"), &list, page.who_at).show(ui);
+                let (response, picked) =
+                    crate::pick::Pick::new("webcraft-page-access", tr("Who may see this page"), &list, page.who_at).headed().show(ui);
                 let _ = response.tip(tr("Chooses who may open this page: everyone, or only people who sign in."));
                 picked
             })
@@ -1291,6 +1327,14 @@ fn page_access_group(ui: &mut Ui, page: &PageFacts, edits: &mut Vec<PageEdit>) {
         }
         if let Some(selected) = picked {
             edits.push(PageEdit::Access(selected));
+        }
+        if !page.shown.is_empty() || page.item.is_some() {
+            let mut entries = vec![(tr("Nothing: an ordinary page").to_owned(), None)];
+            entries.extend(page.shown.iter().map(|name| (name.clone(), Some(name.clone()))));
+            let tip = tr("Makes this the page that each row of a collection opens on, with that row's values.");
+            if let Some(item) = data_fields::choose(ui, "webcraft-page-item", tr("Shows one row of"), tip, entries, &page.item) {
+                edits.push(PageEdit::Item(item));
+            }
         }
     });
 }
@@ -1366,10 +1410,21 @@ fn alt_fields(ui: &mut Ui, state: &mut PropertiesState, alt: &Alt, edits: &mut V
 }
 
 fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &Href, edits: &mut Vec<Edit>) {
-    let answers = [tr("A page of this site"), tr("An address")];
-    let selected = usize::from(!matches!(href, Href::Page(_)));
-    if let Some(picked) = radios(ui, tr("Goes to"), tr("Says whether the link goes to a page of this site or to an address."), &answers, selected) {
-        edits.push(Edit::Href(if picked == 0 { Href::Page(facts.open_slug.to_owned()) } else { Href::Url(String::new()) }));
+    let first = |links: Option<Vec<(String, Href)>>| links.and_then(|l| l.into_iter().next()).map(|(_, href)| href);
+    // Each kind of place it can go, with where a link of that kind first goes. The two that the site's data fills in are there when it has some.
+    let mut kinds = vec![(tr("A page of this site"), Href::Page(facts.open_slug.to_owned())), (tr("An address"), Href::Url(String::new()))];
+    let data = [
+        (tr("The page of one row"), first(facts.data.map(data_fields::Data::row_links))),
+        (tr("An address that a row holds"), first(facts.data.map(data_fields::address_links))),
+    ];
+    kinds.extend(data.into_iter().filter_map(|(words, first)| Some((words, first?))));
+    let same = |a: &Href| std::mem::discriminant(a) == std::mem::discriminant(href);
+    let selected = kinds.iter().position(|(_, first)| same(first)).unwrap_or(kinds.len());
+    let answers: Vec<&str> = kinds.iter().map(|(words, _)| *words).collect();
+    if let Some(picked) = radios(ui, tr("Goes to"), tr("Says whether the link goes to a page of this site or to an address."), &answers, selected)
+        && let Some((_, to)) = kinds.get(picked)
+    {
+        edits.push(Edit::Href(to.clone()));
     }
     match href {
         Href::Page(slug) => {
@@ -1389,9 +1444,11 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
                 edits.push(Edit::Href(Href::Page((*page).to_owned())));
             }
         }
-        // A link that `serve` fills in from a hole is made in the data slice's panel (WC-28c); here it is only named.
-        Href::Hole(name) => note(ui, &format!("{} {name}", tr("The address comes from the site's data:"))),
-        Href::Row { page: to, .. } => note(ui, &format!("{} {to}", tr("The link goes to one row, on the page"))),
+        Href::Hole(_) | Href::Row { .. } => {
+            if let Some(to) = facts.data.and_then(|data| data_fields::link_choice(ui, data, href)) {
+                edits.push(Edit::Href(to));
+            }
+        }
         Href::Url(url) => {
             let typed = text_on_leave(state, ui, "url", tr("Address"), url, true);
             if let Some(text) = typed.commit {

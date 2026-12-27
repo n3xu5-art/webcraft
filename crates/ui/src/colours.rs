@@ -124,9 +124,10 @@ pub(crate) fn paint_picker(ui: &mut Ui, state: &mut PickerState, picker: &Picker
     // assistive technology alike.
     let custom = if selected == custom_at { value } else { tr("Custom colour").to_owned() };
     list.push(craft_ui::contract::Entry::new(custom_at, custom));
+    ui.label(label);
     ui.horizontal_wrapped(|ui| {
         swatch(ui, current.and_then(|p| site.paint(p, mode)));
-        let (response, picked) = crate::pick::Pick::new(("webcraft-paint", key), label, &list, selected).show(ui);
+        let (response, picked) = crate::pick::Pick::new(("webcraft-paint", key), label, &list, selected).headed().show(ui);
         let _ = response.tip(tr("Chooses one of the site\'s colours, or a custom colour."));
         let mut focus_hex = false;
         if let Some(at) = picked {

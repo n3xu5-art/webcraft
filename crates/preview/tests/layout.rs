@@ -535,3 +535,34 @@ fn a_carousel_shows_its_bar_and_its_first_slide_and_never_its_label() {
     assert!(first.y >= bar.y + bar.h, "the first slide is under the bar");
     assert!(placed.iter().all(|p| p.path != [0, 1] && p.path != [0, 2]), "the other slides have no box");
 }
+
+/// "Phone: " and its value, 16 px type: a browser runs the one on from the other, and a heading's words are still a block.
+#[test]
+fn a_value_stands_after_its_words_and_wraps_when_there_is_no_room() {
+    let hole = || Element::new(Tag::Hole { name: "phone".into(), needed: false, when: None }, "Phone").with_text("0123456789");
+    let line = Element::new(Tag::P, "Line").with_text("Phone: ").with_children(vec![hole()]);
+    let body = [line.clone(), Element::new(Tag::Div, "Box").with_children(vec![hole(), Element::new(Tag::P, "Note").with_text("Note")])];
+    let place = |width: f64| webcraft_preview::layout_body(&body, "index", &[], width, &FixedMeasure).expect("lays out");
+    let wide = place(400.0);
+    assert_eq!((at(&wide, &[0, 0]).x, at(&wide, &[0, 0]).y, at(&wide, &[0, 0]).w), (56.0, 0.0, 80.0), "after seven letters of 8 px");
+    let link = Element::new(Tag::A { href: webcraft_model::Href::Url("/".into()) }, "Link").with_children(vec![hole()]);
+    let linked = [Element::new(Tag::P, "Line").with_text("Phone: ").with_children(vec![link])];
+    let linked = webcraft_preview::layout_body(&linked, "index", &[], 400.0, &FixedMeasure).expect("lays out");
+    assert_eq!((at(&linked, &[0, 0]).x, at(&linked, &[0, 0]).w), (56.0, 80.0), "a link that holds the value, as it does");
+    let narrow = place(100.0);
+    assert_eq!((at(&narrow, &[0, 0]).x, at(&narrow, &[0, 0]).y > 0.0), (0.0, true), "on the next line");
+    assert!(at(&wide, &[1, 1]).y > at(&wide, &[1, 0]).y, "beside a paragraph it is a block of its own");
+}
+
+/// 16 px type: "Send" is 32 wide, with 18 px of room and a 2 px border on each side, and 12 px and 2 above and below a line.
+#[test]
+fn every_button_has_the_room_the_export_gives_it() {
+    let line = 16.0 * webcraft_style::LINE_HEIGHT;
+    for tag in [Tag::Submit, Tag::Button, Tag::SignOut] {
+        let body = [Element::new(tag.clone(), "Send").with_text("Send")];
+        let placed = webcraft_preview::layout_body(&body, "index", &[], 400.0, &FixedMeasure).expect("lays out");
+        let button = at(&placed, &[0]);
+        assert_eq!(button.w, 72.0, "{tag:?}");
+        assert!((button.h - (line + 28.0)).abs() < 0.01, "{tag:?}: {}", button.h);
+    }
+}

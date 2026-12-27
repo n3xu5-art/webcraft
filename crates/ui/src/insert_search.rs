@@ -21,6 +21,8 @@ enum Pick {
     Dialog(&'static str),
     /// A part that pages share, by its place in `InsertDialog::shared`.
     Shared(usize),
+    /// Something that shows the site's data (WC-28c), by its place in `InsertDialog::data`.
+    Data(usize),
 }
 
 /// The search list, while it is open.
@@ -32,6 +34,8 @@ pub(crate) struct InsertDialog {
     rows: Vec<(String, &'static str, Pick)>,
     /// The shared parts among them, by name.
     shared: Vec<String>,
+    /// What shows the site's data among them: its words and what is added.
+    data: Vec<(String, webcraft_model::Element)>,
 }
 
 /// The rows `text` matches: by words or group.
@@ -62,7 +66,9 @@ impl App {
         }
         let shared = self.shared_parts_that_fit();
         rows.extend(shared.iter().enumerate().map(|(index, name)| (name.clone(), tr("Shared parts"), Pick::Shared(index))));
-        self.insert_dialog = Some(InsertDialog { text: String::new(), active: 0, fresh: true, rows, shared });
+        let data = self.data_that_fits();
+        rows.extend(data.iter().enumerate().map(|(index, (words, _))| (words.clone(), tr("Site data"), Pick::Data(index))));
+        self.insert_dialog = Some(InsertDialog { text: String::new(), active: 0, fresh: true, rows, shared, data });
     }
 
     /// The list, while it is open.
@@ -147,6 +153,11 @@ impl App {
                 match pick {
                     Pick::Item(index) => self.insert_item(index),
                     Pick::Shared(index) => self.insert_shared_part(dialog.shared.get(index).map_or("", String::as_str)),
+                    Pick::Data(index) => {
+                        if let Some((words, element)) = dialog.data.get(index).cloned() {
+                            self.insert_element(element, &words);
+                        }
+                    }
                     Pick::Dialog(commands::INSERT_WIDGET) => self.open_widget_dialog(),
                     Pick::Dialog(commands::INSERT_BOX) => self.open_box_dialog(),
                     Pick::Dialog(_) => self.open_island_dialog(),

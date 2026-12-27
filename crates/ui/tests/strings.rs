@@ -10,6 +10,14 @@ use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
 const NOT_SHOWN: &[(&str, &str)] = &[
+    // Pages that show data (WC-28c).
+    ("collection/shown-to", "an egui id key"),
+    ("value", "the layer tree's tag column for a value of the site's data, beside the HTML element names"),
+    ("total", "the layer tree's tag column for a total, beside the HTML element names"),
+    ("rows", "the layer tree's tag column for a repeat, beside the HTML element names"),
+    ("month", "the layer tree's tag column for a month grid, beside the HTML element names"),
+    ("webcraft-page-item", "egui id"),
+    ("who", "a placeholder's name in a sentence"),
     // Parts that pages share (WC-39).
     ("{label} ({})", "format template of a layer's name and a tr(…) word"),
     ("part", "the key of a text field"),
@@ -521,7 +529,6 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("figcaption", "HTML element name"),
     ("blockquote", "HTML element name"),
     ("code", "HTML element name, as the layer tree shows a code island before its layer name"),
-    ("span", "HTML element name"),
     ("table", "HTML element name"),
     ("caption", "HTML element name"),
     ("thead", "HTML element name"),

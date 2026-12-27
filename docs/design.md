@@ -2115,7 +2115,7 @@ that carries values: an order's code, or where to pay. Both are one idea, **a pa
   - `serve` refuses a site with data pages until WC-28b.
 - **WC-28b, `serve` renders:** repeats, item pages and filled answers, with the escaping and the limits. The strongest model reviews
   the renderer.
-- **WC-28c, in the editor:** the sample rows, the hole chips, and the Properties choices.
+- **WC-28c, in the editor (built 2026-12-25):** §24.4.
 - **WC-28d, across services:** forwarding a page to the service that owns its data.
 
 ### 24.3 Rows and parts for one person (built 2026-12-25 with the marketplace)
@@ -2134,7 +2134,31 @@ A row that belongs to another, such as a step of an order, isn't covered: it is 
 all hold. It decides what is **drawn**, never what is allowed: the button that isn't there has a flow behind it that refuses all the same, and the tests ask it to. A page
 for anyone can't ask who is reading it yet, since such a page doesn't look at the session at all.
 
-The editor shows both as words and can't set either yet: they are written in the file, or by an agent.
+The editor sets both (§24.4), apart from more than one field, or a role beside them, on one collection, which it shows as words.
+
+### 24.4 In the editor (WC-28c, built 2026-12-25)
+
+- **Decided: the canvas shows a page with data in it, not its gaps.** A hole holds an example of its field's kind ("May 12, 2027", "name@example.org",
+  the field's own name for a text, the first options of a choice), a repeat has three rows, a month grid a month with two entries, a total a number.
+  A thin dashed edge marks each, and its node says "Shown with an example". The examples are never in the document, the file or an export.
+- **What repeats is a picture.** The second and third rows, and the days of a month, are drawn and have no node: a screen reader hears the row once, as
+  the document has it. A click on any of them selects what every row is made from, since that is what a change is a change of.
+- **Values stand on the line of their words.** An element that holds values, links and words and nothing else is laid out as one line that
+  wraps, as a browser runs them on. Other links in normal flow are as they were (`docs/guide/pages-and-canvas.md`).
+- **Added from Insert…, each with its data:** "Rows of contacts", "How many contacts there are", "A month of deals", and inside a repeat or on a
+  row's page, "Value: name". Rows come with the first text field, as a link when a page shows one row of the collection. Only what the document takes
+  where the selection is gets listed, as for everything else there. They are not on the Insert menu or in the Tag box, which have no data to name.
+- **Chosen in Properties, never typed:** the collection, which rows (a choice's value, yes or no, late, mine, the one this page shows, or found by a
+  search box on the page, and as many conditions as it takes), the order, the months, how many, the words for none, what a total adds up, what a value
+  shows, where a row's link goes, what a field starts with, and a choice list's rows. The page has "Shows one row of". What only a file can say, such as
+  a day some days from now, is listed as "As the site file says" and kept until another is chosen.
+- **Who may see the rows is chosen in the Backend area,** on the collection: "Pages may show its rows to". It starts at nobody. It is the
+  designer's command (§24.1), so the window has it and no agent does.
+- **What is for one person** (§24.3) is a choice too: a collection's rows for whoever one of its fields names, and a value that stands for no words but
+  shows the part it is in only when it is this, isn't, or is whoever is signed in. A new list of such rows starts with only the reader's own, since
+  the model takes no other.
+- **Still only in the file:** a page's inputs and the values a flow's answer gives them, a feed, the site's time zone, an image whose source is a value, and
+  the nodes' filters in a flow.
 
 ## 25. Schedules (WC-32, designed and built 2026-12-11 by C)
 
@@ -3470,7 +3494,7 @@ have no licence, and the calendar's has no standard licence and is written for o
   - **#206f2, the entry (built 2026-12-23):**
     - `events-calendar` in the catalogue: a section with its heading, the month grid, and the same events listed by month. It is
       an element entry, as `carousel` is, so `element_id` gives it for a month grid. The editor can't place pages that show data
-      yet (WC-28c), so it isn't on the Insert menu; that waits for WC-28c.
+      yet (WC-28c), so it isn't on the Insert menu. Since WC-28c, Insert… offers a month of any collection with a day in each row (§24.4).
     - **Rating a page `serve` fills.** A fixture whose page shows data gets a sample `events` collection and its item page.
       Its pages are written by the export's writer for filled pages, from the tree `serve` builds, with five fixed events,
       UTC, and no day marked today, so the hash holds. That is the same writer, escaping and month layout as `serve`
@@ -3664,7 +3688,7 @@ hundreds of languages; this section takes the ones that do something for a websi
       site's name.
     - A date is the start of its day in the site's zone, and a date and time keeps its stored offset. A row with no date is left
       out. The feed reads every row unless the operator's `pages.rows` limits it.
-    - The editor's control waits for WC-28c, with the other data-page settings.
+    - The editor has no control for it yet (§24.3).
     - Found while building it: an optional date-and-time field's SQL check refused NULL, so the field could never be left empty.
       The check now allows NULL. A database made before the fix keeps the old check, since `0001_init.sql` runs once.
 - **A podcast is RSS 2.0,** because podcast apps and directories read RSS. It has one enclosure an episode, an audio file of the
@@ -3814,11 +3838,10 @@ contacts, writes down each call, and follows deals to an answer.
 
 In the order it hurts. "Where" is the layer that has to learn it. Numbers 3, 4, 5 and 7 were WC-38b's, 1, 2 and 6 were WC-38c's, 8 and
 9 were WC-38d's, 10 and 11 were WC-38e's, 12 and 13 were WC-38f's, 14
-was WC-38g's, and 15, one header for every page, was WC-39's (§40); all of them are built.
+was WC-38g's, 15, one header for every page, was WC-39's (§40), and 16, making such pages in the editor, was WC-28c's (§24.4); all of them are built.
 
 | # | Missing | What it means in the CRM today | Where | Slice |
 |---|---|---|---|---|
-| 16 | Making data pages in the editor | The file and agents can make them; the window can't yet | editor | WC-28c |
 | 17 | Rows to begin with | A sample opens empty | the command line | WC-38h |
 
 ### 39.7 Slices

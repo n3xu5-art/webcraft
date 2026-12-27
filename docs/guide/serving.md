@@ -180,6 +180,7 @@ you sealed them still holds them: start a new one.
 
 A page with holes, repeats or an item (WC-28, `docs/design.md` §24) is filled by `serve` for each request, on the server, as plain HTML: no
 script runs, so it works without JavaScript and under the onion profile. A static export can't fill it; `check` says so.
+[Pages and the canvas](pages-and-canvas.md#pages-that-show-data) says how to make one in the window; this is what each part does.
 
 - **Who sees it.** A page is gated like any page. The model also refuses a site whose page is less strict than the collection it shows (the
   collection's `shown_to`, a designer's choice), and `serve` checks that again on every request: a page that fails is a 500 and one log line.
@@ -257,7 +258,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
     `media/one.mp3` or `media/one.vtt`. An episode needs an audio file that is really there. A row whose file is missing, isn't
     audio, or is outside `media/` is left out, and the log says how many were. `serve` sends a `media/` file while a row of a
     podcast names it, with ranges for seeking, and no other file of the folder.
-  - The editor has no control for it yet; it comes with the editor's part of data pages (WC-28c).
+  - The editor has no control for it yet.
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
 - **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A date is written as people write it in the
   site's language (`January 8, 2027`), and a date and time on the clock of the site's `timeZone`, in a `time` element whose `datetime` is the

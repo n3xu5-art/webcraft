@@ -202,27 +202,38 @@ struct Entry {
 /// document order. The body is a block `width` wide; each element's style is resolved at this width.
 pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureText) -> Result<Vec<Placed>, PreviewError> {
     let p = site.pages.get(page).ok_or(PreviewError::NoSuchPage(page))?;
+    layout_body(&p.body, &p.slug, &site.breakpoints, width, measure)
+}
+
+/// [`layout_page`] for a body that isn't in a site as it stands, such as one with sample rows in it. `slug` names the page in an error.
+pub fn layout_body(
+    body: &[Element],
+    slug: &str,
+    breakpoints: &[Breakpoint],
+    width: f64,
+    measure: &dyn MeasureText,
+) -> Result<Vec<Placed>, PreviewError> {
     let width = number(width, "the width").map_err(PreviewError::Style)?;
-    for b in &site.breakpoints {
+    for b in breakpoints {
         number(b.min_width, "a breakpoint's width").map_err(PreviewError::Style)?;
     }
-    let mut bps: Vec<Breakpoint> = site.breakpoints.clone();
+    let mut bps: Vec<Breakpoint> = breakpoints.to_vec();
     bps.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
     let upto: Vec<Breakpoint> = bps.into_iter().filter(|b| b.min_width <= width).collect();
 
-    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new(), in_nav: false };
+    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug, out: Vec::new(), in_nav: false };
     build.tree.disable_rounding();
-    let mut kids = Vec::with_capacity(p.body.len());
-    for (i, el) in p.body.iter().enumerate() {
+    let mut kids = Vec::with_capacity(body.len());
+    for (i, el) in body.iter().enumerate() {
         kids.push(build.element(el, vec![i], None, None, 16.0, 1)?);
     }
     let body_style = TStyle { display: TDisplay::Block, size: TSize { width: length(width), height: auto() }, ..TStyle::default() };
-    let body = build.tree.new_with_children(body_style, &kids).map_err(layout_err)?;
+    let root = build.tree.new_with_children(body_style, &kids).map_err(layout_err)?;
 
     let available = TSize { width: AvailableSpace::Definite(width as f32), height: AvailableSpace::MaxContent };
     build
         .tree
-        .compute_layout_with_measure(body, available, |inputs, _, leaf, style| {
+        .compute_layout_with_measure(root, available, |inputs, _, leaf, style| {
             compute_leaf_layout(inputs, style, |_, _| 0.0, |known, space| leaf_size(measure, leaf, known, space))
         })
         .map_err(layout_err)?;
@@ -311,6 +322,12 @@ impl<'a> Build<'a> {
         let resolved =
             resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout, is_replaced(&el.tag)).map_err(PreviewError::Style)?;
         let mut style = taffy_style(&resolved, matches!(el.tag, Tag::Ul | Tag::Ol) && !self.in_nav);
+        if resolved.display == Display::Block && in_a_line(el) {
+            // A browser runs these on from the text and from each other, as wide as their own words.
+            style.display = TDisplay::Flex;
+            style.flex_wrap = FlexWrap::Wrap;
+            style.align_items = AlignItems::BASELINE;
+        }
         if island && resolved.height == Size::Auto {
             // Nothing to measure: the box is as tall as the canvas draws a piece of code.
             style.size.height = length(ISLAND_HEIGHT);
@@ -330,14 +347,15 @@ impl<'a> Build<'a> {
         // Outside a stack or a grid nothing stretches a control (the browser draws it inline), so its box is its own size.
         let in_flow = !matches!(parent_layout, Some(Layout::Stack(_) | Layout::Grid(_)));
         // As with a list's indent, any padding of the designer's replaces the browser's own for a button.
-        let browser_padding = el.tag == Tag::Submit && resolved.padding.iter().all(|v| *v <= 0.0);
+        let button = matches!(el.tag, Tag::Submit | Tag::Button | Tag::SignOut);
+        let browser_padding = button && resolved.padding.iter().all(|v| *v <= 0.0);
         if browser_padding {
             let [block, inline] = BUTTON_PADDING.map(|v| v as f32);
             style.padding = TRect { top: length(block), right: length(inline), bottom: length(block), left: length(inline) };
             style.border =
                 TRect { top: length(BUTTON_BORDER), right: length(BUTTON_BORDER), bottom: length(BUTTON_BORDER), left: length(BUTTON_BORDER) };
         }
-        if let (Tag::Submit, true, Size::Auto, true, Some(text)) = (&el.tag, in_flow, resolved.width, el.children.is_empty(), &el.text) {
+        if let (true, true, Size::Auto, true, Some(text)) = (button, in_flow, resolved.width, el.children.is_empty(), &el.text) {
             // A button in flow is as wide as its words; taffy's block layout would stretch it across its parent.
             let (w, _) = self.measure.measure(text, font_size, None);
             let edges =
@@ -405,6 +423,13 @@ impl<'a> Build<'a> {
         self.tree.set_children(node, &kids).map_err(layout_err)?;
         Ok(node)
     }
+}
+
+/// Whether `el` holds values of the site's data, with or without words and links beside them, and nothing that starts a line of its own.
+fn in_a_line(el: &Element) -> bool {
+    let value = |c: &Element| matches!(c.tag, Tag::Hole { .. } | Tag::Total { .. });
+    let link = |c: &Element| matches!(c.tag, Tag::A { .. });
+    el.children.iter().any(|c| value(c) || link(c) && c.children.iter().any(value)) && el.children.iter().all(|c| value(c) || link(c))
 }
 
 /// The taffy size of a leaf: its known size, else what it measures (an image's default size).

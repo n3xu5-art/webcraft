@@ -181,7 +181,22 @@ pub fn kind_name(tag: &Tag) -> Option<&'static str> {
     if matches!(tag, Tag::Video { .. }) {
         return Some(video_name());
     }
+    if let Some(name) = data_name(tag) {
+        return Some(name);
+    }
     all("").into_iter().find(|(_, t)| same_kind(t, tag)).map(|(name, _)| name)
+}
+
+/// What an element that shows the site's data is called (WC-28c). It is never one of the tags Insert or the Tag box offers, since it needs to say
+/// which data: Insert… lists each with its own.
+pub fn data_name(tag: &Tag) -> Option<&'static str> {
+    match tag {
+        Tag::Hole { .. } => Some(tr("Value")),
+        Tag::Total { .. } => Some(tr("Total")),
+        Tag::Repeat { .. } => Some(tr("Rows")),
+        Tag::MonthGrid { .. } => Some(tr("Month")),
+        _ => None,
+    }
 }
 
 /// What a video from another party is called; it is never one of the tags Insert or the Tag box offers.
@@ -249,6 +264,7 @@ pub fn is_container(tag: &Tag) -> bool {
             | Tag::Tr
             | Tag::Details
             | Tag::Carousel
+            | Tag::Repeat { .. }
             | Tag::Form { .. }
             | Tag::Select { .. }
     )

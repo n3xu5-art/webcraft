@@ -2,7 +2,7 @@
 //! §3), drawn with egui's painter, with a handle on its right edge that is also a slider, and a
 //! node for assistive technology per element.
 //!
-//! The boxes come from `webcraft_preview::layout_page`, once per change of document, revision,
+//! The boxes come from `webcraft_preview::layout_body`, once per change of document, revision,
 //! page or width, and are kept in [`CanvasState`]. What a box draws (its text, colours and font
 //! size) is read from the element when the page is laid out, not on every frame.
 
@@ -16,8 +16,8 @@ use egui::{
 };
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Alt, Breakpoint, Colour, Element, InputKind, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
-use webcraft_preview::{Placed, layout_page};
-use webcraft_style::LINE_HEIGHT;
+use webcraft_preview::{Placed, layout_body};
+use webcraft_style::{FIELD_PADDING, LINE_HEIGHT};
 
 use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
@@ -28,8 +28,11 @@ use crate::tree::Shift;
 use crate::{App, tags, tr};
 
 mod moving;
+mod sample;
 mod sizing;
 mod text;
+
+pub(crate) use sample::said;
 
 pub(crate) use moving::Moving;
 pub(crate) use sizing::Sizing;
@@ -187,6 +190,11 @@ struct Item {
     name: String,
     /// `None` for a decorative image: it has no node for assistive technology.
     node: Option<Node>,
+    /// An example that repeats another, or that the document has nothing for ([`sample`]): it is drawn, and a click on it is a click on what it
+    /// stands for. It has no node either, since three of a thing would be read out where the page has one.
+    again: bool,
+    /// Holds examples: a dashed edge says so.
+    example: bool,
     /// A drawing (a `Free` element), and the rectangle a drawn child was drawn at.
     free: bool,
     drawn: Option<Drawn>,
@@ -226,6 +234,8 @@ enum Content {
     Field {
         text: Option<String>,
         hint: bool,
+        /// Several lines, from the top; one line stands in the middle.
+        lines: bool,
     },
     /// A checkbox (square) or a radio button (round).
     Mark {
@@ -233,8 +243,12 @@ enum Content {
     },
     /// A list of choices: the first choice, which is the one shown, and an arrow.
     Choice(Option<String>),
-    /// A button: a grey face with its words.
-    Button(Option<String>),
+    /// A button: its words in their own colour, on a grey face unless it has a background.
+    Button {
+        words: Option<String>,
+        ink: Color32,
+        bare: bool,
+    },
     /// A carousel (§36.3): the bar its script adds, "Previous slide" and "Next slide", and which slide shows, "1 of 3". The first
     /// slide is laid out under it; the others are in the layers list.
     Carousel {
@@ -250,13 +264,10 @@ const BUTTON_FACE: Color32 = Color32::from_gray(239);
 const HINT: Color32 = Color32::from_gray(117);
 
 /// What a field shows: its starting value, else its hint, which is drawn grey.
-fn field_content(value: Option<&String>, placeholder: Option<&String>) -> Content {
+fn field_content(value: Option<&String>, placeholder: Option<&String>, lines: bool) -> Content {
     let shown = |t: &&String| !t.is_empty();
-    match (value.filter(shown), placeholder.filter(shown)) {
-        (Some(v), _) => Content::Field { text: Some(v.clone()), hint: false },
-        (None, Some(p)) => Content::Field { text: Some(p.clone()), hint: true },
-        (None, None) => Content::Field { text: None, hint: false },
-    }
+    let value = value.filter(shown);
+    Content::Field { text: value.or(placeholder.filter(shown)).cloned(), hint: value.is_none(), lines }
 }
 
 /// What the person did in one frame, applied once the page is drawn.
@@ -365,19 +376,27 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode
 }
 
 fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
-    let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
+    let sampled = sample::sampled(site, page);
+    let body = sampled.as_ref().map_or(&page.body, |s| &s.body);
+    let placed = layout_body(body, &page.slug, &site.breakpoints, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let mut inherited = HashMap::new();
     let text = resolve(site, Some(&site.theme.text), mode).unwrap_or(Color32::BLACK);
     let page_colour = resolve(site, Some(&site.theme.page), mode).unwrap_or(Color32::WHITE);
-    colours(site, mode, &page.body, &mut Vec::new(), text, &mut inherited);
+    colours(site, mode, body, &mut Vec::new(), text, &mut inherited);
 
     let mut height: f64 = 0.0;
     let mut items = Vec::with_capacity(placed.len());
-    for placed in placed {
-        let (Some(element), Some(from)) = (element_at(&page.body, &placed.path), inherited.get(&placed.path)) else { continue };
+    for mut placed in placed {
+        let (Some(element), Some(from)) = (element_at(body, &placed.path), inherited.get(&placed.path)) else { continue };
         height = height.max(placed.y + placed.h);
-        let kind = tags::kind_name(&element.tag).unwrap_or("");
+        let mut again = false;
+        if let Some((path, another)) = sampled.as_ref().and_then(|s| s.original(&placed.path)) {
+            (placed.path, again) = (path, another);
+        }
+        // What it is called is the document's word for it: an example of a month is drawn as boxes.
+        let own = element_at(&page.body, &placed.path).unwrap_or(element);
+        let kind = tags::kind_name(&own.tag).unwrap_or("");
         let content = match &element.tag {
             Tag::Island { syntax, .. } => Content::Code(tags::syntax_label(*syntax)),
             Tag::Img { alt, .. } => Content::Image(match alt {
@@ -387,12 +406,18 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
             Tag::Input { kind: InputKind::Hidden, .. } => Content::Nothing,
             Tag::Input { kind: InputKind::Checkbox, .. } => Content::Mark { round: false },
             Tag::Input { kind: InputKind::Radio, .. } => Content::Mark { round: true },
-            Tag::Input { placeholder, value, .. } | Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref()),
+            Tag::Input { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref(), false),
+            Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref(), true),
             Tag::Select { rows, .. } => {
                 let first = element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone());
                 Content::Choice(first.or_else(|| rows.as_ref().map(|r| r.label.clone())))
             }
-            Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
+            // A browser gives a button a grey face and black words unless the designer gave it their own; it doesn't take the words' colour around it.
+            Tag::Submit | Tag::Button | Tag::SignOut => Content::Button {
+                words: element.text.clone().filter(|t| !t.trim().is_empty()),
+                ink: resolve(site, element.style.color.as_ref(), mode).unwrap_or(Color32::BLACK),
+                bare: element.style.background.is_some(),
+            },
             Tag::Carousel => Content::Carousel { slides: element.children.len() },
             Tag::Media { kind, .. } => {
                 Content::Player { video: *kind == webcraft_model::MediaKind::Video, title: element.text.clone().filter(|t| !t.trim().is_empty()) }
@@ -406,8 +431,10 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
         items.push(Item {
             placed,
             kind,
-            name: element.name.clone(),
-            node: node_of(element, kind),
+            name: crate::layers::called(element).to_owned(),
+            node: node_of(own, kind).filter(|_| !again),
+            again,
+            example: !again && matches!(own.tag, Tag::Hole { .. } | Tag::Total { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. }),
             free: element.layout == Layout::Free,
             drawn: element.drawn.clone(),
             color: *from,
@@ -441,6 +468,8 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
                 webcraft_preview::markdown::blocks(text.unwrap_or_default()).iter().map(|b| b.text()).filter(|t| !t.trim().is_empty()).collect();
             if words.is_empty() { name.unwrap_or(kind).to_owned() } else { words.join(" ") }
         }
+        // An example is no value: what is said is what goes there.
+        Tag::Hole { .. } | Tag::Total { .. } => Some(crate::layers::called(element)).filter(|n| !n.is_empty()).unwrap_or(kind).to_owned(),
         _ => text.or(alt).or(name).unwrap_or(kind).to_owned(),
     };
     let (role, level) = match &element.tag {
@@ -505,6 +534,8 @@ pub(crate) fn describe(element: &Element) -> String {
 /// The element after (`forward`) or before the selected one in document order, wrapping. With
 /// nothing selected, the first or the last.
 fn step(items: &[Item], selected: Option<&ElementPath>, forward: bool) -> Option<ElementPath> {
+    // Another row of examples is the first one again, and stepping into it would never come out.
+    let items: Vec<&Item> = items.iter().filter(|i| !i.again).collect();
     let count = items.len();
     if count == 0 {
         return None;
@@ -607,7 +638,7 @@ impl App {
     pub(crate) fn placed_boxes(&mut self, ctx: &Context) -> Option<Vec<Placed>> {
         self.refresh_canvas(ctx);
         match self.canvas.laid.as_ref().map(|l| &l.shown) {
-            Some(Ok(page)) => Some(page.items.iter().map(|i| i.placed.clone()).collect()),
+            Some(Ok(page)) => Some(page.items.iter().filter(|i| !i.again).map(|i| i.placed.clone()).collect()),
             _ => None,
         }
     }
@@ -905,7 +936,7 @@ impl App {
         // A drawing is dashed and says so; so is each group a proposal would make, with its name.
         for item in &page.items {
             // A drawn box gets a faint dashed edge, so an empty one can be seen on a white page.
-            if item.drawn.is_some() {
+            if item.drawn.is_some() || item.example {
                 dashed(&painter, rect_of(&item.placed), DRAWN_EDGE);
             }
             let name = groups.iter().find(|(path, _)| *path == item.placed.path).map(|(_, name)| name.as_str());
@@ -1071,7 +1102,7 @@ impl App {
             let description = match (&item.drawn, item.free) {
                 (Some(drawn), _) => Some(format!("{} {}", tr("Drawn at"), drawing::rect_text(drawn))),
                 (None, true) => Some(tr("Not laid out yet").to_owned()),
-                (None, false) => None,
+                (None, false) => item.example.then(|| tr("Shown with an example").to_owned()),
             };
             let description = if self.canvas.locks.contains(&item.placed.path) {
                 Some(match description {
@@ -1221,6 +1252,13 @@ fn bounds(rect: Rect) -> accesskit::Rect {
     accesskit::Rect { x0: rect.min.x.into(), y0: rect.min.y.into(), x1: rect.max.x.into(), y1: rect.max.y.into() }
 }
 
+/// Where the words of a field drawn in `rect` stand: inside the padding the export gives it, from the top or, for one line, in the middle.
+fn in_a_field(rect: Rect, scale: f32, line: f32, lines: bool) -> Rect {
+    let across = FIELD_PADDING as f32 * scale;
+    let down = if lines { across } else { ((rect.height() - line) / 2.0).max(0.0) };
+    rect.shrink2(vec2(across, down))
+}
+
 /// An element's text, or an image's grey box and alt text, in `rect` (already scaled).
 fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, ground: Color32) {
     let size = (item.placed.font_size as f32 * scale).max(1.0);
@@ -1251,22 +1289,16 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
         }
         Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, line, item.color),
         Content::Markdown { blocks, gap } => paint_markdown(painter, item, rect, scale, blocks, *gap),
-        Content::Field { text, hint } => {
+        Content::Field { text, hint, lines } => {
             painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
             painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
             if let Some(text) = text {
-                let inner = rect.shrink2(vec2(3.0 * scale, 2.0 * scale));
+                let inner = in_a_field(rect, scale, line, *lines);
                 let colour = if *hint { HINT } else { Color32::BLACK };
-                paint_text(
-                    &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
-                    text,
-                    inner.min,
-                    inner.width().max(0.0),
-                    size,
-                    line,
-                    colour,
-                    false,
-                );
+                let painter = painter.with_clip_rect(inner.intersect(painter.clip_rect()));
+                // One line runs on past the end of the field, where it is cut.
+                let wrap = if *lines { inner.width().max(0.0) } else { f32::INFINITY };
+                paint_text(&painter, text, inner.min, wrap, size, line, colour, false);
             }
         }
         Content::Mark { round } => {
@@ -1288,7 +1320,8 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             let points = vec![tip + vec2(-arrow, -arrow), tip + vec2(arrow, -arrow), tip];
             painter.add(Shape::convex_polygon(points, Color32::BLACK, Stroke::NONE));
             if let Some(first) = first {
-                let inner = Rect::from_min_max(rect.min + vec2(4.0 * scale, 2.0 * scale), Pos2::new(tip.x - 2.0 * arrow, rect.max.y));
+                let mut inner = in_a_field(rect, scale, line, false);
+                inner.max.x = tip.x - 2.0 * arrow;
                 if inner.is_positive() {
                     paint_text(
                         &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
@@ -1303,11 +1336,13 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
                 }
             }
         }
-        Content::Button(words) => {
-            painter.rect_filled(rect, 2.0 * scale, BUTTON_FACE);
+        Content::Button { words, ink, bare } => {
+            if !bare {
+                painter.rect_filled(rect, 2.0 * scale, BUTTON_FACE);
+            }
             painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
             if let Some(words) = words {
-                paint_laid_out(painter, item, rect, scale, words, size, line, Color32::BLACK);
+                paint_laid_out(painter, item, rect, scale, words, size, line, *ink);
             }
         }
         Content::Player { video, title } => paint_player(painter, rect, scale, *video, title.as_deref(), size, line),
@@ -1542,6 +1577,8 @@ mod tests {
             kind: "",
             name: String::new(),
             node: None,
+            again: false,
+            example: false,
             free: false,
             drawn: None,
             color: Color32::BLACK,

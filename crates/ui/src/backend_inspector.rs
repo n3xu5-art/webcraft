@@ -17,7 +17,7 @@ use crate::App;
 use crate::backend_area::{Pick, kind_index, kind_labels, method_word, node_word, port_word, trigger_index, trigger_labels};
 use crate::services;
 use crate::tips::Tip;
-use crate::tr;
+use crate::{tf, tr};
 
 /// What the inspector is drawing into: the changes it asks for, and what it wants said.
 pub(crate) struct Form<'a> {
@@ -328,7 +328,7 @@ fn fields_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, fields:
 // -------------------------------------------------------------------------------------------
 // What is selected
 
-fn collection_form(form: &mut Form<'_>, ui: &mut Ui, collection: &Collection) {
+fn collection_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, collection: &Collection) {
     group(ui, tr("Collection"), |ui| {
         if let Some(to) = form.text(ui, "collection/name", tr("Collection name"), &collection.name) {
             form.ask(
@@ -337,6 +337,34 @@ fn collection_form(form: &mut Form<'_>, ui: &mut Ui, collection: &Collection) {
             );
         }
         note(ui, &format!("{} {}", collection.fields.len(), tr("fields. Insert in the list adds one.")));
+        // Only the person at the window opens a collection to a page: no agent, file or script has this command (§24.1).
+        let mut who = vec![(tr("Nobody: no page shows them").to_owned(), None)];
+        who.extend(crate::signin::access_entries(site).into_iter().enumerate().map(|(at, words)| (words, Some(crate::signin::access_of(site, at)))));
+        for field in collection.fields.iter().filter(|f| f.kind == FieldKind::Person) {
+            who.push((
+                tf("Whoever its {field} is, each only theirs", &[("field", &field.name)]),
+                Some(Access::Named { fields: vec![field.name.clone()], role: None }),
+            ));
+        }
+        // More than one field, or a role beside them, is said in the file.
+        let at = who.iter().position(|(_, access)| *access == collection.shown_to).unwrap_or_else(|| {
+            who.push((collection.shown_to.as_ref().map(crate::signin::who_words).unwrap_or_default(), collection.shown_to.clone()));
+            who.len().saturating_sub(1)
+        });
+        let words: Vec<String> = who.iter().map(|(words, _)| words.clone()).collect();
+        if let Some(chosen) = form.pick(ui, "collection/shown-to", tr("Pages may show its rows to"), &words, at) {
+            let shown_to = who.into_iter().nth(chosen).and_then(|(_, access)| access);
+            let done = match &shown_to {
+                Some(access) => {
+                    tf("Pages may show the rows of {name} to {who}.", &[("name", &collection.name), ("who", &crate::signin::who_words(access))])
+                }
+                None => tf("No page may show the rows of {name}.", &[("name", &collection.name)]),
+            };
+            form.ask(Command::SetShownTo { collection: collection.name.clone(), shown_to, designer: true }, done);
+        }
+        if collection.shown_to.is_some() {
+            note(ui, tr("Insert… on a page has its rows, how many there are, and on the page of one row each value."));
+        }
     });
 }
 
@@ -1150,7 +1178,7 @@ impl App {
             }
             Pick::Collection(c) => {
                 if let Some(collection) = site.backend.collection(c) {
-                    collection_form(&mut form, ui, collection);
+                    collection_form(&mut form, ui, &site, collection);
                     if services::split(&site) {
                         let (moves, at) = services::collection_moves(&site, c);
                         service_choice(
