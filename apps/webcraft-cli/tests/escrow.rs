@@ -116,11 +116,13 @@ fn without_moneros_program_it_says_so_and_leaves_nothing_behind() {
     let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_webcraft-cli")).env("PATH", "").arg("escrow").args(args).output().expect("runs");
     let place = folder.display().to_string();
     let output = run(&["start", &place]);
+    assert!(!output.status.success() && said(&output).contains("could not start gpg") && !folder.exists(), "{}", said(&output));
+    let output = run(&["start", &place, "--by-hand"]);
     assert!(!output.status.success() && said(&output).contains("monero-wallet-rpc, which comes with Monero's own"), "{}", said(&output));
     assert!(!folder.exists());
     // The real network has no name here, and a private chain is one that a node on this machine says is private.
     assert!(!run(&["start", &place, "--network", "mainnet"]).status.success());
-    let far = run(&["start", &place, "--network", "private", "--node", "192.0.2.1:18081"]);
+    let far = run(&["start", &place, "--by-hand", "--network", "private", "--node", "192.0.2.1:18081"]);
     assert!(said(&far).contains("isn't a private test chain on this machine") && !folder.exists(), "{}", said(&far));
     assert!(said(&run(&["show", &place])).contains("isn't an order's folder"));
 }
@@ -146,7 +148,7 @@ fn an_order_goes_from_three_folders_to_the_seller_and_no_step_can_be_spoiled() {
     let broken = format!("{}QUJD{}", &begun[2][..middle], &begun[2][middle + 4..]);
     for texts in [&begun[..2], &[begun[0].clone(), begun[1].clone(), broken]] {
         let why = three.ask("buyer", "next", &[&three.page(texts)]).expect_err("not that");
-        assert!(why.contains("step 1 needs one message") || why.contains("can't open that message"), "{why}");
+        assert!(why.contains("step 1 needs one message") || why.contains("can't be opened"), "{why}");
     }
     fs::create_dir_all(three.home.join("buyer/making")).expect("left by a machine that stopped");
     for step in 2..=4 {

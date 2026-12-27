@@ -28,8 +28,7 @@ webcraft-strings = { workspace = true }
 # `escrow` (WC-40f) asks Monero's own wallet program, which it starts, over HTTP on this machine.
 ureq = { workspace = true }
 md-5 = { workspace = true }
-# Its first messages are sealed with a key made for the order, and the fingerprints of the three stand in what is signed.
-webcraft-offline = { workspace = true }
+# The fingerprints of the three keys of an order stand in what is signed.
 sha2 = { workspace = true }
 base64 = { workspace = true }
 getrandom = { workspace = true }
@@ -37,6 +36,8 @@ chrono = { workspace = true, features = ["now"] }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# Plays the marketplace that swaps a key in `tests/escrow.rs`. Nothing that ships from here may depend on it: it opens what is sealed.
+webcraft-offline = { workspace = true }
 # `tests/people.rs` seeds a data folder's people (what a served site's sign-in writes) and reads them back: sqlx and tokio are the
 # workspace's own, the ones `webcraft-serve` uses.
 sqlx = { workspace = true }

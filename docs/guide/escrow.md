@@ -12,6 +12,7 @@ Monero's command-line wallet by hand, which the page "What to type, and what to 
 
 - **Monero's own programs.** The helper starts `monero-wallet-rpc`, which comes in the same download as Monero's command-line wallet. Get it from Monero's site and check its signature as
   they explain there. The helper was tried with version 0.18.3.1.
+- **GnuPG,** which most Linux systems have. The helper makes a key for each order with it, and never looks at your own. Without it, all three of you start with `--by-hand` (below).
 - **A node on the test network called stagenet.** Your own is best: `monerod --stagenet`. Another person's works too (`--node ADDRESS:PORT` with `escrow start`), and learns your
   address and when you look.
 - **Your usual test wallet,** made with `monero-wallet-cli --stagenet`. It pays, it is paid, and if you sell or mediate it signs. The helper never touches it.

@@ -4324,8 +4324,9 @@ and said yes, and after someone outside the project has tried to break it.
 
 - **Only the first message gives it away.** Each one's holds a part of that key, and whoever has all three has the key. The later rounds hold public keys only. What the wallets write before a payment, and
   the payment itself, are encrypted by Monero with that same key. So one message is sealed and the rest stay as they are.
-- **Before the first step the three swap keys,** made for the order by the code that makes the offline machine's keys (§28) and sealed to by the code that seals a tip (§27): OpenPGP, Curve25519 and
-  AES-256. The page takes them as one more kind of text. Nobody has to: with `--by-hand` the helper seals nothing, for an order in which someone types into Monero's command-line wallet.
+- **Before the first step the three swap keys,** made for the order, and seal to them with the code that seals a tip (§27): OpenPGP, Curve25519 and AES-256. The page takes them as one more kind of text. Nobody has to: with `--by-hand` the helper seals nothing, for an order in which someone types into Monero's command-line wallet.
+- **GnuPG makes the key and opens what comes.** WebCraft's own code that opens is kept off every machine that is online (§28), CI checks that, and this isn't a reason to change it. The person's own GnuPG keys are
+  never in reach: each call has a folder of its own, which is deleted after it.
 - **The site carries the keys, so it could put its own in one's place,** read the message and pass it on sealed anew. Nobody would see it in the wallet's address. So the mediator and the seller
   sign the address together with a code made from all three keys, and the buyer checks that, which they do before paying anyway. A swapped key gives another code. A test does the swap.
 - **What the site still knows:** the price, who the three are, when each did what, and the payment's number that the buyer leaves. It isn't post-quantum (§27.5).

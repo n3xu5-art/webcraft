@@ -5,6 +5,7 @@
 //! **A step is made in a copy of the one before, and takes its place whole.** So a message that is wrong or a machine that stops costs nothing:
 //! the step before is still there. Test networks only.
 
+mod gnupg;
 mod wallet;
 
 use std::fs;
@@ -18,6 +19,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::EscrowAction;
+use gnupg::Gnupg;
 use wallet::Wallet;
 
 /// The rounds of messages from all three, and the exchange that ends them.
@@ -316,9 +318,8 @@ impl Order {
         if others.iter().any(|w| w.starts_with(LETTER)) {
             return Err("one of the others left a first message that isn't sealed. Either all three use the helper this way, or all start again with `--by-hand`".to_owned());
         }
-        let secret = webcraft_offline::read_secret(&self.sealing("seal.asc").unwrap_or_default(), &self.password).map_err(|e| e.to_string())?;
-        let open = |sealed: String| webcraft_offline::open(&secret, &self.password, sealed.as_bytes()).map_err(|e| e.to_string());
-        unwrapped(&others, SEALED).into_iter().map(open).collect()
+        let (secret, gnupg) = (self.sealing("seal.asc").unwrap_or_default(), Gnupg::new()?);
+        unwrapped(&others, SEALED).into_iter().map(|sealed| gnupg.open(&secret, &self.password, &sealed)).collect()
     }
 
     fn kept(&self, name: &str) -> Option<String> {
@@ -633,9 +634,13 @@ fn start(folder: &Path, network: Network, node: Option<String>, sealed: bool) ->
     write_private(&folder.join("order.json"), &json!({"network": name, "node": node, "password": password, "sealed": sealed}).to_string())?;
     let order = Order::open(folder)?;
     if sealed {
-        let key = webcraft_offline::make_key("An order", &password).map_err(|e| e.to_string())?;
-        write_private(&folder.join("seal.asc"), &key.secret)?;
-        write_private(&folder.join("seal.pub"), &key.public)?;
+        let key = Gnupg::new().and_then(|g| g.make_key(&password));
+        if key.is_err() {
+            let _ = fs::remove_dir_all(folder);
+        }
+        let (secret, public) = key?;
+        write_private(&folder.join("seal.asc"), &secret)?;
+        write_private(&folder.join("seal.pub"), &public)?;
     }
     let made = order.make(1, "create_wallet", |w| w.text("prepare_multisig", json!({"enable_multisig_experimental": true}), "multisig_info"));
     if made.is_err() {
