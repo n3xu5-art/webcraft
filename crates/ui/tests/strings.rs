@@ -616,6 +616,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{key}/of", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/options", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/ref", "format template of tr(…) words, names and ids the person typed"),
+    ("{key}/side", "format template of tr(…) words, names and ids the person typed"),
     ("{} {n}", "format template of tr(…) words, names and ids the person typed"),
     ("{} {n}.{o}", "format template of tr(…) words, names and ids the person typed"),
     ("{} {node}", "format template of tr(…) words, names and ids the person typed"),
