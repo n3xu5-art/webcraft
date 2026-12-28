@@ -252,7 +252,8 @@ fn a_field_starts_from_a_value_of_its_own_or_from_the_sites_data_and_not_from_bo
         }
         vec![form(vec![field(tag)])]
     };
-    for kind in InputKind::ALL {
+    assert!(forms_why(from_data(InputKind::Picture, None)).contains("a picture field starts empty"));
+    for kind in InputKind::ALL.into_iter().filter(|k| *k != InputKind::Picture) {
         // What a radio or checkbox sends is its own; the site's data only says whether it is ticked.
         let sends = matches!(kind, InputKind::Radio | InputKind::Checkbox);
         assert_eq!(forms_ok(&site(from_data(kind, sends.then_some("1")))), Ok(()), "{kind:?}");

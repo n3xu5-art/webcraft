@@ -14,7 +14,7 @@ use std::io::Cursor;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use http_body::Body as _;
@@ -27,7 +27,7 @@ use webcraft_model::{Backend, Field, FieldKind, Flow, NodeKind, SITE_SERVICE};
 use crate::app::{AppState, not_found, respond};
 use crate::auth::Gate;
 use crate::limits::Limits;
-use crate::store::{Match, RowQuery, RowSet, new_id};
+use crate::store::{Db, Match, RowQuery, RowSet, new_id};
 use crate::value::Value;
 
 /// Where a picture is asked for, before its id.
@@ -79,7 +79,7 @@ impl Desk {
 
 /// The body, `None` when it is larger than `most` or says that it is. What is too large is still read, up to four times `most`, and let go: a
 /// browser that is still sending doesn't read the answer, and its reader would see a broken connection instead of the reason.
-pub async fn read(mut body: Body, declared: Option<usize>, most: usize) -> Result<Option<Vec<u8>>, ()> {
+pub async fn read(mut body: Body, declared: Option<usize>, most: usize) -> Result<Option<Bytes>, ()> {
     let mut whole = declared.is_none_or(|n| n <= most).then(Vec::new);
     let mut seen = 0usize;
     while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
@@ -94,7 +94,7 @@ pub async fn read(mut body: Body, declared: Option<usize>, most: usize) -> Resul
             None => {}
         }
     }
-    Ok(whole)
+    Ok(whole.map(Bytes::from))
 }
 
 /// The files of `fields` that are pictures, opened and written anew for `flow`: each is a value, the id it will be kept under.
@@ -102,7 +102,7 @@ pub async fn take(
     desk: &Desk,
     limits: &Limits,
     side: Option<u32>,
-    files: Vec<(&Field, Vec<u8>)>,
+    files: Vec<(&Field, Bytes)>,
 ) -> Result<(BTreeMap<String, Value>, Pictures), (String, Wrong)> {
     let (mut values, mut pictures) = (BTreeMap::new(), Pictures::new());
     let pixels = limits.picture_pixels.unwrap_or(u64::MAX);
@@ -139,12 +139,41 @@ pub fn side_of(backend: &Backend, flow: &Flow) -> Option<u32> {
     sides.filter_map(|f| if let FieldKind::Picture { side } = f.kind { side } else { None }).min()
 }
 
+/// The most scans a JPEG that comes in pieces from coarse to fine is opened with, and one that comes whole. A camera writes about ten and one.
+const SCANS: [usize; 2] = [100, 16];
+
+/// A JPEG up to its end, without what a phone hides after it (a film, a second picture), or `None` for one with so many scans that it was made
+/// to keep the server busy: each can go over every pixel again, and a million fit in a small file. They are counted wherever their mark
+/// stands, even inside another part, so that no two readings of the file give two counts.
+fn one_jpeg(file: &[u8]) -> Option<&[u8]> {
+    let (mut at, mut coarse_to_fine, mut end) = (2, false, file.len());
+    while let Some(found) = file.get(at..).and_then(|rest| rest.windows(2).position(|w| w[0] == 0xFF && !matches!(w[1], 0 | 1 | 0xD0..=0xD8 | 0xFF)))
+    {
+        at += found + 2;
+        match file.get(at - 1..at + 2) {
+            Some([0xD9, ..]) => {
+                end = at;
+                break;
+            }
+            Some([mark, high, low]) => {
+                coarse_to_fine |= *mark == 0xC2;
+                at += usize::from(u16::from_be_bytes([*high, *low]));
+            }
+            _ => break,
+        }
+    }
+    let whole = file.get(..end)?;
+    let scans = whole.windows(2).filter(|w| *w == [0xFF, 0xDA]).count();
+    (scans <= SCANS[usize::from(!coarse_to_fine)]).then_some(whole)
+}
+
 /// The picture in `file`, written anew: turned as its camera said, its longer side at most `side`, and nothing in it but its pixels.
 pub fn anew(file: &[u8], side: Option<u32>, pixels: u64) -> Result<Picture, Wrong> {
     let format = match image::guess_format(file) {
         Ok(f @ (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) => f,
         _ => return Err(Wrong::NotOne),
     };
+    let file = if format == ImageFormat::Jpeg { one_jpeg(file).ok_or(Wrong::NotOne)? } else { file };
     // Room for four samples of a byte for each pixel, the most a photo or a drawing has. Sixteen bits a sample take twice that.
     let room = pixels.saturating_mul(4);
     let mut reader = ImageReader::with_format(Cursor::new(file), format);
@@ -162,25 +191,33 @@ pub fn anew(file: &[u8], side: Option<u32>, pixels: u64) -> Result<Picture, Wron
         image = image.thumbnail(side, side);
     }
     image.apply_orientation(turned);
-    write(&image, format == ImageFormat::Png).ok_or(Wrong::NotOne)
+    write(image, format == ImageFormat::Png).ok_or(Wrong::NotOne)
 }
 
 /// `image` as a JPEG, or as a PNG when a JPEG would lose something: it is clear in places, or it was a PNG and is drawn rather than photographed,
 /// which its own size tells (a photo takes more than a byte a pixel).
-fn write(image: &DynamicImage, was_png: bool) -> Option<Picture> {
+fn write(mut image: DynamicImage, was_png: bool) -> Option<Picture> {
     let (width, height) = (image.width(), image.height());
-    let clear = image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p.0[3] < u8::MAX);
+    // Each step uses up the pixels of the one before, which are most of what this takes.
+    let mut clear = false;
+    if image.color().has_alpha() {
+        let pixels = image.into_rgba8();
+        clear = pixels.pixels().any(|p| p.0[3] < u8::MAX);
+        image = pixels.into();
+    }
+    if !clear {
+        image = image.into_rgb8().into();
+    }
     if clear || was_png {
         let mut bytes = Vec::new();
-        let small = if clear { DynamicImage::ImageRgba8(image.to_rgba8()) } else { DynamicImage::ImageRgb8(image.to_rgb8()) };
-        small.write_with_encoder(PngEncoder::new(&mut bytes)).ok()?;
+        image.write_with_encoder(PngEncoder::new(&mut bytes)).ok()?;
         let pixels = u64::from(width).saturating_mul(u64::from(height));
         if clear || u64::try_from(bytes.len()).ok()? <= pixels.max(4096) {
             return Some(Picture { png: true, width, height, bytes });
         }
     }
     let mut bytes = Vec::new();
-    image.to_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, QUALITY)).ok()?;
+    image.write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, QUALITY)).ok()?;
     Some(Picture { png: false, width, height, bytes })
 }
 
@@ -279,7 +316,7 @@ pub async fn send(st: &AppState, id: &str, method: &Method, headers: &HeaderMap)
             };
             if rows.iter().any(|(_, row)| is_for(row)) {
                 return match db.picture(id).await {
-                    Ok(Some(picture)) => answer(id, picture, to.is_anyone(), method, headers),
+                    Ok(Some(kept)) => answer(db, id, kept, to.is_anyone(), method, headers),
                     Ok(None) => not_found(),
                     Err(_) => unavailable(),
                 };
@@ -294,15 +331,15 @@ fn unavailable() -> Response {
 }
 
 /// A picture for anyone is asked about each time it is shown, so that one that is taken away is gone; one for some is kept by nobody.
-fn answer(id: &str, picture: Picture, for_anyone: bool, method: &Method, headers: &HeaderMap) -> Response {
+fn answer(db: &Db, id: &str, (png, size): (bool, u64), for_anyone: bool, method: &Method, headers: &HeaderMap) -> Response {
     let tag = format!("\"{id}\"");
     let same = headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes());
-    let kind = if picture.png { "image/png" } else { "image/jpeg" };
-    let length = HeaderValue::from(picture.bytes.len());
+    let kind = if png { "image/png" } else { "image/jpeg" };
+    let length = HeaderValue::from(size);
     let mut r = match (for_anyone && same, *method == Method::HEAD) {
         (true, _) => respond(StatusCode::NOT_MODIFIED, kind, Body::empty()),
         (false, true) => respond(StatusCode::OK, kind, Body::empty()),
-        (false, false) => respond(StatusCode::OK, kind, picture.bytes),
+        (false, false) => respond(StatusCode::OK, kind, Body::new(db.picture_bytes(id, size))),
     };
     let h = r.headers_mut();
     if !(for_anyone && same) {

@@ -4479,7 +4479,8 @@ so this section starts from what a stranger may try. Both work with no script.
   a browser sends a file without a script. It goes from a form into a row and nowhere else: no request, message, JSON answer, list, `seal` or component carries one, and nothing is found, ordered or compared by one.
 - **What is kept is never the file that was sent.** `serve` reads the picture to its pixels and writes a new file from them, and only that is kept. So a file that isn't a picture is refused whatever it is called, a
   page or program hidden in one is gone, and so is everything a camera adds: the place, the time, the phone. The way up that a camera notes is applied first. The file's name is never read.
-- **JPEG, PNG and WebP,** which are what browsers send, by the readers in the lockfile, all in Rust. Any other is refused, in words that say which are taken. What is written is a JPEG, or a PNG for one that is clear in
+- **JPEG, PNG and WebP,** which are what browsers send, by the readers in the lockfile, all in Rust. A JPEG with more than a hundred scans, or sixteen where it doesn't go from coarse to fine, is refused before it is opened: a small file can hold a million, each of which costs
+  a reader as much as a picture. Any other is refused, in words that say which are taken. What is written is a JPEG, or a PNG for one that is clear in
   places or was a drawing: a PNG that takes no more than a byte a pixel.
 - **Cheap things first.** The order is: the gate for whoever sends it and the limit on posts, the size of the request, every other field of the form, the size in pixels that the file itself declares, and only then
   the pixels. A picture is opened on a thread of its own, so nothing else waits for it.
@@ -4488,14 +4489,14 @@ so this section starts from what a stranger may try. Both work with no script.
 | Key | Without the file | What it holds back |
 |---|---|---|
 | `pictures.bytes` | 20 MiB | One request with pictures, and one picture as it is kept |
-| `pictures.pixels` | 50 million | A small file that opens to an enormous picture. Opening one takes four to eight bytes of memory a pixel |
+| `pictures.pixels` | 50 million | A small file that opens to an enormous picture. Opening one takes four to twelve bytes of memory a pixel |
 | `pictures.seconds` | 60 | A request that never ends |
-| `pictures.arriving` | 16 | Memory and places taken by many at once. One more is asked to come back in a moment; no other request waits for it |
+| `pictures.arriving` | 16 | Memory and places taken by many at once: up to this many times `pictures.bytes`, 320 MiB. One more is asked to come back in a moment; no other request waits for it |
 | `pictures.opening` | 1 | Pixels of many pictures in memory at once |
 | `pictures.kept_bytes` | 10 GiB | A full disk. Past it no picture is taken, the row it came with isn't kept either, and the log says why |
 
-- **Pictures are kept in the site's database,** in a table of their own (`_pictures`) beside the rows, so a row and its picture are saved together or not at all, and a backup is still one file. Triggers take a
-  picture away, in the same transaction, when no row names it any more: its row went, or got another. Nothing is left behind in a folder.
+- **Pictures are kept in the site's database,** in a table of their own (`_pictures`) beside the rows, so a row and its picture are saved together or not at all, and a backup is still one file. The bytes stand apart, 64 KiB to a row, and are read as
+  they are sent, so someone who asks for a picture on many connections and reads none of them makes the server hold a piece or two of each. Triggers take a picture away, in the same transaction, when no row names it any more: its row went, or got another. Nothing is left behind in a folder.
 - **Who may see one is who may see its row.** Its address is `/_webcraft/pictures/<id>`, with an id nobody can guess, and each time it is asked for, `serve` finds the rows that name it and judges `shownTo` for
   whoever asks. Without such a row, or for anyone else, there is nothing at that address, in the same words. One for anyone is asked about again each time a page shows it, so one that is taken away is gone. One
   that isn't is kept by no cache.

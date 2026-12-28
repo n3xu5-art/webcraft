@@ -127,7 +127,7 @@ const FIELDS: &[Field] = &[
     ("requests.fields", |l| &mut l.request_fields, "query or form pairs read from one sign-in request"),
     ("requests.seconds", |l| &mut l.request_seconds, "how long a request body may take to arrive"),
     ("pictures.bytes", |l| &mut l.picture_bytes, "the largest request that carries pictures, and the largest picture kept"),
-    ("pictures.pixels", |l| &mut l.picture_pixels, "pixels a picture is opened with; opening one takes four to eight bytes of memory for each"),
+    ("pictures.pixels", |l| &mut l.picture_pixels, "pixels a picture is opened with; opening one takes four to twelve bytes of memory for each"),
     ("pictures.seconds", |l| &mut l.picture_seconds, "how long a request that carries pictures may take to arrive"),
     ("pictures.arriving", |l| &mut l.pictures_arriving, "requests that carry pictures read at one time; one more is asked to come back"),
     ("pictures.opening", |l| &mut l.pictures_opening, "pictures opened at one time; the rest wait"),

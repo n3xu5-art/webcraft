@@ -270,7 +270,7 @@ async fn a_photo_is_shown_without_where_it_was_taken_and_goes_with_its_row() {
     let last = s.add(&sent).await;
     let id = last.rsplit('/').next().expect("an id");
     assert_eq!(request(s.addr, "POST", "/remove", &plain, format!("ad={id}").as_bytes()).await.status, 204);
-    assert_eq!((s.count("ads").await, s.count("_pictures").await), (1, 0));
+    assert_eq!((s.count("ads").await, s.count("_pictures").await, s.count("_picture_bytes").await), (1, 0, 0));
     s.running.stop().await;
 }
 
@@ -281,7 +281,9 @@ async fn what_a_file_really_is_decides_and_nothing_but_its_pixels_is_kept() {
     let trailing = [photo(40, 40, ImageFormat::Png), b"PK\x03\x04<script>alert(1)</script>".to_vec()].concat();
     let jpeg = photo(40, 40, ImageFormat::Jpeg);
     let comment = [&jpeg[..2], b"\xFF\xFE\0\x1B<script>alert(1)</script>", &jpeg[2..]].concat();
-    for sent in [trailing, comment] {
+    // A phone may put a film after a photo, in which anything can stand, a scan's mark too.
+    let film = [jpeg.clone(), b"ftypmp42\xFF\xDA<script>".repeat(500)].concat();
+    for sent in [trailing, comment, film] {
         let page = s.add(&sent).await;
         let kept = s.get(&s.picture_on(&page, "").await.expect("a picture"), "").await.body;
         assert_eq!((read(&kept).width(), kept.windows(6).any(|w| w == b"script")), (40, false));
@@ -324,6 +326,9 @@ async fn what_is_no_picture_is_refused_in_words_and_nothing_is_kept() {
         let said = s.refused(file).await;
         assert!(said.contains("photo must be a picture: a JPEG, PNG or WebP file."), "{said}");
     }
+    // One made of a thousand small scans, each of which a reader would go over every pixel for, is refused before it is opened.
+    let scans = [&jpeg[..jpeg.len() - 2], &b"\xFF\xDA\0\x0C\x03\x01\0\x02\x11\x03\x11\0\x3F\0\0".repeat(1000), b"\xFF\xD9"].concat();
+    assert!(s.refused(&scans).await.contains("photo must be a picture"));
     // One that says it is enormous is refused by what it says, before a pixel is read.
     let mut vast = png.clone();
     vast[16..24].copy_from_slice(&[0, 0, 0xEA, 0x60, 0, 0, 0xEA, 0x60]);
@@ -371,12 +376,23 @@ async fn a_picture_is_seen_by_those_its_row_is_for_and_is_not_there_for_anyone_e
     assert_eq!(s.post("/write", &one, &form(&[("photo", Some(""), b"")])).await.status, 400, "it has to have one");
     assert_eq!(s.count("_pictures").await, 0);
 
-    let written = s.post("/write", &one, &sent).await;
-    let page = written.header("location").expect("its page").to_owned();
+    let answer = s.post("/write", &one, &sent).await;
+    let page = answer.header("location").expect("its page").to_owned();
     let at = s.picture_on(&page, &one).await.expect("a picture");
     let seen = s.get(&at, &one).await;
     assert_eq!((seen.status, seen.header("cache-control"), seen.header("etag")), (200, Some("no-store"), None));
     assert_eq!(read(&seen.body).width(), 500, "no side was asked for");
+    // One of many pieces comes whole, and all of them go with it.
+    let mut n = 1u32;
+    let noise = RgbImage::from_fn(700, 500, |_, _| {
+        n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        Rgb([(n >> 24) as u8, (n >> 16) as u8, (n >> 8) as u8])
+    });
+    let sent = form(&[("photo", Some("b.jpg"), &written(&DynamicImage::ImageRgb8(noise), ImageFormat::Jpeg))]);
+    let large = s.post("/write", &one, &sent).await.header("location").expect("its page").to_owned();
+    let large = s.get(&s.picture_on(&large, &one).await.expect("a picture"), &one).await;
+    assert!(large.body.len() > 200_000 && read(&large.body).width() == 700, "{}", large.body.len());
+    assert_eq!(large.header("content-length"), Some(large.body.len().to_string().as_str()));
     // To anyone else it is what an address that never was is.
     let never = s.get(&format!("{PICTURES}{}", "0".repeat(32)), &two).await;
     for cookie in ["", &two] {

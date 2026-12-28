@@ -359,6 +359,8 @@ fn clause(table: &Table, collection: &str, m: &Match<'_>, binds: &mut Vec<Bind>)
 
 /// What the names of the indexes and triggers of pictures start with: no collection's can.
 const PICTURE_PREFIX: &str = "_picture_";
+/// How many bytes of a picture a row holds, the last of them fewer: 64 KiB.
+const PICTURE_PIECE: usize = 64 * 1024;
 
 /// The table of pictures (WC-48), when `collections` have a field for one: a row names its picture by id, and a picture that no row names any
 /// more goes with the last that did, in the same transaction. The triggers that do it are made anew at every start, so they always fit the site.
@@ -378,9 +380,13 @@ async fn keep_pictures(pool: &SqlitePool, collections: &[Collection]) -> Result<
         .await
         .map_err(failed)?;
     let mut run: Vec<String> = old.iter().map(|(name,)| format!("DROP TRIGGER \"{name}\"")).collect();
-    // The bytes are last, and their number has an index, so that adding up the numbers reads none of them.
     run.push(
-        "CREATE TABLE IF NOT EXISTS _pictures (id TEXT PRIMARY KEY NOT NULL, png INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, size INTEGER NOT NULL, bytes BLOB NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS _pictures (id TEXT PRIMARY KEY NOT NULL, png INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, size INTEGER NOT NULL)"
+            .into(),
+    );
+    // The bytes are apart, a piece to a row, so that one can be sent without all of it being read first.
+    run.push(
+        "CREATE TABLE IF NOT EXISTS _picture_bytes (id TEXT NOT NULL REFERENCES _pictures (id) ON DELETE CASCADE, at INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (id, at))"
             .into(),
     );
     run.push(format!("CREATE INDEX IF NOT EXISTS {PICTURE_PREFIX}size ON _pictures (size)"));
@@ -396,6 +402,12 @@ async fn keep_pictures(pool: &SqlitePool, collections: &[Collection]) -> Result<
         prepared(&sql, Vec::new()).execute(&mut *tx).await.map_err(failed)?;
     }
     tx.commit().await.map_err(failed)
+}
+
+/// The piece `at` of the picture `id`, `None` past its last.
+pub async fn picture_piece(reader: &SqlitePool, id: &str, at: i64) -> Result<Option<Vec<u8>>, DbFault> {
+    let query = sqlx::query_scalar("SELECT bytes FROM _picture_bytes WHERE id = ?1 AND at = ?2").bind(id.to_owned()).bind(at);
+    query.fetch_optional(reader).await.map_err(|e| fault(&e))
 }
 
 impl Db {
@@ -414,18 +426,26 @@ impl Db {
                 return Ok(false);
             }
         }
-        let query = sqlx::query("INSERT INTO _pictures (id, png, width, height, size, bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)");
-        let query = query.bind(id.to_owned()).bind(picture.png).bind(picture.width).bind(picture.height).bind(size).bind(picture.bytes.clone());
+        let query = sqlx::query("INSERT INTO _pictures (id, png, width, height, size) VALUES (?1, ?2, ?3, ?4, ?5)");
+        let query = query.bind(id.to_owned()).bind(picture.png).bind(picture.width).bind(picture.height).bind(size);
         query.execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        for (at, piece) in (0i64..).zip(picture.bytes.chunks(PICTURE_PIECE)) {
+            let query = sqlx::query("INSERT INTO _picture_bytes (id, at, bytes) VALUES (?1, ?2, ?3)");
+            query.bind(id.to_owned()).bind(at).bind(piece.to_vec()).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        }
         Ok(true)
     }
 
-    /// The picture `id`, if it is kept here.
-    pub async fn picture(&self, id: &str) -> Result<Option<Picture>, DbFault> {
-        let query = sqlx::query("SELECT png, width, height, bytes FROM _pictures WHERE id = ?1").bind(id.to_owned());
-        let Some(row) = query.fetch_optional(&self.reader).await.map_err(|e| fault(&e))? else { return Ok(None) };
-        let read = || Ok(Picture { png: row.try_get(0)?, width: row.try_get(1)?, height: row.try_get(2)?, bytes: row.try_get(3)? });
-        read().map(Some).map_err(|e| fault(&e))
+    /// Whether the picture `id` is a PNG, and how many bytes it has, if it is kept here.
+    pub async fn picture(&self, id: &str) -> Result<Option<(bool, u64)>, DbFault> {
+        let query = sqlx::query_as("SELECT png, size FROM _pictures WHERE id = ?1").bind(id.to_owned());
+        let kept: Option<(bool, i64)> = query.fetch_optional(&self.reader).await.map_err(|e| fault(&e))?;
+        Ok(kept.map(|(png, size)| (png, size.unsigned_abs())))
+    }
+
+    /// The bytes of the picture `id`, `size` of them, to send as they are asked for.
+    pub fn picture_bytes(&self, id: &str, size: u64) -> crate::ranges::Pieces {
+        crate::ranges::kept(self.reader.clone(), id.to_owned(), size)
     }
 
     /// How wide and how high each of the pictures `ids` is, of those that are kept here.

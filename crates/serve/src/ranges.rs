@@ -14,6 +14,7 @@ use http_body::{Frame, SizeHint};
 use tokio::sync::mpsc;
 
 use crate::files::MAX_DISK_FILE_BYTES;
+use crate::store::picture_piece;
 
 /// How much is read from disk at a time: 64 KiB.
 const PIECE: usize = 64 * 1024;
@@ -131,8 +132,28 @@ fn pieces(mut file: std::fs::File, start: u64, count: u64) -> Pieces {
     Pieces { rx, left: count }
 }
 
+/// The picture `id` of `size` bytes, read from the database a piece at a time as it is asked for: someone who asks for many and reads none makes
+/// the server hold a piece or two of each. One that is taken away meanwhile ends the answer with an error.
+pub(crate) fn kept(reader: sqlx::SqlitePool, id: String, size: u64) -> Pieces {
+    let (tx, rx) = mpsc::channel(1);
+    tokio::spawn(async move {
+        for at in 0.. {
+            let piece = match picture_piece(&reader, &id, at).await {
+                Ok(Some(piece)) => Ok(Bytes::from(piece)),
+                Ok(None) => return,
+                Err(_) => Err(std::io::Error::other("the picture couldn't be read")),
+            };
+            let failed = piece.is_err();
+            if tx.send(piece).await.is_err() || failed {
+                return;
+            }
+        }
+    });
+    Pieces { rx, left: size }
+}
+
 /// The body of an answer sent from disk.
-struct Pieces {
+pub(crate) struct Pieces {
     rx: mpsc::Receiver<std::io::Result<Bytes>>,
     left: u64,
 }
@@ -167,7 +188,32 @@ impl HttpBody for Pieces {
 
 #[cfg(test)]
 mod tests {
-    use super::{Want, want};
+    use std::future::poll_fn;
+    use std::pin::Pin;
+
+    use axum::body::HttpBody;
+
+    use super::{Want, kept, want};
+
+    #[tokio::test]
+    async fn a_picture_that_nobody_reads_on_is_not_held() {
+        let one = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1);
+        let pool = one.connect("sqlite::memory:").await.expect("opens");
+        sqlx::query("CREATE TABLE _picture_bytes (id, at, bytes)").execute(&pool).await.expect("makes");
+        for at in 0..50i64 {
+            sqlx::query("INSERT INTO _picture_bytes VALUES ('a', ?1, ?2)").bind(at).bind(vec![7u8; 10]).execute(&pool).await.expect("keeps");
+        }
+        let mut whole = kept(pool.clone(), "a".into(), 500);
+        let mut next = async || poll_fn(|cx| Pin::new(&mut whole).poll_frame(cx)).await;
+        assert!(next().await.is_some_and(|f| f.is_ok()));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        sqlx::query("DELETE FROM _picture_bytes").execute(&pool).await.expect("deletes");
+        let mut more = 0;
+        while next().await.expect("an end that says it is short").is_ok() {
+            more += 1;
+        }
+        assert!(more <= 3, "{more} pieces were held for a reader who asked for one");
+    }
 
     #[test]
     fn one_range_is_read_as_rfc_9110_says() {

@@ -766,7 +766,7 @@ async fn read_pictures(
         // A browser sends an empty file where none was chosen.
         let mut sent = parts.iter().filter(|p| p.file && p.name == field.name && !p.bytes.is_empty());
         match (sent.next(), sent.next()) {
-            (Some(one), None) => files.push((field, one.bytes.to_vec())),
+            (Some(one), None) => files.push((field, bytes.slice_ref(one.bytes))),
             (Some(_), Some(_)) => return Err(refuse(&field.name, "was sent more than once".to_owned())),
             (None, _) if field.required => return Err(Box::new(refused(false, &missing(field)))),
             (None, _) => {}
