@@ -266,7 +266,9 @@ against the third. Running an escrow, or deciding disputes for others, can need 
 
 **What can't be sold** is a page of the site. Read it, and add what the law says where you are: whoever runs a market answers for it.
 
-**What it can't do yet:** take real money, take pictures from a seller, seal an address so that only the seller can read it, or tell someone that their order moved.
+**Photos.** A seller can add a photo to a thing, change it and take it off. The site keeps the picture alone, without where or when it was taken. A keeper who takes a thing down wipes its photo.
+
+**What it can't do yet:** take real money, seal an address so that only the seller can read it, or tell someone that their order moved.
 
 ## The CRM
 

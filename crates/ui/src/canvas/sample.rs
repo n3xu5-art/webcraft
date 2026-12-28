@@ -176,7 +176,12 @@ fn of_kind(kind: &FieldKind, name: &str, row: usize) -> String {
         FieldKind::DateTime => tr("May 12, 2027, 14:30").to_owned(),
         FieldKind::Choice { options } if !options.is_empty() => options.iter().cycle().nth(row).cloned().unwrap_or_default(),
         FieldKind::List { of } => of_kind(of, name, row),
-        FieldKind::Text { .. } | FieldKind::Choice { .. } | FieldKind::Ref { .. } | FieldKind::Person | FieldKind::Sealed => said(name),
+        FieldKind::Text { .. }
+        | FieldKind::Choice { .. }
+        | FieldKind::Ref { .. }
+        | FieldKind::Person
+        | FieldKind::Sealed
+        | FieldKind::Picture { .. } => said(name),
     }
 }
 

@@ -14,6 +14,8 @@ tokio = { workspace = true }
 # Audio, video and large files are sent from disk a part at a time (#196b): `Frame` and `SizeHint` are axum's body trait's own types.
 http-body = { workspace = true }
 tower = { workspace = true }
+# Pictures that visitors send are opened and written anew (WC-48).
+image = { workspace = true }
 sqlx = { workspace = true }
 # The Atom feed tests read the feed back as XML (#203g).
 craft-xml = { workspace = true }

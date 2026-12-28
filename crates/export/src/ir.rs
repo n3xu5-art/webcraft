@@ -237,6 +237,8 @@ pub struct AttrHole {
     pub attr: Attr,
     pub lead: String,
     pub name: String,
+    /// The words for an image, with the row's values where a name stands between braces.
+    pub alt: Option<String>,
 }
 
 /// The attributes that may hold a hole.

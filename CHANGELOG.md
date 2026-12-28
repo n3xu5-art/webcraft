@@ -9,6 +9,10 @@ a minor version can change the site file or the command line, and when it does, 
 the marks they know from elsewhere, with no script. What a stranger writes stays in its place: their headings go under the page's, a link leads only to a web address or your own site, and one to
 another site says which. The blog sample uses it for its posts. A site with one needs this version or a later one to open.
 
+**Visitors can send in pictures.** A form can have a Picture field, and a collection a Picture to keep it in. An image on a page shows it: choose it under Shows, in Properties. It works with no script, from a phone's
+camera too. What is kept is a new picture made from the pixels alone, so where and when a photo was taken, and anything hidden in the file, is gone. Only those who may see a row can see its picture, and
+it is wiped with its row. `limits.toml` has the limits, all yours to change. The marketplace sample uses it for photos of what is for sale. A site with one needs this version or a later one to open.
+
 **WebCraft in your language.** Preferences has **Try a translation file…**: it shows the whole window in a translation you are working on, names each
 row that can't show by its line, and reads the file again when you have changed it. Nothing is saved. A finished translation goes in the
 repository's `locales` folder, and the next nightly offers it in the Language menu. `webcraft-cli strings` now lists the texts in the order they

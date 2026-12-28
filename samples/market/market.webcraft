@@ -1,6 +1,6 @@
 {
   "format": "webcraft",
-  "version": 3,
+  "version": 4,
   "site": {
     "name": "Lantern Row",
     "lang": "en",
@@ -531,6 +531,61 @@
                                         "children": []
                                       }
                                     ]
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "figure"
+                                },
+                                "name": "Photo",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "img",
+                                      "value": {
+                                        "src": "hole:photo",
+                                        "alt": {
+                                          "type": "text",
+                                          "value": "{title}: {photo_shows}"
+                                        }
+                                      }
+                                    },
+                                    "name": "Photo of it",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "max",
+                                      "value": 240.0
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
                                   }
                                 ]
                               },
@@ -1162,6 +1217,61 @@
                                     "children": []
                                   }
                                 ]
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "figure"
+                            },
+                            "name": "Photo",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "img",
+                                  "value": {
+                                    "src": "hole:photo",
+                                    "alt": {
+                                      "type": "text",
+                                      "value": "{title}: {photo_shows}"
+                                    }
+                                  }
+                                },
+                                "name": "Photo of it",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "max",
+                                  "value": 240.0
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
                               }
                             ]
                           },
@@ -2245,6 +2355,61 @@
                               },
                               {
                                 "tag": {
+                                  "type": "figure"
+                                },
+                                "name": "Photo",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "img",
+                                      "value": {
+                                        "src": "hole:photo",
+                                        "alt": {
+                                          "type": "text",
+                                          "value": "{title}: {photo_shows}"
+                                        }
+                                      }
+                                    },
+                                    "name": "Photo of it",
+                                    "text": null,
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "max",
+                                      "value": 240.0
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
                                   "type": "p"
                                 },
                                 "name": "Price",
@@ -3055,6 +3220,61 @@
                             },
                             "width": {
                               "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "figure"
+                        },
+                        "name": "Photo",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "hole:photo",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "{title}: {photo_shows}"
+                                }
+                              }
+                            },
+                            "name": "Photo of it",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 640.0
                             },
                             "height": {
                               "type": "auto"
@@ -19802,7 +20022,7 @@
                       "type": "p"
                     },
                     "name": "Text",
-                    "text": "You need a shop first. Pictures can't be sent in yet, so say what it looks like.",
+                    "text": "You need a shop first. Where and when a photo was taken is written in most of them. This site doesn't keep that, only the picture itself, so look that nothing in it says more than you mean to.",
                     "layout": {
                       "type": "flow"
                     },
@@ -20361,6 +20581,140 @@
                               }
                             },
                             "name": "How many you have ever had of it field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "A photo of it, if you like: JPEG, PNG or WebP label",
+                        "text": "A photo of it, if you like: JPEG, PNG or WebP",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "picture",
+                                "name": "photo"
+                              }
+                            },
+                            "name": "A photo of it, if you like: JPEG, PNG or WebP field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "What the photo shows, for people who can't see it label",
+                        "text": "What the photo shows, for people who can't see it",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "text",
+                                "name": "photo_shows"
+                              }
+                            },
+                            "name": "What the photo shows, for people who can't see it field",
                             "text": null,
                             "layout": {
                               "type": "flow"
@@ -21178,6 +21532,141 @@
                       },
                       {
                         "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "Another photo in place of the one it has: JPEG, PNG or WebP label",
+                        "text": "Another photo in place of the one it has: JPEG, PNG or WebP",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "picture",
+                                "name": "photo"
+                              }
+                            },
+                            "name": "Another photo in place of the one it has: JPEG, PNG or WebP field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
+                        "name": "What the photo shows, for people who can't see it label",
+                        "text": "What the photo shows, for people who can't see it",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "text",
+                                "name": "photo_shows",
+                                "from": "photo_shows"
+                              }
+                            },
+                            "name": "What the photo shows, for people who can't see it field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
                           "type": "submit"
                         },
                         "name": "Send button",
@@ -21241,6 +21730,184 @@
                     },
                     "at": {},
                     "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "figure"
+                    },
+                    "name": "Photo and its button",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "start"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "img",
+                          "value": {
+                            "src": "hole:photo",
+                            "alt": {
+                              "type": "text",
+                              "value": "{title}: {photo_shows}"
+                            }
+                          }
+                        },
+                        "name": "Photo of it",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 240.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "form",
+                          "value": {
+                            "action": "/things/photo-off",
+                            "flow": "take_photo_off"
+                          }
+                        },
+                        "name": "Photo form",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "hidden",
+                                "name": "thing",
+                                "from": "id"
+                              }
+                            },
+                            "name": "Thing field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "submit"
+                            },
+                            "name": "Send button",
+                            "text": "Take the photo off",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  12.0,
+                                  20.0,
+                                  12.0,
+                                  20.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "stop"
+                              },
+                              "color": {
+                                "token": "paper"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
                   },
                   {
                     "tag": {
@@ -22394,7 +23061,7 @@
                           "type": "p"
                         },
                         "name": "Text",
-                        "text": "The name you made up, your password scrambled so that nobody can read it back, your shop, and your orders. Where an order goes is wiped when it ends. Only its buyer, its seller and the mediators can open an order: the keepers can't. Whoever runs the machine could read it.",
+                        "text": "The name you made up, your password scrambled so that nobody can read it back, your shop with the photos in it, and your orders. Where an order goes is wiped when it ends. Only its buyer, its seller and the mediators can open an order: the keepers can't. Whoever runs the machine could read it.",
                         "layout": {
                           "type": "flow"
                         },
@@ -28290,6 +28957,61 @@
                       },
                       {
                         "tag": {
+                          "type": "figure"
+                        },
+                        "name": "Photo",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "hole:photo",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "{title}: {photo_shows}"
+                                }
+                              }
+                            },
+                            "name": "Photo of it",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "max",
+                              "value": 640.0
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
                           "type": "p"
                         },
                         "name": "State",
@@ -28654,7 +29376,7 @@
                           "type": "p"
                         },
                         "name": "Text",
-                        "text": "The shop can't put it back. Orders already made go on.",
+                        "text": "The shop can't put it back, and its photo is wiped. Orders already made go on.",
                         "layout": {
                           "type": "flow"
                         },
@@ -34598,6 +35320,20 @@
                 "whole": true
               },
               "required": true
+            },
+            {
+              "name": "photo",
+              "kind": {
+                "type": "picture",
+                "side": 1000
+              }
+            },
+            {
+              "name": "photo_shows",
+              "kind": {
+                "type": "text",
+                "max": 200
+              }
             },
             {
               "name": "state",
@@ -42781,6 +43517,20 @@
                       "whole": true
                     },
                     "required": true
+                  },
+                  {
+                    "name": "photo",
+                    "kind": {
+                      "type": "picture",
+                      "side": 1000
+                    }
+                  },
+                  {
+                    "name": "photo_shows",
+                    "kind": {
+                      "type": "text",
+                      "max": 200
+                    }
                   }
                 ]
               },
@@ -42788,6 +43538,14 @@
                 "kind": {
                   "node": "trigger",
                   "output": "kind"
+                },
+                "photo": {
+                  "node": "trigger",
+                  "output": "photo"
+                },
+                "photo_shows": {
+                  "node": "trigger",
+                  "output": "photo_shows"
                 },
                 "price": {
                   "node": "trigger",
@@ -42903,6 +43661,14 @@
                   "node": "trigger",
                   "output": "time.now"
                 },
+                "photo": {
+                  "node": "check",
+                  "output": "photo"
+                },
+                "photo_shows": {
+                  "node": "check",
+                  "output": "photo_shows"
+                },
                 "price": {
                   "node": "check",
                   "output": "price"
@@ -43013,6 +43779,20 @@
                       "whole": true
                     },
                     "required": true
+                  },
+                  {
+                    "name": "photo",
+                    "kind": {
+                      "type": "picture",
+                      "side": 1000
+                    }
+                  },
+                  {
+                    "name": "photo_shows",
+                    "kind": {
+                      "type": "text",
+                      "max": 200
+                    }
                   }
                 ]
               },
@@ -43020,6 +43800,14 @@
                 "kind": {
                   "node": "trigger",
                   "output": "kind"
+                },
+                "photo": {
+                  "node": "trigger",
+                  "output": "photo"
+                },
+                "photo_shows": {
+                  "node": "trigger",
+                  "output": "photo_shows"
                 },
                 "price": {
                   "node": "trigger",
@@ -43108,6 +43896,14 @@
                   "node": "check",
                   "output": "kind"
                 },
+                "photo": {
+                  "node": "check",
+                  "output": "photo"
+                },
+                "photo_shows": {
+                  "node": "check",
+                  "output": "photo_shows"
+                },
                 "price": {
                   "node": "check",
                   "output": "price"
@@ -43124,6 +43920,118 @@
                   "node": "check",
                   "output": "words"
                 }
+              },
+              "next": {
+                "next": "list"
+              }
+            },
+            {
+              "id": "list",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "redirect",
+                  "to": "/my-shop.html"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "signedIn"
+          }
+        },
+        {
+          "id": "take_photo_off",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "check",
+          "nodes": [
+            {
+              "id": "check",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "thing",
+                    "kind": {
+                      "type": "ref",
+                      "collection": "things"
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "thing": {
+                  "node": "trigger",
+                  "output": "thing"
+                }
+              },
+              "next": {
+                "next": "read"
+              }
+            },
+            {
+              "id": "read",
+              "kind": {
+                "type": "get",
+                "collection": "things"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "thing"
+                }
+              },
+              "next": {
+                "next": "own"
+              }
+            },
+            {
+              "id": "own",
+              "kind": {
+                "type": "if",
+                "op": "eq"
+              },
+              "inputs": {
+                "left": {
+                  "node": "read",
+                  "output": "seller"
+                },
+                "right": {
+                  "node": "trigger",
+                  "output": "person.id"
+                }
+              },
+              "next": {
+                "then": "change",
+                "else": "refuse"
+              }
+            },
+            {
+              "id": "refuse",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "not-yours"
+                }
+              }
+            },
+            {
+              "id": "change",
+              "kind": {
+                "type": "update",
+                "collection": "things"
+              },
+              "inputs": {
+                "id": {
+                  "node": "check",
+                  "output": "thing"
+                },
+                "photo": "",
+                "photo_shows": ""
               },
               "next": {
                 "next": "list"
@@ -43646,6 +44554,8 @@
                   "node": "check",
                   "output": "thing"
                 },
+                "photo": "",
+                "photo_shows": "",
                 "state": "Taken down"
               },
               "next": {

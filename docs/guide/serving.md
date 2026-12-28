@@ -333,6 +333,8 @@ number. The server reads the file when it starts, and its log says so when the f
   turns the post limit off. `posts.peers_remembered` is how many addresses it keeps count of.
 - `requests.*`: requests handled at once (256), the largest body (64 KiB), the fields read from a sign-in request (16), and the
   seconds a client has to send its body (10).
+- `pictures.*`, for pictures that visitors send: the largest request with one (20 MiB), the pixels one is opened with (50 million, which takes 200 to 400 MB of memory while it is opened), the seconds it
+  may take to arrive (60), how many may arrive at once (16) and be opened at once (1), and the bytes of all that are kept (10 GiB). On a small server, lower `pictures.pixels` first.
 - `sign_in.*`: the largest local sign-in form, the longest `next` or `code`, and how many names' failed sign-ins are remembered.
 - `pages.bytes` and `pages.rows`: where a filled page is cut short (1 MiB), and the rows one list or month grid reads (no limit).
 - `flows.*`: the steps one run takes, the times one For each goes round, how deep loops nest, the seals one run makes, and the

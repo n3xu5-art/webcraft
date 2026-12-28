@@ -185,3 +185,19 @@ fn the_unique_fields_are_a_migration_of_their_own_and_only_when_there_are_any() 
     let rest: Vec<_> = with.iter().filter(|f| f.path != unique.path).cloned().collect();
     assert_eq!(rest, files(&example()));
 }
+
+#[test]
+fn a_form_that_sends_a_picture_sends_its_parts_and_a_row_holds_the_pictures_id() {
+    let text = include_str!("../../../samples/market/market.webcraft");
+    let site = webcraft_model::file::from_json(text).expect("the market");
+    let html = webcraft_export::export(&site).expect("exports").into_iter().find(|f| f.path == "add.html").expect("the page").contents;
+    assert!(html.contains(" method=\"post\" action=\"/things/add\" enctype=\"multipart/form-data\">"), "{html}");
+    assert!(html.contains(" type=\"file\" name=\"photo\" accept=\"image/jpeg,image/png,image/webp\">"), "{html}");
+    let doc = webcraft_export::backend::openapi(&site);
+    let content = &doc["paths"]["/things/add"]["post"]["requestBody"]["content"];
+    assert!(content.get("application/x-www-form-urlencoded").is_none());
+    assert_eq!(content["multipart/form-data"]["encoding"]["photo"]["contentType"], "image/jpeg, image/png, image/webp");
+    assert_eq!(content["multipart/form-data"]["schema"]["properties"]["photo"]["type"], serde_json::Value::Null);
+    let sql = webcraft_export::backend::migration(&site);
+    assert!(sql.contains("\"photo\" TEXT CHECK (length(\"photo\") = 32 AND \"photo\" NOT GLOB '*[^0-9a-f]*')"), "{sql}");
+}

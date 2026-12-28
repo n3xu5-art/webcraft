@@ -285,7 +285,7 @@ impl Judge for SiteJudge<'_> {
     }
 
     fn file_ok(&self, path: &str) -> bool {
-        path != "/" && crate::app::unescape(path).is_some_and(|p| self.files.has(&p))
+        crate::pictures::is_address(path) || (path != "/" && crate::app::unescape(path).is_some_and(|p| self.files.has(&p)))
     }
 }
 
@@ -313,6 +313,7 @@ impl From<DbFault> for Fault {
 fn shown(dates: &SiteMonths, kind: &FieldKind, value: &Value) -> Shown {
     let long = matches!(kind, FieldKind::LongText { .. } | FieldKind::Sealed);
     let text = match value {
+        Value::Text(id) if matches!(kind, FieldKind::Picture { .. }) => format!("{}{id}", crate::pictures::PATH),
         Value::Text(t) => t.clone(),
         Value::Number(n) => fill::show_number(*n),
         Value::Bool(b) => (if *b { "yes" } else { "no" }).to_owned(),
@@ -324,7 +325,7 @@ fn shown(dates: &SiteMonths, kind: &FieldKind, value: &Value) -> Shown {
             items.iter().map(|i| shown(dates, of, i).read().to_owned()).collect::<Vec<_>>().join(", ")
         }
     };
-    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed), date: dates.in_words(kind, value) }
+    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed), date: dates.in_words(kind, value), size: None }
 }
 
 /// A row's values as the page shows them, each by its field's kind; `id` is text.
@@ -506,11 +507,33 @@ async fn gather(
         options.sort_by_cached_key(|(id, words)| (words.to_lowercase(), id.clone()));
         fill.options.insert(path.clone(), options);
     }
+    measure(st, &mut fill).await?;
     if let Some(g) = &plan.grid {
         let grid = month_grid(st, g, query, db_of(st, &g.collection)?).await?;
         fill.grids.insert(g.path.clone(), grid);
     }
     Ok(fill)
+}
+
+/// Says of each picture that the page shows how large it is.
+async fn measure(st: &AppState, fill: &mut PageFill) -> Result<(), Fault> {
+    fn id_of(v: &Shown) -> Option<&str> {
+        v.text.strip_prefix(crate::pictures::PATH).filter(|id| id_ok(id))
+    }
+    let rows = || std::iter::once(&fill.page).chain(fill.repeats.values().flat_map(|r| r.rows.iter().map(|(_, row)| row)));
+    let ids: BTreeSet<&str> = rows().flat_map(BTreeMap::values).filter_map(id_of).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut sizes = BTreeMap::new();
+    for db in st.all_dbs().iter().map(|(_, db)| db).filter(|db| db.has_pictures()) {
+        sizes.extend(db.picture_sizes(&ids).await?);
+    }
+    let rows = std::iter::once(&mut fill.page).chain(fill.repeats.values_mut().flat_map(|r| r.rows.iter_mut().map(|(_, row)| row)));
+    for shown in rows.flat_map(BTreeMap::values_mut) {
+        shown.size = id_of(shown).and_then(|id| sizes.get(id)).copied();
+    }
+    Ok(())
 }
 
 /// The month a request asks a grid for: `?month=2026-11`, the first such pair of the query, a year 1 to 9999 and a month 1 to 12.

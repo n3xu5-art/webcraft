@@ -1087,7 +1087,15 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                     }
                 }
             }
-            Tag::Img { alt, .. } => alt_fields(ui, state, alt, edits),
+            Tag::Img { src, alt } => {
+                if let Some(src) = data_fields::picture_of(ui, facts, src) {
+                    edits.push(Edit::Tag(Tag::Img { src, alt: alt.clone() }));
+                }
+                alt_fields(ui, state, alt, edits);
+                if webcraft_model::hole_of_src(src).is_some() {
+                    note(ui, tr("A name between braces, such as {title}, is that value of the same row."));
+                }
+            }
             Tag::Video { id, title, poster, load, .. } => {
                 let how = match load {
                     webcraft_model::VideoLoad::Player => tr("a plain player, loaded with the page"),

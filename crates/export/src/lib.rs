@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use webcraft_model::{
-    Align, Alt, Breakpoint, Direction, Element, Href, InputKind, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
+    Align, Breakpoint, Direction, Element, Href, InputKind, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
 };
 use webcraft_style::{
     AREA_HEIGHT, BUTTON_PADDING, Display, FIELD_HEIGHT, FIELD_PADDING, LINE_HEIGHT, LIST_INDENT, MARK_SIZE, Resolved, Size, cross_align,
@@ -778,12 +778,12 @@ impl PageBuild<'_> {
             Tag::Markdown { from, .. } => from.clone().map(|name| ir::Data::Markdown { name, under: self.heading }),
             // What was typed in a search stays in it.
             Tag::Input { name, .. } if self.finds.contains(name.as_str()) => {
-                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Value, lead: String::new(), name: fill::typed(name) })))
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Value, lead: String::new(), name: fill::typed(name), alt: None })))
             }
             Tag::Select { from, rows, .. } => rows.as_ref().map(|_| ir::Data::Options(from.clone())),
             Tag::SelectOption { value } => {
                 let name = webcraft_model::hole_in(parent?)?.to_owned();
-                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Selected, lead: value.clone(), name })))
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Selected, lead: value.clone(), name, alt: None })))
             }
             tag => {
                 let (attr, lead) = match tag {
@@ -795,7 +795,8 @@ impl PageBuild<'_> {
                     _ => (ir::Attr::Value, String::new()),
                 };
                 let name = if let Tag::A { href: Href::Row { row, .. } } = tag { row } else { webcraft_model::hole_in(el)? };
-                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr, lead, name: name.to_owned() })))
+                let alt = if let Tag::Img { alt, .. } = tag { Some(alt.words().to_owned()) } else { None };
+                Some(ir::Data::Attr(Box::new(ir::AttrHole { attr, lead, name: name.to_owned(), alt })))
             }
         }
     }
@@ -833,15 +834,12 @@ impl PageBuild<'_> {
                 return Ok(("button", vec![("type".to_owned(), "button".to_owned()), ("data-mode-switch".to_owned(), String::new())]));
             }
             Tag::Img { src, alt } => {
-                let alt = match alt {
-                    Alt::Text(t) => t.clone(),
-                    Alt::Decorative => String::new(),
-                };
-                // Under `serve` an image whose source is a hole is given its source when the page is filled, if the value passes.
+                // Under `serve` an image whose source is a hole is given its source and its words when the page is filled.
                 if self.fill && webcraft_model::hole_of_src(src).is_some() {
-                    return Ok(("img", vec![("alt".to_owned(), alt)]));
+                    // There may be many, so each comes when its reader is near it.
+                    return Ok(("img", vec![("loading".to_owned(), "lazy".to_owned())]));
                 }
-                return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt)]));
+                return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt.words().to_owned())]));
             }
             Tag::Video { host, id, title, load, .. } => return Ok(video::tag_and_attrs(*host, id, title, *load)),
             Tag::Figure | Tag::Media { .. } => "figure",
@@ -873,6 +871,10 @@ impl PageBuild<'_> {
                 if !action.is_empty() {
                     attrs.push(("action".to_owned(), action.clone()));
                 }
+                // The one way a form sends a file.
+                if sends_picture(el) {
+                    attrs.push(("enctype".to_owned(), "multipart/form-data".to_owned()));
+                }
                 return Ok(("form", attrs));
             }
             Tag::Label { control } => return Ok(("label", control.iter().map(|id| ("for".to_owned(), id.clone())).collect())),
@@ -887,6 +889,10 @@ impl PageBuild<'_> {
                 // Without it a browser takes whole numbers only and won't send 6.5, which the field's flow takes.
                 if *kind == InputKind::Number {
                     attrs.push(("step".to_owned(), "any".to_owned()));
+                }
+                // The kinds `serve` takes. A phone that keeps its photos in another turns one into the first when it is asked for it.
+                if *kind == InputKind::Picture {
+                    attrs.push(("accept".to_owned(), "image/jpeg,image/png,image/webp".to_owned()));
                 }
                 return Ok(("input", attrs));
             }
@@ -955,6 +961,18 @@ impl PageBuild<'_> {
             Href::Hole(_) | Href::Row { .. } => Ok(String::new()),
         }
     }
+}
+
+/// Whether a form has a field for a picture.
+fn sends_picture(form: &Element) -> bool {
+    let mut todo: Vec<&Element> = form.children.iter().collect();
+    while let Some(el) = todo.pop() {
+        if matches!(el.tag, Tag::Input { kind: InputKind::Picture, .. }) {
+            return true;
+        }
+        todo.extend(&el.children);
+    }
+    false
 }
 
 /// The light/dark switch's two labels: both are written, and the switch's rules show the one for the mode the page is in, so its
@@ -1484,6 +1502,20 @@ nav ul, nav ol {
 }
 ";
 
+/// The button in a picture's field is as easy to press as any other, and fills the field's height.
+const PICTURE_RULES: &str = "
+:where(input[type=\"file\"]) {
+  padding: 0;
+}
+
+:where(input[type=\"file\"])::file-selector-button {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 16px;
+  font: inherit;
+}
+";
+
 /// The rules of the kinds of element that need some, each for a site that has one: written after the page's rules and before the classes.
 /// Any class wins over all of them.
 fn kind_rules(site: &Site) -> String {
@@ -1509,6 +1541,7 @@ fn kind_rules(site: &Site) -> String {
         (webcraft_model::has_carousel(site), carousel::CAROUSEL_RULES),
         (has(|tag| matches!(tag, Tag::MonthGrid { .. })), MONTH_GRID_RULES),
         (has(|tag| matches!(tag, Tag::Markdown { from: Some(_), .. })), WRITTEN_RULES),
+        (has(|tag| matches!(tag, Tag::Input { kind: InputKind::Picture, .. })), PICTURE_RULES),
     ] {
         if there {
             rules.push_str(text);

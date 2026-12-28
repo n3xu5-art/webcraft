@@ -203,7 +203,8 @@ pub fn sent_back(fragment: &[Element], text: &str) -> Result<Option<String>, Fix
     while let Some(el) = todo.pop() {
         let line = FieldKind::Text { max: 200 };
         let field = match &mut el.tag {
-            Tag::Input { kind, name, value, from, .. } if kind.is_visible() => {
+            // Nothing sent in a picture field comes back in it.
+            Tag::Input { kind, name, value, from, .. } if kind.is_visible() && *kind != InputKind::Picture => {
                 if !matches!(kind, InputKind::Checkbox | InputKind::Radio) {
                     (*value, *from) = (None, Some(name.clone()));
                 }

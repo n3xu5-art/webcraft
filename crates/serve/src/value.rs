@@ -62,6 +62,7 @@ pub fn expect(kind: &FieldKind) -> String {
         FieldKind::Choice { options } => format!("one of: {}", options.join(", ")),
         FieldKind::Ref { .. } => "the id of a row".to_owned(),
         FieldKind::Sealed => "a sealed message".to_owned(),
+        FieldKind::Picture { .. } => "a picture: a JPEG, PNG or WebP file".to_owned(),
         FieldKind::Person => format!("a person's id: {PERSON_ID_CHARS} letters, digits, - and _"),
         FieldKind::List { of } => format!("a list of at most {MAX_LIST_LIMIT}, each {}", expect(of)),
     }
@@ -73,6 +74,8 @@ pub fn fits(kind: &FieldKind, value: &Value) -> bool {
         (FieldKind::Ref { .. }, Value::Text(t)) => !t.is_empty() && t.chars().count() <= MAX_ID_CHARS && !t.chars().any(char::is_control),
         (FieldKind::Person, Value::Text(t)) => person_id_ok(t),
         (FieldKind::Sealed, Value::Text(t)) => webcraft_model::sealed_ok(t),
+        // Its id, which is made here: nothing a request says is ever read as one.
+        (FieldKind::Picture { .. }, Value::Text(t)) => crate::render::id_ok(t),
         (FieldKind::List { of }, Value::List(items)) => items.len() <= MAX_LIST_LIMIT as usize && items.iter().all(|i| fits(of, i)),
         (FieldKind::Number { .. }, Value::Number(n)) => literal_ok(kind, &Literal::Number(*n)).is_ok(),
         (FieldKind::Bool, Value::Bool(_)) => true,
@@ -120,16 +123,18 @@ fn parse_text(kind: &FieldKind, raw: &str) -> Option<Value> {
         FieldKind::Email | FieldKind::Url | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => Some(Value::Text(raw.trim().to_owned())),
         // A form or query can't carry one: the model refuses such a trigger, and only a seal node makes one.
         FieldKind::Sealed => None,
+        // Only a file is one (`crate::pictures`).
+        FieldKind::Picture { .. } => None,
         FieldKind::List { .. } => None,
         _ => Some(Value::Text(raw.to_owned())),
     }
 }
 
-fn wrong(field: &Field) -> Refusal {
+pub(crate) fn wrong(field: &Field) -> Refusal {
     Refusal::new(&field.name, format!("must be {}", expect(&field.kind)))
 }
 
-fn missing(field: &Field) -> Refusal {
+pub(crate) fn missing(field: &Field) -> Refusal {
     Refusal::new(&field.name, "is required")
 }
 
@@ -198,7 +203,7 @@ fn from_json_value(kind: &FieldKind, json: &serde_json::Value) -> Option<Value> 
             }
             items.iter().map(|i| from_json_value(of, i)).collect::<Option<Vec<_>>>().map(Value::List)
         }
-        (FieldKind::Number { .. } | FieldKind::Bool | FieldKind::List { .. }, _) => None,
+        (FieldKind::Number { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Picture { .. }, _) => None,
         (_, serde_json::Value::String(s)) => Some(Value::Text(s.clone())),
         _ => None,
     }

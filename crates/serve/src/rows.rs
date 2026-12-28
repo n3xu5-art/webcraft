@@ -129,6 +129,11 @@ fn values_of(fields: &[Field], cells: &BTreeMap<&str, &str>) -> Result<BTreeMap<
                 let value = Value::Text(meant(cell).replace("\r\n", "\n"));
                 read_here.insert(f.name.clone(), Some(value).filter(|v| fits(&f.kind, v)).ok_or_else(wrong)?);
             }
+            FieldKind::Picture { .. } => {
+                let value = Value::Text(cell.trim().to_owned());
+                let kept = || Refusal::new(&f.name, "must be the id of a picture that is kept here");
+                read_here.insert(f.name.clone(), Some(value).filter(|v| fits(&f.kind, v)).ok_or_else(kept)?);
+            }
             _ => pairs.push((f.name.clone(), meant(cell).to_owned())),
         }
     }
@@ -225,6 +230,13 @@ async fn put(db: &Db, tx: &mut Tx, c: &Collection, columns: &[Option<&Field>], l
     };
     let fields: Vec<Field> = if there { columns.iter().filter_map(|f| f.cloned()).collect() } else { c.fields.clone() };
     let values = values_of(&fields, &cells).map_err(|r| Stop::Said(format!("{}: {}", r.field, r.why)))?;
+    for f in c.fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+        if let Some(Some(Value::Text(picture))) = values.get(&f.name)
+            && !db.has_picture(tx, picture).await?
+        {
+            return Err(Stop::Said(format!("{}: must be the id of a picture that is kept here", f.name)));
+        }
+    }
     if let Some(field) = db.taken(tx, &c.name, id, &values).await? {
         return Err(Stop::Said(format!("{field}: another row has it already")));
     }

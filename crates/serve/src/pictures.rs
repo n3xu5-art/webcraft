@@ -1,0 +1,318 @@
+//! Pictures that visitors send (WC-48, `docs/design.md` §47.2): read from a form, opened, written anew, kept in a table of their own, and sent
+//! to those who may see a row that names one.
+//!
+//! **What comes in is never kept.** A file is judged by its first bytes, not by its name or what the browser says it is; its size in pixels is
+//! judged before a pixel is read; and what is kept is a new JPEG or PNG made from the pixels alone. So where and when a photo was taken, on what,
+//! and anything else a file can carry beside its picture stays behind.
+//!
+//! **What goes out** has the type of what was written here, and is asked for as the row is: through [`webcraft_model::Access`] of its
+//! collection. A picture that isn't there, isn't in any row, or is in a row that isn't for whoever asks gets one answer, a 404.
+
+use std::collections::BTreeMap;
+use std::future::poll_fn;
+use std::io::Cursor;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::Response;
+use http_body::Body as _;
+use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::PngEncoder;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use webcraft_model::{Backend, Field, FieldKind, Flow, NodeKind, SITE_SERVICE};
+
+use crate::app::{AppState, not_found, respond};
+use crate::auth::Gate;
+use crate::limits::Limits;
+use crate::store::{Match, RowQuery, RowSet, new_id};
+use crate::value::Value;
+
+/// Where a picture is asked for, before its id.
+pub const PATH: &str = "/_webcraft/pictures/";
+/// The type of a form that carries files.
+pub const FORM: &str = "multipart/form-data";
+/// How well a JPEG is written, of 100.
+const QUALITY: u8 = 85;
+
+/// A picture as it is kept: written here, whatever was sent.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Picture {
+    pub png: bool,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: Vec<u8>,
+}
+
+/// The pictures a request brought, by the id each will be kept under.
+pub type Pictures = BTreeMap<String, Picture>;
+
+/// Why a file isn't taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wrong {
+    /// It is no JPEG, PNG or WebP, or a broken one.
+    NotOne,
+    /// It has more pixels than `pictures.pixels` in `limits.toml`.
+    TooLarge,
+}
+
+/// How many may be read and opened at once.
+#[derive(Default)]
+pub struct Desk {
+    arriving: Option<Arc<Semaphore>>,
+    opening: Option<Arc<Semaphore>>,
+}
+
+impl Desk {
+    pub fn new(limits: &Limits) -> Self {
+        let of = |most: crate::limits::Most| most.map(|_| Arc::new(Semaphore::new(Limits::count(most).min(Semaphore::MAX_PERMITS))));
+        Self { arriving: of(limits.pictures_arriving), opening: of(limits.pictures_opening) }
+    }
+
+    /// A place among those whose pictures are on their way, `None` within when there is no limit, and `Err` when there is none left.
+    pub fn arrive(&self) -> Result<Option<OwnedSemaphorePermit>, ()> {
+        self.arriving.clone().map(|s| s.try_acquire_owned().map_err(|_| ())).transpose()
+    }
+}
+
+/// The body, `None` when it is larger than `most` or says that it is. What is too large is still read, up to four times `most`, and let go: a
+/// browser that is still sending doesn't read the answer, and its reader would see a broken connection instead of the reason.
+pub async fn read(mut body: Body, declared: Option<usize>, most: usize) -> Result<Option<Vec<u8>>, ()> {
+    let mut whole = declared.is_none_or(|n| n <= most).then(Vec::new);
+    let mut seen = 0usize;
+    while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
+        let Ok(chunk) = frame.map_err(|_| ())?.into_data() else { continue };
+        seen = seen.saturating_add(chunk.len());
+        if seen > most {
+            whole = None;
+        }
+        match &mut whole {
+            Some(bytes) => bytes.extend_from_slice(&chunk),
+            None if seen > most.saturating_mul(4) => break,
+            None => {}
+        }
+    }
+    Ok(whole)
+}
+
+/// The files of `fields` that are pictures, opened and written anew for `flow`: each is a value, the id it will be kept under.
+pub async fn take(
+    desk: &Desk,
+    limits: &Limits,
+    side: Option<u32>,
+    files: Vec<(&Field, Vec<u8>)>,
+) -> Result<(BTreeMap<String, Value>, Pictures), (String, Wrong)> {
+    let (mut values, mut pictures) = (BTreeMap::new(), Pictures::new());
+    let pixels = limits.picture_pixels.unwrap_or(u64::MAX);
+    for (field, bytes) in files {
+        let place = match desk.opening.clone() {
+            Some(s) => s.acquire_owned().await.ok(),
+            None => None,
+        };
+        // On a thread of its own, since it takes a while; one that panics read no picture. The place is given back when the work is done, even
+        // if nobody waits for it any more.
+        let work = tokio::task::spawn_blocking(move || {
+            let _place = place;
+            anew(&bytes, side, pixels)
+        });
+        let picture = work.await.unwrap_or(Err(Wrong::NotOne)).map_err(|w| (field.name.clone(), w))?;
+        // Pixels can take more room than what they came in.
+        if picture.bytes.len() > Limits::count(limits.picture_bytes) {
+            return Err((field.name.clone(), Wrong::TooLarge));
+        }
+        let id = new_id().map_err(|_| (field.name.clone(), Wrong::NotOne))?;
+        values.insert(field.name.clone(), Value::Text(id.clone()));
+        pictures.insert(id, picture);
+    }
+    Ok((values, pictures))
+}
+
+/// The most pixels the longer side of a picture is kept with by `flow`: the least that any field it puts a picture in asks for.
+pub fn side_of(backend: &Backend, flow: &Flow) -> Option<u32> {
+    let kept = flow.nodes.iter().filter_map(|n| match &n.kind {
+        NodeKind::Store { collection } | NodeKind::Update { collection } => Some((n, backend.collection(collection)?)),
+        _ => None,
+    });
+    let sides = kept.flat_map(|(n, c)| c.fields.iter().filter(|f| n.inputs.contains_key(&f.name)));
+    sides.filter_map(|f| if let FieldKind::Picture { side } = f.kind { side } else { None }).min()
+}
+
+/// The picture in `file`, written anew: turned as its camera said, its longer side at most `side`, and nothing in it but its pixels.
+pub fn anew(file: &[u8], side: Option<u32>, pixels: u64) -> Result<Picture, Wrong> {
+    let format = match image::guess_format(file) {
+        Ok(f @ (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) => f,
+        _ => return Err(Wrong::NotOne),
+    };
+    // Room for four samples of a byte for each pixel, the most a photo or a drawing has. Sixteen bits a sample take twice that.
+    let room = pixels.saturating_mul(4);
+    let mut reader = ImageReader::with_format(Cursor::new(file), format);
+    let mut most = image::Limits::no_limits();
+    most.max_alloc = Some(room.saturating_mul(2));
+    reader.limits(most);
+    let mut decoder = reader.into_decoder().map_err(|_| Wrong::NotOne)?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width).saturating_mul(u64::from(height)) > pixels || decoder.total_bytes() > room {
+        return Err(Wrong::TooLarge);
+    }
+    let turned = decoder.orientation().map_err(|_| Wrong::NotOne)?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| Wrong::NotOne)?;
+    if let Some(side) = side.filter(|s| *s < width.max(height)) {
+        image = image.thumbnail(side, side);
+    }
+    image.apply_orientation(turned);
+    write(&image, format == ImageFormat::Png).ok_or(Wrong::NotOne)
+}
+
+/// `image` as a JPEG, or as a PNG when a JPEG would lose something: it is clear in places, or it was a PNG and is drawn rather than photographed,
+/// which its own size tells (a photo takes more than a byte a pixel).
+fn write(image: &DynamicImage, was_png: bool) -> Option<Picture> {
+    let (width, height) = (image.width(), image.height());
+    let clear = image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p.0[3] < u8::MAX);
+    if clear || was_png {
+        let mut bytes = Vec::new();
+        let small = if clear { DynamicImage::ImageRgba8(image.to_rgba8()) } else { DynamicImage::ImageRgb8(image.to_rgb8()) };
+        small.write_with_encoder(PngEncoder::new(&mut bytes)).ok()?;
+        let pixels = u64::from(width).saturating_mul(u64::from(height));
+        if clear || u64::try_from(bytes.len()).ok()? <= pixels.max(4096) {
+            return Some(Picture { png: true, width, height, bytes });
+        }
+    }
+    let mut bytes = Vec::new();
+    image.to_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, QUALITY)).ok()?;
+    Some(Picture { png: false, width, height, bytes })
+}
+
+/// One part of a form that carries files.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Part<'a> {
+    pub name: &'a str,
+    /// Whether it is a file, which says so by having a file name. The name itself is never read.
+    pub file: bool,
+    pub bytes: &'a [u8],
+}
+
+/// The parts of a `multipart/form-data` body (RFC 7578) whose `Content-Type` is `kind`, as a browser writes them: at most `most`. `None` for one
+/// that isn't well formed.
+pub fn parts<'a>(kind: &str, body: &'a [u8], most: usize) -> Option<Vec<Part<'a>>> {
+    let boundary = param(kind, "boundary").filter(|b| (1..=70).contains(&b.len()))?;
+    let line = format!("\r\n--{boundary}");
+    let mut out = Vec::new();
+    // The first line has no line break before it.
+    let mut rest = body.strip_prefix(line.as_bytes().get(2..)?)?;
+    while !rest.starts_with(b"--") {
+        if out.len() == most {
+            return None;
+        }
+        let part = rest.strip_prefix(b"\r\n")?;
+        let (head, after) = split(part, b"\r\n\r\n")?;
+        let (bytes, next) = split(after, line.as_bytes())?;
+        let head = std::str::from_utf8(head).ok()?;
+        let says = head.split("\r\n").find_map(|l| l.split_once(':').filter(|(n, _)| n.eq_ignore_ascii_case("content-disposition")))?.1;
+        let file = param(says, "filename").or_else(|| param(says, "filename*")).is_some();
+        out.push(Part { name: param(says, "name")?, file, bytes });
+        rest = next;
+    }
+    Some(out)
+}
+
+/// `bytes` before and after the first `mark` in it.
+fn split<'a>(bytes: &'a [u8], mark: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let at = bytes.windows(mark.len()).position(|w| w == mark)?;
+    Some((bytes.get(..at)?, bytes.get(at + mark.len()..)?))
+}
+
+/// The parameter `name` of a header's value (`form-data; name="photo"; filename="a;b.jpg"`): a browser writes a quote inside one as `%22`.
+fn param<'a>(value: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = value.split_once(';')?.1;
+    loop {
+        let (key, after) = rest.split_once('=')?;
+        let (found, next) = match after.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"')?,
+            None => (after.split(';').next()?.trim(), after.split_once(';').map_or("", |(_, next)| next)),
+        };
+        if key.trim().eq_ignore_ascii_case(name) {
+            return Some(found);
+        }
+        rest = next.trim_start().strip_prefix(';').unwrap_or(next);
+    }
+}
+
+/// Whether `id` could be a picture's: what [`new_id`] makes.
+fn id_ok(id: &str) -> bool {
+    crate::render::id_ok(id)
+}
+
+/// Whether `path` is where a picture is asked for.
+pub fn is_address(path: &str) -> bool {
+    path.strip_prefix(PATH).is_some_and(id_ok)
+}
+
+/// The picture `id`, if a row that whoever asks may be shown names it.
+pub async fn send(st: &AppState, id: &str, method: &Method, headers: &HeaderMap) -> Response {
+    if !id_ok(id) || !matches!(*method, Method::GET | Method::HEAD) {
+        return not_found();
+    }
+    for c in &st.site.backend.collections {
+        let Some(to) = &c.shown_to else { continue };
+        let Some(db) = st.db_of(st.site.backend.service_of_collection(&c.name).unwrap_or(SITE_SERVICE)) else { continue };
+        for f in c.fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+            let naming = [Match::is(&f.name, Value::Text(id.to_owned()))];
+            let query = RowQuery { collection: &c.name, filter: &naming, between: None, order: None, after: None, limit: None };
+            let Ok(RowSet { rows, .. }) = db.read_rows(&query).await else { return unavailable() };
+            if rows.is_empty() {
+                continue;
+            }
+            let person = match &st.auth {
+                Some(auth) => match auth.gate(st, headers, to).await {
+                    Gate::Open(person) => person,
+                    Gate::Unavailable => return unavailable(),
+                    _ => continue,
+                },
+                None if to.is_anyone() => None,
+                None => continue,
+            };
+            let (who, roles) = person.as_ref().map_or(("", &[][..]), |p| (p.id.as_str(), p.roles.as_slice()));
+            let is_for = |row: &BTreeMap<String, Value>| {
+                to.row_is_for(who, roles, |name| if let Some(Value::Text(t)) = row.get(name) { Some(t.as_str()) } else { None })
+            };
+            if rows.iter().any(|(_, row)| is_for(row)) {
+                return match db.picture(id).await {
+                    Ok(Some(picture)) => answer(id, picture, to.is_anyone(), method, headers),
+                    Ok(None) => not_found(),
+                    Err(_) => unavailable(),
+                };
+            }
+        }
+    }
+    not_found()
+}
+
+fn unavailable() -> Response {
+    crate::app::error(false, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.")
+}
+
+/// A picture for anyone is asked about each time it is shown, so that one that is taken away is gone; one for some is kept by nobody.
+fn answer(id: &str, picture: Picture, for_anyone: bool, method: &Method, headers: &HeaderMap) -> Response {
+    let tag = format!("\"{id}\"");
+    let same = headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes());
+    let kind = if picture.png { "image/png" } else { "image/jpeg" };
+    let length = HeaderValue::from(picture.bytes.len());
+    let mut r = match (for_anyone && same, *method == Method::HEAD) {
+        (true, _) => respond(StatusCode::NOT_MODIFIED, kind, Body::empty()),
+        (false, true) => respond(StatusCode::OK, kind, Body::empty()),
+        (false, false) => respond(StatusCode::OK, kind, picture.bytes),
+    };
+    let h = r.headers_mut();
+    if !(for_anyone && same) {
+        h.insert(header::CONTENT_LENGTH, length);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if for_anyone { "no-cache" } else { "no-store" }));
+    if let (true, Ok(tag)) = (for_anyone, HeaderValue::try_from(tag)) {
+        h.insert(header::ETAG, tag);
+    }
+    // No other site may show it as its own, or learn from trying who is signed in here.
+    h.insert(header::HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
+    r
+}

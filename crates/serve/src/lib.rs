@@ -51,6 +51,7 @@ mod months;
 mod oidc;
 mod peers;
 mod people;
+mod pictures;
 mod proxy;
 mod ranges;
 mod rate;
@@ -515,6 +516,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     )?;
     app.data.set_max_rows(limits.page_rows.map(|n| u32::try_from(n).unwrap_or(u32::MAX)));
     app.limits = Arc::new(limits.clone());
+    app.desk = pictures::Desk::new(&limits);
     app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;

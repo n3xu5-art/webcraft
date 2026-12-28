@@ -47,13 +47,15 @@ pub enum InputKind {
     Date,
     Checkbox,
     Radio,
+    /// A picture the reader chooses from their device or takes (WC-48, `docs/design.md` §47.2).
+    Picture,
     /// A value the form sends that the reader doesn't see. It is never labelled, never required.
     Hidden,
 }
 
 impl InputKind {
     /// Every kind, in the order a person is offered them.
-    pub const ALL: [InputKind; 9] = [
+    pub const ALL: [InputKind; 10] = [
         InputKind::Text,
         InputKind::Email,
         InputKind::Url,
@@ -62,6 +64,7 @@ impl InputKind {
         InputKind::Date,
         InputKind::Checkbox,
         InputKind::Radio,
+        InputKind::Picture,
         InputKind::Hidden,
     ];
 
@@ -76,6 +79,7 @@ impl InputKind {
             InputKind::Date => "date",
             InputKind::Checkbox => "checkbox",
             InputKind::Radio => "radio",
+            InputKind::Picture => "file",
             InputKind::Hidden => "hidden",
         }
     }
@@ -212,6 +216,9 @@ pub fn input_error(f: &InputFields<'_>) -> Option<String> {
         && lo > hi
     {
         return Some("the smallest is over the largest".to_owned());
+    }
+    if kind == InputKind::Picture && (f.value.is_some() || f.from.is_some()) {
+        return Some("a picture field starts empty: a browser lets only its reader choose a file".to_owned());
     }
     // Which names there are to take it from is the page's to say (`crate::data_pages_ok`). What a radio or checkbox sends is its own.
     if f.from.is_some() && !matches!(kind, InputKind::Radio | InputKind::Checkbox) {

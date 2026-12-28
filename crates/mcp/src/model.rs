@@ -278,7 +278,14 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),
                 ),
                 variant("a", obj(json!({"href": def("href")}), &["href"], "")),
-                variant("img", obj(json!({"src": string("The image's address."), "alt": def("alt")}), &["src", "alt"], "")),
+                variant(
+                    "img",
+                    obj(
+                        json!({"src": string("The image's address, or hole:name for a value of the row it stands in: a picture a visitor sent, or the path of a file of the site. Its alt text may then hold other values of the row, such as {title}. Without a value the image is left out."), "alt": def("alt")}),
+                        &["src", "alt"],
+                        "",
+                    ),
+                ),
                 variant("th", obj(json!({"scope": def("scope")}), &["scope"], "")),
                 variant(
                     "form",
@@ -303,7 +310,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "input",
                     obj(
                         json!({
-                            "kind": json!({"type": "string", "enum": ["text", "email", "url", "tel", "number", "date", "checkbox", "radio", "hidden"], "description": "The input's type."}),
+                            "kind": json!({"type": "string", "enum": ["text", "email", "url", "tel", "number", "date", "checkbox", "radio", "picture", "hidden"], "description": "The input's type; picture is a file field that takes a JPEG, PNG or WebP."}),
                             "name": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "What the form sends it as. Unique in its form, except radios (or checkboxes) with different values that share a name."}),
                             "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "For a label to point at; unique on the page; not on a hidden field."}),
                             "required": json!({"type": "boolean", "description": "Not for a hidden field."}),
@@ -869,6 +876,12 @@ fn field_kinds(with_list: bool) -> Value {
             &[],
             "A text encrypted to the operator's OpenPGP keys. Only a seal node makes one, and nothing else fits. For a collection's or a message's field; it can't be compared, filtered or sorted by.",
         ));
+        kinds.push(tagged(
+            "picture",
+            json!({"side": json!({"type": "integer", "minimum": 1, "maximum": webcraft_model::MAX_PICTURE_SIDE, "description": "The most pixels its longer side is kept with. Left out: as many as it has."})}),
+            &[],
+            "A JPEG, PNG or WebP that a visitor sends with an input of the kind picture. For a collection's or a validate node's field; an image shows it by src hole:name. Nothing can be found, sorted or compared by it. In an update, a wired picture that wasn't sent stays as it was, and an empty literal takes it away.",
+        ));
         kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
     }
     one_of(kinds)
@@ -1012,7 +1025,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
         (
             "field",
             obj(
-                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out."), "unique": boolean("Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count."), "looks": nullable(def("looks"))}),
+                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out."), "unique": boolean("Only on a collection's field, not a longText, bool, list, sealed or picture: no two rows may have the same value; an email's capitals don't count."), "looks": nullable(def("looks"))}),
                 &["name", "kind"],
                 "One named, typed value.",
             ),

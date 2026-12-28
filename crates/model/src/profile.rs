@@ -242,7 +242,8 @@ fn check_no_other_origin(site: &Site, out: &mut Vec<Finding>) {
     let id = RuleId::NoOtherOrigin;
     for page in &site.pages {
         walk(&page.body, &mut |el, path| match &el.tag {
-            Tag::Img { src, .. } if other_origin(src) => {
+            // The site's data fills in a source with a path on the site and nothing else.
+            Tag::Img { src, .. } if crate::hole_of_src(src).is_none() && other_origin(src) => {
                 out.push(finding(id, &page.slug, path, format!("an image loaded from another origin ({})", shown(src))));
             }
             Tag::Form { action, .. } if other_origin(action) => {

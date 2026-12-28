@@ -388,7 +388,7 @@ fn a_collections_field_may_be_unique_when_it_is_one_short_value() {
         backend_ok(&site).unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(webcraft_model::file::file_version(&site), 3, "an older build would drop it");
     }
-    for kind in [long(), FieldKind::Bool, FieldKind::Sealed, FieldKind::List { of: Box::new(text(20)) }] {
+    for kind in [long(), FieldKind::Bool, FieldKind::Sealed, FieldKind::Picture { side: None }, FieldKind::List { of: Box::new(text(20)) }] {
         assert!(refused(&site(kind)).contains("can't be unique"));
     }
 }

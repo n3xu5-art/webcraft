@@ -33,10 +33,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::access_ok;
-use crate::backend::{BackendError, fields_ok, literal_ok, name_ok};
+use crate::backend::{BackendError, fields_ok, literal_ok, name_ok, no_pictures};
 use crate::{
-    Access, Backend, Collection, Element, Field, FieldKind, Href, InputKind, Literal, NodeKind, Page, Response, SelectRows, Site, Tag, assignable,
-    inputs_of, kind_word, text_parts,
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, Href, InputKind, Literal, NodeKind, Page, Response, SelectRows, Site, Tag,
+    assignable, inputs_of, kind_word, text_parts,
 };
 
 /// The most inputs a page declares.
@@ -241,7 +241,7 @@ pub fn page_title(site: &Site, page: &Page, value: impl Fn(&str) -> Option<Strin
         Some(c) => site.backend.collection(c).map_or(&[][..], |c| &c.fields),
         None => &page.inputs,
     };
-    let known = |name: &str| fields.iter().any(|f| f.name == name && f.kind != FieldKind::Sealed);
+    let known = |name: &str| fields.iter().any(|f| f.name == name && f.kind.apart().is_none());
     let parts = text_parts(&page.title);
     let mut title = page.title.clone();
     if parts.iter().any(|p| p.is_err_and(known)) {
@@ -291,10 +291,17 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
-/// Whether visitors' words are shown as Markdown (WC-48). A build that reads version 3 would open such a site and lose where they come from, so
-/// the file says it needs version 4.
+/// Whether visitors' words are shown as Markdown or they send pictures (WC-48). A build that reads version 3 would open the first and lose where
+/// the words come from, and doesn't know the second, so the file says it needs version 4.
 pub fn site_needs_version_4(site: &Site) -> bool {
-    site.pages.iter().any(|p| walk(&p.body).any(|el| matches!(el.tag, Tag::Markdown { from: Some(_), .. })))
+    let new = |el: &Element| match &el.tag {
+        Tag::Markdown { from, .. } => from.is_some(),
+        Tag::Input { kind, .. } => *kind == InputKind::Picture,
+        Tag::Img { src, alt: Alt::Text(words) } => hole_of_src(src).is_some() && text_parts(words).iter().any(Result::is_err),
+        _ => false,
+    };
+    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| matches!(f.kind, FieldKind::Picture { .. }))
+        || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.
@@ -502,7 +509,8 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
     if page.inputs.len() > MAX_PAGE_INPUTS {
         return fail(place, format!("a page has at most {MAX_PAGE_INPUTS} inputs, not {}", page.inputs.len()));
     }
-    fields_ok(&page.inputs, backend).or_else(|why| fail(place.clone(), format!("the page's inputs: {why}")))?;
+    let inputs = fields_ok(&page.inputs, backend).and_then(|()| no_pictures(&page.inputs, "a page isn't given"));
+    inputs.or_else(|why| fail(place.clone(), format!("the page's inputs: {why}")))?;
     if let Some(name) = &page.item {
         let Some(c) = backend.collection(name) else {
             return fail(place, format!("the page shows one row of the collection {name:?}, which the site doesn't have"));
@@ -522,6 +530,12 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             if let Tag::Hole { when: Some(by), .. } = &el.tag {
                 when_ok(page, &found, by)
                     .or_else(|why| fail(place.clone(), format!("what stands beside the hole {name:?} shows only when {why}")))?;
+            }
+            if let (Tag::Hole { .. }, FieldKind::Picture { .. }) = (&el.tag, &found.kind) {
+                return fail(place, format!("the hole {name:?} is a picture: an image shows one, with the picture as its source"));
+            }
+            if let Tag::Img { alt: Alt::Text(words), .. } = &el.tag {
+                alt_ok(&scope, words).or_else(|why| fail(place.clone(), format!("the words for the picture {name:?} {why}")))?;
             }
             let what = if matches!(el.tag, Tag::Markdown { .. }) { "Markdown is" } else { "a field takes its value" };
             starts_ok(el, &found).or_else(|why| fail(place.clone(), format!("{what} from {name:?}, {why}")))?;
@@ -568,8 +582,8 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 f.each().try_for_each(|f| filter_ok(Some((page, &scope)), &place, c, f, "repeat"))?;
             }
             let by = filter.iter().map(|f| &f.field).chain(order.iter().map(|o| &o.field));
-            if let Some(name) = by.into_iter().find(|n| c.field(n).is_some_and(|f| f.kind == crate::FieldKind::Sealed)) {
-                return fail(place, format!("the field {name:?} of {collection:?} is sealed, so the repeat can't find or order rows by it"));
+            if let Some((name, what)) = by.into_iter().find_map(|n| Some((n, c.field(n)?.kind.apart()?))) {
+                return fail(place, format!("the field {name:?} of {collection:?} is {what}, so the repeat can't find or order rows by it"));
             }
             if let Some(o) = order
                 && c.field(&o.field).is_none()
@@ -614,7 +628,7 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
     };
     let (fits, holds) = match &el.tag {
         Tag::Input { kind: InputKind::Hidden, .. } => {
-            (!matches!(kind, K::LongText { .. } | K::Bool | K::List { .. } | K::Sealed), "a hidden field holds one short value")
+            (!matches!(kind, K::LongText { .. } | K::Bool | K::List { .. }) && kind.apart().is_none(), "a hidden field holds one short value")
         }
         Tag::Input { kind: InputKind::Email, .. } => (*kind == K::Email, "an email field holds an email"),
         Tag::Input { kind: InputKind::Url, .. } => (*kind == K::Url, "a url field holds a web address"),
@@ -642,6 +656,16 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
     if fits { Ok(()) } else { Err(format!("which is {}: {holds}", kind_word(kind))) }
 }
 
+/// The words for a picture of the site's data (WC-48): a name between braces is a value of the same row, or of the page outside every repeat, which
+/// must be words. The sentence goes on from the picture.
+fn alt_ok(scope: &Scope<'_>, words: &str) -> Result<(), String> {
+    text_parts(words).into_iter().filter_map(Result::err).try_for_each(|name| match direct(scope, name) {
+        Ok(f) if f.kind.apart().is_none() => Ok(()),
+        Ok(f) => Err(format!("use {name:?}, which is {}", kind_word(&f.kind))),
+        Err(why) => Err(format!("use {name:?}: it {why}")),
+    })
+}
+
 /// The condition of a hole that shows what holds it (`when`), of the value `found`. The sentence goes on from "only when".
 fn when_ok(page: &Page, found: &Field, by: &FilterBy) -> Result<(), String> {
     match by {
@@ -662,8 +686,8 @@ fn filter_ok(at: Option<(&Page, &Scope<'_>)>, place: &str, c: &Collection, f: &R
     let Some(field) = c.field(&f.field) else {
         return fail(place, format!("{of} filters by {:?}, which isn't a field of it", f.field));
     };
-    if field.kind == FieldKind::Sealed {
-        return fail(place, format!("the field {:?} of {:?} is sealed, so the {what} can't find or order rows by it", f.field, c.name));
+    if let Some(apart) = field.kind.apart() {
+        return fail(place, format!("the field {:?} of {:?} is {apart}, so the {what} can't find or order rows by it", f.field, c.name));
     }
     let value = match &f.by {
         FilterBy::BeforeDay(_) | FilterBy::FromDay(_) if field.kind == FieldKind::Date => return Ok(()),
@@ -921,10 +945,12 @@ fn month_grid_ok(
         None if title != "id" => {
             return fail(place, format!("the month grid of {collection:?} names its links by {title:?}, which isn't a field of it"));
         }
-        Some(t) if t.kind == crate::FieldKind::Sealed => {
-            return fail(place, format!("the field {title:?} of {collection:?} is sealed, so a month grid can't name a link by it"));
+        Some(t) => {
+            if let Some(what) = t.kind.apart() {
+                return fail(place, format!("the field {title:?} of {collection:?} is {what}, so a month grid can't name a link by it"));
+            }
         }
-        _ => {}
+        None => {}
     }
     if !site.pages.iter().any(|p| p.item.as_deref() == Some(collection)) {
         return fail(

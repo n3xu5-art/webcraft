@@ -407,6 +407,10 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
             Tag::Input { kind: InputKind::Hidden, .. } => Content::Nothing,
             Tag::Input { kind: InputKind::Checkbox, .. } => Content::Mark { round: false },
             Tag::Input { kind: InputKind::Radio, .. } => Content::Mark { round: true },
+            // A browser writes its own words on the button that chooses a file.
+            Tag::Input { kind: InputKind::Picture, .. } => {
+                Content::Button { words: Some(tr("Choose a picture").to_owned()), ink: Color32::BLACK, bare: false }
+            }
             Tag::Input { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref(), false),
             Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref(), true),
             Tag::Select { rows, .. } => {
@@ -494,6 +498,7 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
         Tag::Input { kind: webcraft_model::InputKind::Checkbox, .. } => (Role::CheckBox, None),
         Tag::Input { kind: webcraft_model::InputKind::Radio, .. } => (Role::RadioButton, None),
         Tag::Input { kind: webcraft_model::InputKind::Number, .. } => (Role::SpinButton, None),
+        Tag::Input { kind: webcraft_model::InputKind::Picture, .. } => (Role::Button, None),
         Tag::Input { kind: webcraft_model::InputKind::Hidden, .. } => return None,
         Tag::Input { .. } => (Role::TextInput, None),
         Tag::Textarea { .. } => (Role::MultilineTextInput, None),

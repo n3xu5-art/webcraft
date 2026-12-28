@@ -17,11 +17,13 @@ use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate};
 use webcraft_model::{
-    Compare, Flow, Input, Literal, MAX_LIST_LIMIT, MAX_SUBJECT_CHARS, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource, action_ok,
+    Compare, FieldKind, Flow, Input, Literal, MAX_LIST_LIMIT, MAX_SUBJECT_CHARS, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource,
+    action_ok,
 };
 
 use crate::canary::Clock;
 use crate::messages::{self, Push};
+use crate::pictures::Pictures;
 use crate::sealing::Sealing;
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
@@ -67,6 +69,8 @@ pub enum Stop {
     OutboxFull(String),
     /// The database was busy: a 503.
     Busy,
+    /// A picture had no room (`pictures.kept_bytes` in `limits.toml`): the flow fails, and nothing is kept.
+    PicturesFull,
     /// A `Seal` found no key of this list that can be used (WC-35a): the flow fails, and nothing is kept.
     NoKey(String),
 }
@@ -81,6 +85,7 @@ impl Stop {
             Stop::Busy => DbFault::Busy.word().to_owned(),
             Stop::NoKey(list) => format!("no key for {} can be used", messages::plain(list, 64)),
             Stop::Fault { node, what } => format!("node {}: {what}", messages::plain(node, 64)),
+            Stop::PicturesFull => "there is no room for more pictures".to_owned(),
             Stop::OutboxFull(service) => format!("the outbox of service {} is full", messages::plain(service, 64)),
         }
     }
@@ -143,6 +148,8 @@ pub struct Run<'a> {
     db: Option<&'a Db>,
     tx: Option<Tx>,
     request: BTreeMap<String, Value>,
+    /// The pictures the request brought, which are kept when a row that names one is.
+    pictures: Pictures,
     outputs: HashMap<(String, String), Value>,
     steps: usize,
     seals: usize,
@@ -175,6 +182,7 @@ impl<'a> Run<'a> {
             db,
             tx: None,
             request,
+            pictures: Pictures::new(),
             outputs: HashMap::new(),
             steps: 0,
             seals: 0,
@@ -205,6 +213,12 @@ impl<'a> Run<'a> {
         let now = chrono::DateTime::from_timestamp(unix, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
         let day = today.map(|d| d.format("%Y-%m-%d").to_string());
         self.request.extend([("time.now", now), ("time.today", day)].into_iter().filter_map(|(name, v)| Some((name.to_owned(), Value::Text(v?)))));
+        self
+    }
+
+    /// Gives the run the pictures the request brought.
+    pub fn with(mut self, pictures: Pictures) -> Self {
+        self.pictures = pictures;
         self
     }
 
@@ -284,6 +298,19 @@ impl<'a> Run<'a> {
             Some(tx) => Ok((db, tx)),
             None => Err(fault(node, "no transaction")),
         }
+    }
+
+    /// Keeps the pictures that `values`, of a row about to be written, name and that came with this request.
+    async fn keep(&mut self, node: &str, values: &BTreeMap<String, Option<Value>>) -> Result<(), Stop> {
+        for value in values.values() {
+            let Some((id, picture)) = (if let Some(Value::Text(t)) = value { self.pictures.remove_entry(t) } else { None }) else { continue };
+            let most = self.limits.pictures_kept_bytes;
+            let (db, tx) = self.tx(node).await?;
+            if !db.keep_picture(tx, &id, &picture, most).await.map_err(|f| db_stop(node, f))? {
+                return Err(Stop::PicturesFull);
+            }
+        }
+        Ok(())
     }
 
     /// Runs the nodes from `start` by `next` until the chain ends or a `Respond` answers.
@@ -375,6 +402,7 @@ impl<'a> Run<'a> {
                         None => {}
                     }
                 }
+                self.keep(id, &values).await?;
                 let (db, tx) = self.tx(id).await?;
                 free(db.taken(tx, collection, "", &values).await, id)?;
                 let row = db.insert(tx, collection, None, &values).await.map_err(|f| db_stop(id, f))?;
@@ -398,12 +426,17 @@ impl<'a> Run<'a> {
                 // Only what is wired changes. A field that is wired and has no value was left empty, so it is emptied, as an empty literal asks.
                 let mut values = BTreeMap::new();
                 for f in table.fields.iter().filter(|f| node.inputs.contains_key(&f.name)) {
+                    // No browser can show in a form the file that a row already has, so a picture field left alone leaves the picture alone.
+                    if matches!(f.kind, FieldKind::Picture { .. }) && self.input(node, &f.name).is_none() {
+                        continue;
+                    }
                     match self.input(node, &f.name).filter(|v| f.required || *v != Value::Text(String::new())) {
                         Some(v) if !fits(&f.kind, &v) => return Err(fault(id, "a value doesn't fit its field")),
                         None if f.required => return Err(Stop::Refused(Refusal::new(&f.name, "is required"))),
                         value => values.insert(f.name.clone(), value),
                     };
                 }
+                self.keep(id, &values).await?;
                 let (db, tx) = self.tx(id).await?;
                 free(db.taken(tx, collection, &row, &values).await, id)?;
                 db.update(tx, collection, &row, &values).await.map_err(|f| db_stop(id, f))?;

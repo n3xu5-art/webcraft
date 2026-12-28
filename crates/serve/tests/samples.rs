@@ -1593,6 +1593,47 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     let public = s.read(&format!("/thing/{id}"), "").await;
     assert!(public.contains("Order it") && !public.contains("sam") && !public.contains("It isn't for sale now"), "{public}");
 
+    // Its photo is anyone's to see and its seller's to change, and the words for it have the thing's name in front.
+    let mut photo = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(1400, 700, image::Rgb([120, 80, 40])).write_to(&mut photo, image::ImageFormat::Jpeg).expect("writes");
+    let edge = "an-edge-that-is-in-no-photo";
+    let mut form = Vec::new();
+    for (name, value) in thing("1").iter().chain(&[("thing", id.as_str()), ("photo_shows", "one spoon on a bench")]) {
+        form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    }
+    form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"a.jpg\"\r\n\r\n").as_bytes());
+    form.extend(photo.into_inner());
+    form.extend(format!("\r\n--{edge}--\r\n").as_bytes());
+    let kind = format!("multipart/form-data; boundary={edge}");
+    let change = async |who: &str| {
+        s.request("POST", "/things/change", &[("Cookie", who), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", &kind)], &form).await
+    };
+    change(&bo).await;
+    assert_eq!(s.count("_pictures").await, 0, "it isn't his to change");
+    assert_eq!(change(&sam).await.status, 303);
+    let at = async || {
+        let page = s.read(&format!("/thing/{id}"), "").await;
+        Some(
+            page.split_once("src=\"/_webcraft/pictures/")?
+                .1
+                .split_once("\" width=\"1000\" height=\"500\" alt=\"Oak spoon: one spoon on a bench\"")?
+                .0
+                .to_owned(),
+        )
+    };
+    let first = at().await.expect("the photo");
+    assert_eq!(s.get(&format!("/_webcraft/pictures/{first}"), "").await.status, 200);
+    // Saved again with no file chosen, the thing keeps its photo.
+    let edit = format!("/thing-edit/{id}");
+    s.send(&sam, &s.as_opened(&edit, &sam).await).await;
+    assert_eq!(at().await.as_ref(), Some(&first));
+    assert!(s.sent("/things/photo-off", &bo, &[("thing", &id)]).await.contains("That isn't yours to change"));
+    assert!(s.read(&edit, &sam).await.contains("Take the photo off"));
+    s.sent("/things/photo-off", &sam, &[("thing", &id)]).await;
+    assert!(at().await.is_none() && !s.read(&edit, &sam).await.contains("Take the photo off"));
+    assert_eq!((s.get(&format!("/_webcraft/pictures/{first}"), "").await.status, s.count("_pictures").await), (404, 0));
+    change(&sam).await;
+
     // One was made, so one is sold; and nobody buys from their own shop.
     let ask = async |who: &str| s.post("/orders/ask", who, &[("thing", &id), ("address", "7 Quay Street")]).await;
     assert!(ask(&sam).await.text().contains("You can't order that now"));
@@ -1777,6 +1818,7 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     let desk = s.read("/keepers.html", &kit).await;
     assert!(desk.contains("It isn't allowed here") && !desk.contains("una") && !desk.contains("Quay"), "{desk}");
     s.sent("/keepers/take-down", &kit, &[("thing", &id), ("why", "Not a spoon.")]).await;
+    assert_eq!(s.count("_pictures").await, 0, "and its photo goes at once");
     s.sent("/things/put-back", &sam, &[("thing", &id)]).await;
     assert!(!s.read("/find.html", "").await.contains("Oak spoon") && s.read(&format!("/thing/{id}"), "").await.contains("It isn't for sale now"));
     let shop = s.hidden(&format!("/shop-edit/{}", s.first("/my-shop.html", &sam, "/shop-edit/").await), &sam, "shop").await;

@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
 
-use crate::backend::{fields_ok, name_ok, none_sealed};
+use crate::backend::{fields_ok, name_ok, no_pictures, none_sealed};
 use crate::{Backend, NodeKind, Profile};
 
 /// The most component nodes a site has.
@@ -204,6 +204,7 @@ pub(crate) fn component_ok(backend: &Backend, flow: &str, profile: Profile, kind
             return Err(format!("a component declares at most {MAX_COMPONENT_FIELDS} {what}, not {}", list.len()));
         }
         fields_ok(list, backend).map_err(|why| format!("its {what}: {why}"))?;
+        no_pictures(list, "a component can't be given or make")?;
     }
     none_sealed(outputs, "a component can't make")?;
     let mine = backend.service_of_flow(flow);

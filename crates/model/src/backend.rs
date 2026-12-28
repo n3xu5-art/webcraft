@@ -94,12 +94,14 @@ pub const NODE_KINDS: [&str; 16] = [
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
-pub const FIELD_KINDS: [&str; 13] =
-    ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person", "sealed"];
+pub const FIELD_KINDS: [&str; 14] =
+    ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person", "sealed", "picture"];
 /// The length of a person's opaque id: base64url of a SHA-256 (`docs/design.md` §20.1), without padding.
 pub const PERSON_ID_CHARS: u32 = 43;
 /// The longest a person's display name is, in characters, as a trigger field.
 pub const PERSON_NAME_CHARS: u32 = 200;
+/// The largest `side` of a [`FieldKind::Picture`]: the most a JPEG can have.
+pub const MAX_PICTURE_SIDE: u32 = 65_535;
 
 /// What a site's server holds and does. Left out of the file when empty, so a site without a backend is written as it was.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -434,6 +436,24 @@ pub enum FieldKind {
     /// A text encrypted to the operator's OpenPGP keys by a [`NodeKind::Seal`], which is the only thing that makes one (WC-35a,
     /// `docs/design.md` §27). Nothing else fits a field of this kind, and no one can compare, filter or sort by it.
     Sealed,
+    /// A picture a visitor sends with a form (WC-48, `docs/design.md` §47.2): a JPEG, PNG or WebP, which `serve` writes anew before it keeps it.
+    /// Only a form makes one, and no one can compare, filter or sort by it.
+    Picture {
+        /// The most pixels its longer side is kept with (1 to [`MAX_PICTURE_SIDE`]); a larger one is made smaller. Without it, it keeps its size.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side: Option<u32>,
+    },
+}
+
+impl FieldKind {
+    /// What a value of this kind is, when nothing can be compared, found or ordered by it: the word goes on from "is".
+    pub fn apart(&self) -> Option<&'static str> {
+        match self {
+            Self::Sealed => Some("sealed"),
+            Self::Picture { .. } => Some("a picture"),
+            _ => None,
+        }
+    }
 }
 
 /// A way in: when a flow runs.
@@ -877,7 +897,8 @@ pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
         | (K::Sealed, K::Sealed)
         | (K::Bool, K::Bool)
         | (K::Date, K::Date)
-        | (K::DateTime, K::DateTime) => true,
+        | (K::DateTime, K::DateTime)
+        | (K::Picture { .. }, K::Picture { .. }) => true,
         (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
         (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
@@ -894,7 +915,7 @@ pub fn checkable(from: &FieldKind, to: &FieldKind) -> bool {
     let texty =
         |k: &FieldKind| matches!(k, K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Date | K::DateTime | K::Choice { .. } | K::Person);
     match (from, to) {
-        (K::Number { .. }, K::Number { .. }) | (K::Bool, K::Bool) => true,
+        (K::Number { .. }, K::Number { .. }) | (K::Bool, K::Bool) | (K::Picture { .. }, K::Picture { .. }) => true,
         (K::List { of: a }, K::List { of: b }) => checkable(a, b),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
         (K::Ref { .. }, _) => false,
@@ -967,6 +988,7 @@ pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
         }
         (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
         (K::Sealed, _) => Err("a sealed value can't be written as a literal: only a seal node makes one".to_owned()),
+        (K::Picture { .. }, _) => Err("a picture can't be written as a literal: a form sends one".to_owned()),
         (K::Person, _) => Err("a person can't be written as a literal: their id comes from signing in".to_owned()),
         _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
     }
@@ -988,6 +1010,7 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
         FieldKind::List { .. } => "a list",
         FieldKind::Person => "a person",
         FieldKind::Sealed => "a sealed value",
+        FieldKind::Picture { .. } => "a picture",
     }
 }
 
@@ -1027,7 +1050,8 @@ enum Class {
     DateTime,
     Ref(String),
     List,
-    Sealed,
+    /// A sealed value or a picture.
+    Apart,
 }
 
 fn class_of(kind: &FieldKind) -> Class {
@@ -1041,7 +1065,7 @@ fn class_of(kind: &FieldKind) -> Class {
         FieldKind::DateTime => Class::DateTime,
         FieldKind::Ref { collection } => Class::Ref(collection.clone()),
         FieldKind::List { .. } => Class::List,
-        FieldKind::Sealed => Class::Sealed,
+        FieldKind::Sealed | FieldKind::Picture { .. } => Class::Apart,
     }
 }
 
@@ -1102,8 +1126,8 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
         NodeKind::List { collection: c, filter, .. } => match filter {
             Some(name) => {
                 let field = collection(c)?.field(name).ok_or_else(|| format!("collection {c:?} has no field {name:?} to filter by"))?;
-                if field.kind == FieldKind::Sealed {
-                    return Err(format!("the field {name:?} of {c:?} is sealed, so nothing can be found by it"));
+                if let Some(what) = field.kind.apart() {
+                    return Err(format!("the field {name:?} of {c:?} is {what}, so nothing can be found by it"));
                 }
                 vec![Socket { name: "value".to_owned(), want: Want::Kind(field.kind.clone()), required: true }]
             }
@@ -1211,7 +1235,7 @@ struct Sent<'a> {
 
 /// The fields a form sends: one per control name, in the order they first appear. A text is a text, an email an email, a
 /// number a number (its smallest and largest read), a day a date, a lone checkbox a yes or no, radios (and a select) a
-/// choice of their values, checkboxes sharing a name a list of a choice, a text area a long text, a hidden field a text; a
+/// choice of their values, checkboxes sharing a name a list of a choice, a text area a long text, a hidden field a text, a picture a picture; a
 /// field is required when a control of its name is.
 pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
     let mut sent: Vec<Sent<'_>> = Vec::new();
@@ -1278,6 +1302,7 @@ pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
             Some(Tag::Input { kind: InputKind::Email, .. }) => FieldKind::Email,
             Some(Tag::Input { kind: InputKind::Url, .. }) => FieldKind::Url,
             Some(Tag::Input { kind: InputKind::Date, .. }) => FieldKind::Date,
+            Some(Tag::Input { kind: InputKind::Picture, .. }) => FieldKind::Picture { side: None },
             Some(Tag::Input { kind: InputKind::Number, min, max, .. }) => {
                 let read = |b: &Option<String>| b.as_deref().and_then(|t| t.parse::<f64>().ok()).filter(|n| n.is_finite());
                 FieldKind::Number { min: read(min), max: read(max), whole: false }
@@ -1396,10 +1421,13 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
             if in_list || matches!(**of, FieldKind::List { .. }) {
                 return Err("a list is of one thing, not of lists".to_owned());
             }
-            if **of == FieldKind::Sealed {
-                return Err("a sealed value isn't kept in a list".to_owned());
+            if of.apart().is_some() {
+                return Err(format!("{} isn't kept in a list", kind_word(of)));
             }
             kind_ok(of, backend, true)
+        }
+        FieldKind::Picture { side: Some(side) } if !(1..=MAX_PICTURE_SIDE).contains(side) => {
+            Err(format!("a picture's longer side is kept with 1 to {MAX_PICTURE_SIDE} pixels, not {side}"))
         }
         _ => Ok(()),
     }
@@ -1409,6 +1437,14 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
 pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
     match fields.iter().find(|f| f.kind == FieldKind::Sealed) {
         Some(f) => Err(format!("{what} a sealed value ({:?}): only a seal node makes one", f.name)),
+        None => Ok(()),
+    }
+}
+
+/// No field of the list is a [`FieldKind::Picture`]; `what` begins the sentence when one is.
+pub(crate) fn no_pictures(fields: &[Field], what: &str) -> Result<(), String> {
+    match fields.iter().find(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+        Some(f) => Err(format!("{what} a picture ({:?}): it goes from a form into a row", f.name)),
         None => Ok(()),
     }
 }
@@ -1445,7 +1481,7 @@ fn checked_fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> 
 
 /// Whether a collection's field of this kind may be [`Field::unique`]: one short value that is stored as it is.
 pub fn may_be_unique(kind: &FieldKind) -> bool {
-    !matches!(kind, FieldKind::LongText { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Sealed)
+    !matches!(kind, FieldKind::LongText { .. } | FieldKind::Bool | FieldKind::List { .. }) && kind.apart().is_none()
 }
 
 /// Judges the backend of a site (see the module's list); the first break is returned. Run by file open, every edit command
@@ -1494,6 +1530,7 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
                 fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
                 // Nothing could say that what a request carries was sealed, or to whom.
                 none_sealed(fields, "a request can't carry").or_else(|why| fail(place.clone(), why))?;
+                no_pictures(fields, "a request can't carry").or_else(|why| fail(place.clone(), why))?;
             }
             Trigger::Message { name, fields } => {
                 name_ok("message name", name).or_else(|why| fail(place.clone(), why))?;
@@ -1501,6 +1538,7 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
                     return fail(place, format!("two flows take the message {name:?}"));
                 }
                 fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
+                no_pictures(fields, "a message can't carry").or_else(|why| fail(place.clone(), why))?;
             }
         }
         flow_ok(site, flow).or_else(|why| fail(place, why))?;
@@ -1833,7 +1871,10 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
                 }
                 action_ok(to)
             }
-            Response::Json { fields } => fields_ok(fields, backend),
+            Response::Json { fields } => {
+                fields_ok(fields, backend)?;
+                no_pictures(fields, "an answer can't carry")
+            }
         },
         NodeKind::Notify { subject } => {
             if subject.trim().is_empty() || subject.chars().count() > MAX_SUBJECT_CHARS || subject.chars().any(char::is_control) {
@@ -1859,7 +1900,8 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
                 return Err("a seal node needs a field to seal".to_owned());
             }
             fields_ok(fields, backend)?;
-            none_sealed(fields, "a seal node doesn't seal again")
+            none_sealed(fields, "a seal node doesn't seal again")?;
+            no_pictures(fields, "a seal node doesn't seal")
         }
         // A component is judged by `component_ok`, which needs the flow it is in.
         NodeKind::Component { .. } => Ok(()),
@@ -1926,7 +1968,9 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
         match (&socket.want, input, kind) {
             // The owner is mailed the sealed message itself, whatever its length.
             (_, _, Some(FieldKind::Sealed)) if matches!(node.kind, NodeKind::Notify { .. }) => {}
-            (Want::Any, _, Some(FieldKind::Sealed)) => return Err(format!("the input {name:?} is a sealed value, which can't be compared")),
+            (Want::Any, _, Some(kind)) if kind.apart().is_some() => {
+                return Err(format!("the input {name:?} is {}, which can't be compared", kind_word(&kind)));
+            }
             (Want::Kind(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !assignable(&got, want) {
                     return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));

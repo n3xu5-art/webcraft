@@ -477,6 +477,42 @@ fn markdown_is_read_from_a_text_of_the_row_and_from_nothing_else() {
     }
 }
 
+#[test]
+fn a_picture_is_shown_by_an_image_and_goes_nowhere_that_reads_or_compares() {
+    let picture = || FieldKind::Picture { side: Some(800) };
+    let image = |src: &str, alt: &str| el(Tag::Img { src: src.into(), alt: Alt::Text(alt.into()) }, "Photo");
+    let with = |inside: Vec<Element>| about_a_post(inside, |c| c.fields.push(Field::new("photo", picture())));
+    let good = with(vec![image("hole:photo", "{title}: a boat")]);
+    backend_ok(&good).expect("a picture, and words for it");
+    assert_eq!((file_version(&good), from_json(&to_json(&good).expect("saves")).expect("opens")), (4, good), "an older build doesn't know it");
+    for (words, why) in [("{ghost}", "names no field"), ("{photo}", "which is a picture")] {
+        let said = refused(&with(vec![image("hole:photo", words)]));
+        assert!(said.contains("the words for the picture \"photo\"") && said.contains(why), "{said}");
+    }
+    // An image of the designer's own may say what it likes.
+    backend_ok(&with(vec![image("boat.png", "{ghost}")])).expect("a brace is a brace");
+    let hole = Tag::Hole { name: "photo".into(), needed: false, when: None };
+    assert!(refused(&with(vec![el(hole, "Photo")])).contains("an image shows one"));
+
+    let repeat = |field: &str, by: Option<FilterBy>| {
+        let filter = by.map(|by| RepeatFilter { field: field.into(), by, and: None });
+        let order = filter.is_none().then(|| RepeatOrder { field: field.into(), desc: false });
+        el(Tag::Repeat { collection: "posts".into(), filter, order, limit: None, group: None, empty: None }, "Rows")
+    };
+    for rows in [repeat("photo", None), repeat("photo", Some(FilterBy::Is(Literal::Text("x".into()))))] {
+        assert!(refused(&with(vec![rows])).contains("is a picture, so the repeat can't find or order rows by it"));
+    }
+    let mut asked = with(Vec::new());
+    asked.pages[0].item = None;
+    asked.pages[0].inputs = vec![Field::new("photo", picture())];
+    assert!(refused(&asked).contains("a page isn't given a picture"));
+
+    // Its address is the site's own, so an onion site may show one.
+    let mut onion = with(vec![image("hole:photo", "{title}")]);
+    onion.profile = webcraft_model::Profile::Onion;
+    assert!(webcraft_model::profile::check(&onion).iter().all(|f| !f.to_string().contains("hole:photo")));
+}
+
 /// An item page of the posts, with this in it.
 fn about_a_post(inside: Vec<Element>, change: impl FnOnce(&mut Collection)) -> Site {
     let mut page = page("index", Access::Anyone, main_of(vec![el(Tag::Form { action: "/save".into(), flow: None }, "Form").with_children(inside)]));

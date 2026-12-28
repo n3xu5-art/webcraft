@@ -132,6 +132,7 @@ pub fn kind_schema(kind: &FieldKind, required: bool) -> Value {
             "pattern": format!("^{}\\r?\\n", webcraft_model::SEALED_HEAD),
             "description": "An armoured OpenPGP message, which only the site's operator can open.",
         }),
+        FieldKind::Picture { .. } => json!({"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The id of a picture the server keeps."}),
     }
 }
 
@@ -228,6 +229,28 @@ fn operation(site: &Site, flow: &Flow, id: String, fields: &[Field], method: Met
     Value::Object(op)
 }
 
+/// The operation of a form. One that sends a picture sends its parts, each a file as it is.
+fn form_operation(site: &Site, flow: &Flow, id: String, fields: &[Field]) -> Value {
+    let pictures: Vec<&str> = fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })).map(|f| f.name.as_str()).collect();
+    if pictures.is_empty() {
+        return operation(site, flow, id, fields, Method::Post, "application/x-www-form-urlencoded");
+    }
+    let mut op = operation(site, flow, id, fields, Method::Post, "multipart/form-data");
+    if let Some(body) = op.pointer_mut("/requestBody/content/multipart~1form-data") {
+        for name in &pictures {
+            if let Some(schema) = body.pointer_mut(&format!("/schema/properties/{name}")) {
+                *schema = json!({"description": "A picture, as a file."});
+            }
+        }
+        let encoding: Map<String, Value> =
+            pictures.iter().map(|name| ((*name).to_owned(), json!({"contentType": "image/jpeg, image/png, image/webp"}))).collect();
+        if let Some(body) = body.as_object_mut() {
+            body.insert("encoding".to_owned(), Value::Object(encoding));
+        }
+    }
+    op
+}
+
 /// The OpenAPI 3.1 document for the site's backend.
 pub fn openapi(site: &Site) -> Value {
     openapi_of(site, None)
@@ -256,7 +279,7 @@ pub fn openapi_of(site: &Site, service: Option<&Service>) -> Value {
                 }
                 for (i, action) in actions.iter().enumerate() {
                     let id = if i == 0 { flow.id.clone() } else { format!("{}_{}", flow.id, i + 1) };
-                    let op = operation(site, flow, id, &fields, Method::Post, "application/x-www-form-urlencoded");
+                    let op = form_operation(site, flow, id, &fields);
                     paths.entry(action.clone()).or_default().insert("post".to_owned(), op);
                 }
             }
@@ -354,6 +377,7 @@ fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
             let head = webcraft_model::SEALED_HEAD;
             ("TEXT", vec![format!("substr({name}, 1, {}) = '{head}' AND length({name}) <= {}", head.len(), webcraft_model::SEALED_MAX_CHARS)])
         }
+        FieldKind::Picture { .. } => ("TEXT", vec![format!("length({name}) = 32 AND {name} NOT GLOB '*[^0-9a-f]*'")]),
         FieldKind::List { .. } => ("TEXT", vec![format!("json_valid({name}) AND json_type({name}) = 'array'")]),
     };
     let mut line = format!("  {name} {ty}");

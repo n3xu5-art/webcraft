@@ -2353,7 +2353,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   same value.
 - A revocation that another key was named to make (RFC 9580's "revocation key") isn't followed, since craft-openpgp doesn't. Put a file without that key
   in place instead.
-- No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.
+- No pictures or files. A form can send a picture since WC-48b (§47.2), which is kept unsealed, so a `seal` node refuses one and a page that asks for tips can't ask for pictures with them.
 
 ### 27.5 The watch list (dated 2026-12-11; looked at every quarter, n3xu5-rs QUEUE row 69)
 
@@ -3569,7 +3569,8 @@ builds, outside standards, and abuse guards.
     work. An unknown key, a key given twice or a value that isn't a whole number stops the start, with the line's number.
   - `webcraft-cli serve --print-limits` prints the file with every key explained: today's values, or what the folder's file sets.
   - The keys: `posts.burst`, `posts.per_hour`, `posts.peers_remembered`; `requests.at_once`, `requests.body_bytes`,
-    `requests.fields`, `requests.seconds`; `onion.waiting`; `sign_in.form_bytes`, `sign_in.param_chars`,
+    `requests.fields`, `requests.seconds`; `pictures.bytes`, `pictures.pixels`, `pictures.seconds`, `pictures.arriving`,
+    `pictures.opening`, `pictures.kept_bytes` (§47.2); `onion.waiting`; `sign_in.form_bytes`, `sign_in.param_chars`,
     `sign_in.failures_remembered`; `pages.bytes`, `pages.rows`; `flows.steps`, `flows.each`, `flows.depth`, `flows.seals`,
     `flows.seconds`; `outbox.messages`; `messages.waiting`, `messages.wait_seconds`; `outside.answer_bytes`.
   - The post limit is per hour, a whole number, where the code had a fraction per second: 3600 an hour is the old one a second.
@@ -4004,7 +4005,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-42 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
 | 5 | Fields sized to be read and tapped without being told. Built since, in WC-41 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
-| 11 | Pictures, links and headings in text that a person writes on the site. Links and headings built since, in WC-48a (§47); pictures are WC-48b | The blog's posts | A post has no pictures |
+| 11 | Pictures, links and headings in text that a person writes on the site. Links and headings built since, in WC-48a, and pictures in WC-48b (§47); the blog hasn't taken up the second | The blog's posts | A post has no pictures |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14). Built since, with the marketplace (§24.3); not yet on a page for anyone | The club's log | The forum, whose threads anyone can read, asks for a second page: "Is it yours?" |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
@@ -4022,7 +4023,7 @@ Each is invented from the start, and each says on its own pages what it doesn't 
 |---|---|---|---|---|
 | 12 | A forum, over Tor | Boards, threads, answers, a search, own words taken back, reports, a desk, a public log | A flow that counts by what it was given (built with it); blank text refused where a field must have some (built with it); rows of one second in the order they came (built with it); answers to answers; a page that differs by who reads it | No script, no email, no private messages. It says what it keeps |
 | 13 | A search engine | The search itself, a list of sites, asking to be added or left out | Reading other sites (built with it, WC-44); the best match first (built with it); sites over Tor; words that mean the same | It has only what its owner chose and what a site's `robots.txt` allows, and it keeps no searches |
-| 14 | A marketplace | Shops, listings, orders with clocks, disputes and a mediator, reviews tied to an order, reports, a rule on what can't be sold, a stock kept by counting orders | Rows only for the people they name (built with it); buttons only for whoever may press them (built with it); pictures sent in by a visitor; an average, for which it counts Good and Not good; an address sealed to the seller; the payment (§41) | The order stops before the money until §41 is built, and says so |
+| 14 | A marketplace | Shops, listings, orders with clocks, disputes and a mediator, reviews tied to an order, reports, a rule on what can't be sold, a stock kept by counting orders | Rows only for the people they name (built with it); buttons only for whoever may press them (built with it); pictures sent in by a visitor (built since, §47.2); an average, for which it counts Good and Not good; an address sealed to the seller; the payment (§41) | The order stops before the money until §41 is built, and says so |
 | 15 | A VPN service's site | Accounts, devices with their WireGuard public key, a limit on devices (the forum's count), an address each from a list the operator brings in, the servers, the settings to copy | A field that says what its text must look like, so a wrong key is refused while the person is there; one file, or a code to scan, made from a row | The site moves no traffic. The tunnel is WireGuard on machines the operator runs, and a device's private key never reaches the site |
 
 They are built in that order: the forum needs no design of its own, and the marketplace waits on one.
@@ -4473,22 +4474,43 @@ so this section starts from what a stranger may try. Both work with no script.
 
 ### 47.2 Decided: pictures (WC-48b)
 
-- **A picture is a field's kind,** `{"type": "picture", "side": 1600}`, sent by a file field of a form and shown by an image whose source is the row's. `side` is the longest side in pixels that the site keeps, if
-  the designer sets one.
+- **A picture is a field's kind,** `{"type": "picture", "side": 1600}`, sent by an `input` of the kind `picture` (a file field) and shown by an image whose source is the row's (`hole:photo`). `side` is the most
+  pixels its longer side is kept with, if the designer sets one; when one flow puts a picture in several fields, the least of theirs. A form with such a field is sent as `multipart/form-data`, the one way
+  a browser sends a file without a script. It goes from a form into a row and nowhere else: no request, message, JSON answer, list, `seal` or component carries one, and nothing is found, ordered or compared by one.
 - **What is kept is never the file that was sent.** `serve` reads the picture to its pixels and writes a new file from them, and only that is kept. So a file that isn't a picture is refused whatever it is called, a
   page or program hidden in one is gone, and so is everything a camera adds: the place, the time, the phone. The way up that a camera notes is applied first. The file's name is never read.
-- **JPEG, PNG and WebP,** which are what phones and browsers send, by the readers in the lockfile, all in Rust. Any other is refused, in words that say which are taken.
-- **The operator's limits (§38), in `limits.toml`:** `pictures.bytes` for one picture as it is sent, `pictures.pixels` for how many it may come to, judged from its header before any memory is taken, and
-  `pictures.at_once` for how many are read at one time.
-- **Pictures are kept in the site's database,** in a table of their own beside the rows, so a row and its picture are saved together or not at all, a backup is still one file, and a rule in the database takes the
-  picture away when its row goes or gets another. Nothing is left behind in a folder.
-- **Who may see one is who may see its row.** Its address is `/_webcraft/pictures/<id>`, and each time it is asked for, `serve` finds the row that has it and judges `shownTo` for whoever asks. Without that row, or for
-  anyone else, there is nothing at that address, in the same words.
-- **Who may remove one** is who may change or remove its row, by the site's own flows.
+- **JPEG, PNG and WebP,** which are what browsers send, by the readers in the lockfile, all in Rust. Any other is refused, in words that say which are taken. What is written is a JPEG, or a PNG for one that is clear in
+  places or was a drawing: a PNG that takes no more than a byte a pixel.
+- **Cheap things first.** The order is: the gate for whoever sends it and the limit on posts, the size of the request, every other field of the form, the size in pixels that the file itself declares, and only then
+  the pixels. A picture is opened on a thread of its own, so nothing else waits for it.
+- **The operator's limits (§38), in `limits.toml`:**
+
+| Key | Without the file | What it holds back |
+|---|---|---|
+| `pictures.bytes` | 20 MiB | One request with pictures, and one picture as it is kept |
+| `pictures.pixels` | 50 million | A small file that opens to an enormous picture. Opening one takes four to eight bytes of memory a pixel |
+| `pictures.seconds` | 60 | A request that never ends |
+| `pictures.arriving` | 16 | Memory and places taken by many at once. One more is asked to come back in a moment; no other request waits for it |
+| `pictures.opening` | 1 | Pixels of many pictures in memory at once |
+| `pictures.kept_bytes` | 10 GiB | A full disk. Past it no picture is taken, the row it came with isn't kept either, and the log says why |
+
+- **Pictures are kept in the site's database,** in a table of their own (`_pictures`) beside the rows, so a row and its picture are saved together or not at all, and a backup is still one file. Triggers take a
+  picture away, in the same transaction, when no row names it any more: its row went, or got another. Nothing is left behind in a folder.
+- **Who may see one is who may see its row.** Its address is `/_webcraft/pictures/<id>`, with an id nobody can guess, and each time it is asked for, `serve` finds the rows that name it and judges `shownTo` for
+  whoever asks. Without such a row, or for anyone else, there is nothing at that address, in the same words. One for anyone is asked about again each time a page shows it, so one that is taken away is gone. One
+  that isn't is kept by no cache.
+- **Nobody can name a picture they didn't send.** A request's words are never read as a picture's id, so a row can't be made to show another's.
+- **Who may change or remove one** is who may change its row, by the site's own flows. A browser can't show in a form the file a row already has, so an `update` whose file field was left empty leaves the picture as
+  it is; an empty literal, behind a button of its own, takes it away.
 - **What the operator can read:** a picture in the database, as any value that isn't sealed. A `seal` node takes text only, so a site that asks for a picture nobody but its members should see must say so on the page.
-- **An image still can't be without words** (§7). The words come from the row too, so a form that takes a picture asks what it shows.
+- **An image still can't be without words** (§7). They may take values of the same row: `{title}: {photo_shows}`. So a form that takes a picture asks what it shows, and without an answer there is still the title.
+- **Where there is no picture, there is no image,** and no `figure` that holds one, with whatever else stands in it. A page says how wide and how high each picture is, so nothing moves when it comes, and each
+  comes when its reader is near it.
+
+**Open:** HEIC, which phones keep photos in. An iPhone sends a JPEG instead, since the field asks for one; some Android phones don't, and are told what is taken. The colours of a photo made for a wide-gamut screen
+come out a little paler, since its colour profile goes with the rest. A sender sees no picture before they send it. One picture a field.
 
 ### 47.3 Slices
 
 - **WC-48a, formatted text,** used in the blog. **Built** (2026-12-28).
-- **WC-48b, pictures,** used in the marketplace.
+- **WC-48b, pictures,** used in the marketplace. **Built** (2026-12-28).

@@ -153,7 +153,7 @@ struct RenameDialog {
 // Kinds, in words, colours and shapes (`docs/design.md` §19.5)
 
 /// The field kinds a person can choose, in the order of [`kind_index`].
-pub(crate) fn kind_labels() -> [&'static str; 13] {
+pub(crate) fn kind_labels() -> [&'static str; 14] {
     [
         tr("Text"),
         tr("Long text"),
@@ -168,6 +168,7 @@ pub(crate) fn kind_labels() -> [&'static str; 13] {
         tr("List"),
         tr("Person"),
         tr("Sealed"),
+        tr("Picture"),
     ]
 }
 
@@ -186,6 +187,7 @@ pub(crate) fn kind_index(kind: &FieldKind) -> usize {
         FieldKind::List { .. } => 10,
         FieldKind::Person => 11,
         FieldKind::Sealed => 12,
+        FieldKind::Picture { .. } => 13,
     }
 }
 
@@ -200,7 +202,7 @@ pub(crate) fn kind_phrase(kind: &FieldKind) -> String {
 }
 
 /// The shape and colour of a kind: a circle for text, a diamond for a number, a square for yes or no, a hexagon for a date, a
-/// rounded bar for a reference, a ringed dot for a list, a pentagon for a person and a padlock for a sealed value. The row's words say the kind too, so colour is never the only sign.
+/// rounded bar for a reference, a ringed dot for a list, a pentagon for a person, a padlock for a sealed value and a green rounded bar for a picture. The row's words say the kind too, so colour is never the only sign.
 pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
@@ -216,6 +218,7 @@ pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
         FieldKind::Ref { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]) },
         FieldKind::List { .. } => Glyph { shape: GlyphShape::Double, colour: pick([0x4A, 0x4A, 0x4A], [0xC8, 0xC8, 0xC8]) },
         FieldKind::Sealed => Glyph { shape: GlyphShape::Lock, colour: pick([0x7A, 0x4A, 0x00], [0xE0, 0xB0, 0x50]) },
+        FieldKind::Picture { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0x3A, 0x6B, 0x10], [0xA6, 0xD6, 0x6E]) },
         FieldKind::Person => Glyph { shape: GlyphShape::Pentagon, colour: pick([0x00, 0x6A, 0x7A], [0x6F, 0xD3, 0xE0]) },
     }
 }
@@ -1146,6 +1149,7 @@ mod tests {
             FieldKind::List { of: Box::new(FieldKind::Bool) },
             FieldKind::Person,
             FieldKind::Sealed,
+            FieldKind::Picture { side: None },
         ]
     }
 

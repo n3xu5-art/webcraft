@@ -71,6 +71,9 @@ hmac = { version = "0.12", default-features = false }
 # each: axum (MIT), tokio (MIT), tower (MIT), sqlx for SQLite (MIT OR Apache-2.0, no default features: no macros, no other database).
 # axum's own body trait, for an answer sent from disk a part at a time (`webcraft-serve`); already in the lockfile through axum and hyper.
 http-body = "1.1.0"
+# Reading a picture that a visitor sends and writing it anew (WC-48, `webcraft-serve` only): JPEG, PNG and WebP, all in Rust. Already in the
+# lockfile with these features through craft-flow, at the same version. MIT OR Apache-2.0.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 tower = { version = "0.5.3", default-features = false, features = ["limit", "util"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "io-util"] }

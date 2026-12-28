@@ -128,7 +128,10 @@ fn input(el: &HtmlEl, say: Say<'_>) -> Option<Result<Tag, String>> {
     if word.eq_ignore_ascii_case("submit") {
         return Some(Ok(Tag::Submit));
     }
-    let Some(kind) = InputKind::from_html(word) else {
+    // The model's file is a picture: a field that asks for anything else has nothing to be.
+    let asks = el.attr("accept").unwrap_or_default();
+    let picture = asks.split(',').all(|kind| kind.trim().to_ascii_lowercase().starts_with("image/"));
+    let Some(kind) = InputKind::from_html(word).filter(|k| *k != InputKind::Picture || picture) else {
         return Some(Err(format!("WebCraft has no `{word}` field")));
     };
     let name = match name_of(el, "a field") {

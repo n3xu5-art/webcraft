@@ -21,6 +21,7 @@ pub(crate) fn kind_name(kind: InputKind) -> &'static str {
         InputKind::Date => tr("Date"),
         InputKind::Checkbox => tr("Checkbox"),
         InputKind::Radio => tr("Radio button"),
+        InputKind::Picture => tr("Picture"),
         InputKind::Hidden => tr("Hidden value"),
     }
 }
@@ -51,7 +52,7 @@ pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
     let value = match to {
         _ if from.is_some() => value.clone(),
         InputKind::Radio | InputKind::Hidden => Some(value.clone().filter(|v| !v.is_empty()).unwrap_or_else(|| "on".to_owned())),
-        InputKind::Number | InputKind::Date => None,
+        InputKind::Number | InputKind::Date | InputKind::Picture => None,
         _ => value.clone(),
     };
     Tag::Input {
@@ -149,6 +150,13 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
                 InputKind::Hidden => tr("Value sent"),
                 _ => tr("Starting value"),
             };
+            if *kind == InputKind::Picture {
+                note(
+                    ui,
+                    tr("People send a JPEG, PNG or WebP picture. It is written anew before it is kept, so where a photo was taken isn't in it."),
+                );
+                return;
+            }
             comes_from(ui, facts, &facts.element.tag, from, edits);
             if (from.is_none() || matches!(kind, InputKind::Radio | InputKind::Checkbox))
                 && let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default())

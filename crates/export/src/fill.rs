@@ -24,7 +24,7 @@ use webcraft_model::{FilterBy, Literal};
 
 use crate::ExportError;
 use crate::html;
-use crate::ir::{Data, ElementIr, Node, SiteIr, When};
+use crate::ir::{Attr, Data, ElementIr, Node, SiteIr, When};
 use crate::markdown::Leads;
 
 /// The most bytes of a filled page written before it is cut short (1 MiB).
@@ -49,6 +49,8 @@ pub struct Shown {
     /// A day or a moment as people write it in the site's language ("January 8, 2027"): a hole shows this, in a `time` element that keeps `text`
     /// for machines. A form's field and an address take `text`.
     pub date: Option<String>,
+    /// A picture a visitor sent (WC-48): how wide and how high it is, so that a page doesn't move when it comes.
+    pub size: Option<(u32, u32)>,
 }
 
 impl Shown {
@@ -393,8 +395,13 @@ impl<'a> Filling<'a> {
         }
     }
 
-    /// Whether `el` is left out because a hole it holds needs a value and has none, or has another than it asks for.
+    /// Whether `el` is left out because a hole it holds needs a value and has none, or has another than it asks for. So is an image with no picture
+    /// here, and the figure it stands in.
     pub fn lacks(&self, el: &ElementIr) -> bool {
+        let no_picture = |el: &ElementIr| matches!(&el.data, Some(Data::Attr(hole)) if hole.attr == Attr::Src && self.value(&hole.name).is_none_or(|v| v.text.is_empty()));
+        if no_picture(el) || (el.tag == "figure" && el.children.iter().any(|c| matches!(c, Node::Element(c) if no_picture(c)))) {
+            return true;
+        }
         el.children.iter().any(|child| match child {
             Node::Element(ElementIr { data: Some(Data::Hole(hole)), .. }) => {
                 let text = self.value(&hole.name).map_or("", |v| v.text.as_str());
@@ -447,18 +454,29 @@ impl<'a> Filling<'a> {
         kept.iter().map(|id| line(id, id)).chain(rows.iter().map(|(id, words)| line(id, words))).collect()
     }
 
+    /// The words for an image, each name between braces its value here, escaped for an attribute.
+    pub fn alt(&self, words: &str) -> String {
+        let put = |part| match part {
+            Ok(words) => words,
+            Err(name) => self.value(name).map_or("", Shown::read),
+        };
+        let words: String = webcraft_model::text_parts(words).into_iter().map(put).collect();
+        // Where a value is missing, what set it apart goes too, as in a page's title.
+        escape(words.trim_matches([' ', ':', '-', '|', ',']))
+    }
+
     /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
     /// (counted, so the caller logs it).
     pub fn attr(&mut self, hole: &crate::ir::AttrHole) -> Option<String> {
         let shown = self.value(&hole.name)?;
-        if matches!(hole.attr, crate::ir::Attr::Checked | crate::ir::Attr::Selected) {
+        if matches!(hole.attr, Attr::Checked | Attr::Selected) {
             return (shown.text == hole.lead).then(String::new);
         }
         let value = format!("{}{}", hole.lead, shown.text);
         let value = value.as_str();
         let ok = match hole.attr {
-            crate::ir::Attr::Href => !matches!(self.leads(value), Leads::Nowhere),
-            crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
+            Attr::Href => !matches!(self.leads(value), Leads::Nowhere),
+            Attr::Src => path_on_site(value) && self.judge.file_ok(value),
             _ => true,
         };
         if ok {
@@ -542,7 +560,7 @@ mod tests {
     fn page(row: &[(&str, &str, bool)]) -> PageFill {
         let mut fill = PageFill::default();
         for (name, text, sealed) in row {
-            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed, date: None });
+            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed, date: None, size: None });
         }
         fill
     }
@@ -583,7 +601,7 @@ mod tests {
         }
         let address = format!("see https://example.org/{} soon", "a".repeat(20));
         assert_eq!(shown(&address), "see https://example.<wbr>org/aaaaaaaaaaaa<wbr>aaaaaaaa soon");
-        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true, date: None };
+        let sealed = Shown { text: "a".repeat(28), long: true, sealed: true, date: None, size: None };
         assert_eq!(text_html(&sealed), format!("{}<wbr>{}", "a".repeat(16), "a".repeat(12)));
         // A cut never lands inside an escaped character.
         assert_eq!(shown(&"&".repeat(31)), format!("{}<wbr>{}", "&amp;".repeat(16), "&amp;".repeat(15)));
@@ -627,7 +645,7 @@ mod tests {
         use crate::ir::Attr;
         let fill = page(&[("id", "ab12", false), ("odd", "\"><b>", false), ("away", "/elsewhere.example", false)]);
         let mut f = Filling::new(&fill, &Nothing);
-        let hole = |attr, lead: &str, name: &str| crate::ir::AttrHole { attr, lead: lead.to_owned(), name: name.to_owned() };
+        let hole = |attr, lead: &str, name: &str| crate::ir::AttrHole { attr, lead: lead.to_owned(), name: name.to_owned(), alt: None };
         assert_eq!(f.attr(&hole(Attr::Href, "/contact/", "id")).as_deref(), Some("/contact/ab12"));
         assert_eq!(f.attr(&hole(Attr::Href, "/", "away")), None, "never another origin");
         assert_eq!(f.attr(&hole(Attr::Href, "/contact/", "gone")), None, "no row, no link");

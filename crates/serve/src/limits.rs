@@ -35,6 +35,18 @@ pub struct Limits {
     pub request_fields: Most,
     /// `requests.seconds`: how long a request body may take to arrive.
     pub request_seconds: Most,
+    /// `pictures.bytes`: the largest request that carries pictures, and the largest picture kept.
+    pub picture_bytes: Most,
+    /// `pictures.pixels`: the most pixels a picture is opened with.
+    pub picture_pixels: Most,
+    /// `pictures.seconds`: how long a request that carries pictures may take to arrive.
+    pub picture_seconds: Most,
+    /// `pictures.arriving`: requests that carry pictures read at one time; one more is asked to come back.
+    pub pictures_arriving: Most,
+    /// `pictures.opening`: pictures opened at one time; the rest wait.
+    pub pictures_opening: Most,
+    /// `pictures.kept_bytes`: the bytes of all the pictures kept; past it no more are taken.
+    pub pictures_kept_bytes: Most,
     /// `flows.seconds`: how long one flow run may take.
     pub flow_seconds: Most,
     /// `onion.waiting`: connections waiting to send Tor's PROXY line at once (`--onion`).
@@ -78,6 +90,12 @@ impl Default for Limits {
             body_bytes: Some(64 * 1024),
             request_fields: Some(16),
             request_seconds: Some(10),
+            picture_bytes: Some(20 * 1024 * 1024),
+            picture_pixels: Some(50_000_000),
+            picture_seconds: Some(60),
+            pictures_arriving: Some(16),
+            pictures_opening: Some(1),
+            pictures_kept_bytes: Some(10 * 1024 * 1024 * 1024),
             flow_seconds: Some(15),
             onion_waiting: Some(256),
             sign_in_form_bytes: Some(8 * 1024),
@@ -108,6 +126,12 @@ const FIELDS: &[Field] = &[
     ("requests.body_bytes", |l| &mut l.body_bytes, "the largest request body read"),
     ("requests.fields", |l| &mut l.request_fields, "query or form pairs read from one sign-in request"),
     ("requests.seconds", |l| &mut l.request_seconds, "how long a request body may take to arrive"),
+    ("pictures.bytes", |l| &mut l.picture_bytes, "the largest request that carries pictures, and the largest picture kept"),
+    ("pictures.pixels", |l| &mut l.picture_pixels, "pixels a picture is opened with; opening one takes four to eight bytes of memory for each"),
+    ("pictures.seconds", |l| &mut l.picture_seconds, "how long a request that carries pictures may take to arrive"),
+    ("pictures.arriving", |l| &mut l.pictures_arriving, "requests that carry pictures read at one time; one more is asked to come back"),
+    ("pictures.opening", |l| &mut l.pictures_opening, "pictures opened at one time; the rest wait"),
+    ("pictures.kept_bytes", |l| &mut l.pictures_kept_bytes, "bytes of all the pictures kept; past it no more are taken"),
     ("onion.waiting", |l| &mut l.onion_waiting, "connections waiting to send Tor's PROXY line at once"),
     ("sign_in.form_bytes", |l| &mut l.sign_in_form_bytes, "the largest local sign-in form read"),
     ("sign_in.param_chars", |l| &mut l.sign_in_param_chars, "the longest next or code a sign-in takes"),

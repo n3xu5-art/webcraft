@@ -21,17 +21,18 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use chrono::Utc;
-use webcraft_model::{Access, Field, Flow, Site, Trigger, forms_naming, request_fields};
+use webcraft_model::{Access, Field, FieldKind, Flow, Site, Trigger, forms_naming, request_fields};
 
 use crate::auth::{self, Auth, Gate};
 use crate::canary::Clock;
 use crate::canary::{Canary, Which};
 use crate::files::Files;
 use crate::flow::{Answer, Here, Message, Run, Stop};
+use crate::pictures::{self, Pictures, Wrong};
 use crate::rate::{Limiter, Peer};
 use crate::status::{STATUS_PATH, Status};
 use crate::store::Db;
-use crate::value::{MAX_PAIRS, Refusal, from_json, from_pairs};
+use crate::value::{MAX_PAIRS, Refusal, expect, from_json, from_pairs, missing, wrong};
 use crate::{Log, ServeError};
 
 /// n3xu5's page policy, as `webcraft-rate`'s `PAGE_CSP` has it (copied from n3xu5-rs `crates/site/src/headers.rs` on 2026-11-30;
@@ -156,6 +157,8 @@ pub struct AppState {
     pub service: Option<String>,
     /// The key, the peers and the HTTP client of a service run apart (WC-26c).
     pub cluster: Option<crate::peers::Cluster>,
+    /// Who may send a picture now (WC-48).
+    pub desk: crate::pictures::Desk,
     /// What each alert channel has sent (WC-22e2), for status.
     pub alerts: Arc<crate::channels::AlertCounts>,
 }
@@ -269,6 +272,7 @@ impl AppState {
             sealing,
             service,
             cluster: None,
+            desk: crate::pictures::Desk::default(),
             alerts: Arc::default(),
         })
     }
@@ -494,6 +498,9 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     if path == OWN_CSS_PATH && (method == Method::GET || method == Method::HEAD) {
         return respond(StatusCode::OK, "text/css; charset=utf-8", OWN_CSS);
     }
+    if let Some(id) = path.strip_prefix(crate::pictures::PATH) {
+        return crate::pictures::send(st, id, &method, req.headers()).await;
+    }
     // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
     if path.starts_with(auth::PREFIX) {
         return match &st.auth {
@@ -642,11 +649,12 @@ async fn static_file(st: &AppState, method: &Method, path: &str, headers: &Heade
 
 /// The request's fields, read from its body or its query. A `Refusal` is the request's fault; a `Response` is a refusal already made.
 async fn read_request(
-    limits: &crate::Limits,
+    st: &AppState,
     flow: &Flow,
     fields: &[Field],
     req: Request,
-) -> Result<std::collections::BTreeMap<String, crate::value::Value>, Box<Response>> {
+) -> Result<(BTreeMap<String, crate::value::Value>, Pictures), Box<Response>> {
+    let limits = &*st.limits;
     let json = matches!(flow.trigger, Trigger::Request { .. });
     let (parts, body) = req.into_parts();
     let query_only = matches!(parts.method, Method::GET | Method::DELETE);
@@ -659,11 +667,14 @@ async fn read_request(
     };
     if query_only {
         let pairs = pairs_of(parts.uri.query().unwrap_or("").as_bytes()).map_err(|r| Box::new(refused(json, &r)))?;
-        return from_pairs(fields, &pairs).map_err(|r| Box::new(refused(json, &r)));
+        return from_pairs(fields, &pairs).map(|v| (v, Pictures::new())).map_err(|r| Box::new(refused(json, &r)));
     }
     let kind = media_type(&parts.headers);
     let is_form = kind == "application/x-www-form-urlencoded";
     let is_json = kind == "application/json";
+    if kind == pictures::FORM && fields.iter().any(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+        return read_pictures(st, flow, fields, &parts.headers, body).await;
+    }
     if !(is_form || (is_json && json)) {
         return Err(Box::new(error(
             json,
@@ -688,7 +699,7 @@ async fn read_request(
     };
     if is_form {
         let pairs = pairs_of(&bytes).map_err(|r| Box::new(refused(json, &r)))?;
-        from_pairs(fields, &pairs).map_err(|r| Box::new(refused(json, &r)))
+        from_pairs(fields, &pairs).map(|v| (v, Pictures::new())).map_err(|r| Box::new(refused(json, &r)))
     } else {
         let object = if bytes.iter().all(u8::is_ascii_whitespace) {
             serde_json::Map::new()
@@ -698,8 +709,76 @@ async fn read_request(
                 _ => return Err(Box::new(refused(true, &Refusal::new("", "the body must be a JSON object")))),
             }
         };
-        from_json(fields, &object).map_err(|r| Box::new(refused(true, &r)))
+        from_json(fields, &object).map(|v| (v, Pictures::new())).map_err(|r| Box::new(refused(true, &r)))
     }
+}
+
+/// The fields of a form that carries pictures (WC-48). Every other field is judged before the first picture is opened.
+async fn read_pictures(
+    st: &AppState,
+    flow: &Flow,
+    fields: &[Field],
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<(BTreeMap<String, crate::value::Value>, Pictures), Box<Response>> {
+    let refuse = |field: &str, why: String| Box::new(refused(false, &Refusal::new(field, why)));
+    let say = |status, title: &str, why: &str| Box::new(error(false, status, title, None, why));
+    let Ok(_place) = st.desk.arrive() else {
+        let mut r = say(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Many pictures are being sent right now. Please try again in a moment.");
+        r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
+        return Err(r);
+    };
+    let most = crate::Limits::count(st.limits.picture_bytes);
+    let mebibytes = (most / (1024 * 1024)).max(1);
+    let too_big = || {
+        say(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "That is too big",
+            &format!("What you sent is larger than {mebibytes} MiB. Go back and choose a smaller picture."),
+        )
+    };
+    let read = pictures::read(body, declared_length(headers), most);
+    let bytes = match crate::limits::within(crate::Limits::time(st.limits.picture_seconds), read).await {
+        Some(Ok(Some(bytes))) => bytes,
+        Some(Ok(None)) => return Err(too_big()),
+        Some(Err(())) => return Err(say(StatusCode::BAD_REQUEST, "That can't be read", "What you sent couldn't be read.")),
+        None => {
+            return Err(say(
+                StatusCode::REQUEST_TIMEOUT,
+                "Too slow",
+                "The picture took too long to arrive. Try a smaller one, or a faster connection.",
+            ));
+        }
+    };
+    let kind = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let parts = pictures::parts(kind, &bytes, MAX_PAIRS);
+    let Some(parts) = parts else { return Err(refuse("", "The form wasn't whole.".to_owned())) };
+    let (of_pictures, others): (Vec<&Field>, Vec<&Field>) = fields.iter().partition(|f| matches!(f.kind, FieldKind::Picture { .. }));
+    let texts = parts.iter().filter(|p| !p.file).map(|p| Some((p.name.to_owned(), std::str::from_utf8(p.bytes).ok()?.to_owned())));
+    let Some(pairs) = texts.collect::<Option<Vec<_>>>() else { return Err(refuse("", "The form isn't text.".to_owned())) };
+    let others: Vec<Field> = others.into_iter().cloned().collect();
+    let mut request = from_pairs(&others, &pairs).map_err(|r| Box::new(refused(false, &r)))?;
+    let mut files = Vec::new();
+    for field in of_pictures {
+        if pairs.iter().any(|(name, text)| *name == field.name && !text.trim().is_empty()) {
+            return Err(Box::new(refused(false, &wrong(field))));
+        }
+        // A browser sends an empty file where none was chosen.
+        let mut sent = parts.iter().filter(|p| p.file && p.name == field.name && !p.bytes.is_empty());
+        match (sent.next(), sent.next()) {
+            (Some(one), None) => files.push((field, one.bytes.to_vec())),
+            (Some(_), Some(_)) => return Err(refuse(&field.name, "was sent more than once".to_owned())),
+            (None, _) if field.required => return Err(Box::new(refused(false, &missing(field)))),
+            (None, _) => {}
+        }
+    }
+    let side = pictures::side_of(&st.site.backend, flow);
+    let (values, pictures) = pictures::take(&st.desk, &st.limits, side, files).await.map_err(|(field, why)| match why {
+        Wrong::NotOne => refuse(&field, format!("must be {}", expect(&FieldKind::Picture { side: None }))),
+        Wrong::TooLarge => refuse(&field, "is a picture with too many pixels: choose a smaller one".to_owned()),
+    })?;
+    request.extend(values);
+    Ok((request, pictures))
 }
 
 async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request) -> Response {
@@ -733,7 +812,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             }
         }
     }
-    let mut request = match read_request(&st.limits, flow, fields, req).await {
+    let (mut request, pictures) = match read_request(st, flow, fields, req).await {
         Ok(r) => r,
         Err(response) => {
             counters.inspect(|c| c.refused());
@@ -747,8 +826,11 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
     counters.inspect(|c| c.ran());
     let service = st.site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE);
-    let mut run =
-        Run::new(&st.site, flow, st.db_of(service), request).sealing(&st.sealing).within(&st.limits).at((st.clock)(), st.data.today((st.clock)()));
+    let mut run = Run::new(&st.site, flow, st.db_of(service), request)
+        .with(pictures)
+        .sealing(&st.sealing)
+        .within(&st.limits)
+        .at((st.clock)(), st.data.today((st.clock)()));
     if let Some(wake) = st.wakes.get(service) {
         run = run.here(Here { service, clock: &st.clock, wake });
     }
@@ -789,6 +871,17 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
             r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
             r
+        }
+        Err(Stop::PicturesFull) => {
+            counters.inspect(|c| c.failed());
+            st.log(&format!("flow {}: the pictures kept reach pictures.kept_bytes (limits.toml)", flow.id));
+            error(
+                json,
+                StatusCode::INSUFFICIENT_STORAGE,
+                "No room for pictures",
+                None,
+                "There is no room here for more pictures now. Nothing was saved.",
+            )
         }
         Err(Stop::NoKey(list)) => {
             counters.inspect(|c| c.failed());

@@ -87,7 +87,7 @@ trait IsSaid {
 
 impl IsSaid for FieldKind {
     fn is_said(&self) -> bool {
-        !matches!(self, FieldKind::Ref { .. } | FieldKind::Sealed | FieldKind::Person)
+        !matches!(self, FieldKind::Ref { .. } | FieldKind::Person) && self.apart().is_none()
     }
 }
 
@@ -99,6 +99,11 @@ impl Data {
     /// The names a hole can have here.
     pub(crate) fn said_names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().filter(|(_, kind)| kind.is_said()).map(|(name, _)| name.as_str())
+    }
+
+    /// The pictures of a row that can stand here.
+    fn pictures(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().filter(|(_, kind)| matches!(kind, FieldKind::Picture { .. })).map(|(name, _)| name.as_str())
     }
 
     /// The links to one row that can stand here, with the words for each: this row, or one it refers to.
@@ -213,6 +218,12 @@ impl Data {
             let hole = hole(name);
             let el = if on_a_line { hole } else { Element::new(Tag::P, said(name)).with_children(vec![hole]) };
             out.push((tf("Value: {name}", &[("name", name)]), el));
+        }
+        for name in self.pictures() {
+            // Its row's first words say what it is of, until the designer has better.
+            let words = self.row_of.as_ref().and_then(|c| self.titles(c).into_iter().next());
+            let alt = webcraft_model::Alt::Text(words.map_or_else(|| said(name), |title| format!("{{{title}}}")));
+            out.push((tf("Picture: {name}", &[("name", name)]), Element::new(Tag::Img { src: picture_src(name), alt }, said(name))));
         }
         for c in &self.shown {
             let words = [("name", c.name.as_str())];
@@ -470,6 +481,23 @@ pub(super) fn written_by(ui: &mut Ui, facts: &Facts<'_>, now: &Option<String>) -
     }
     let tip = tr("Reads what a visitor wrote as Markdown. Their headings go under the page's own, and their pictures are written as words.");
     choose(ui, "webcraft-data-written", tr("Shows"), tip, or_none(tr("What is written here"), names), now)
+}
+
+/// The source of an image that shows the picture `name` of the site's data.
+fn picture_src(name: &str) -> String {
+    format!("{}{name}", webcraft_model::HOLE_SRC_PREFIX)
+}
+
+/// Which picture of the site's data an image shows in place of a file of its own (WC-48); `Some` is its new source.
+pub(super) fn picture_of(ui: &mut Ui, facts: &Facts<'_>, src: &str) -> Option<String> {
+    let now = webcraft_model::hole_of_src(src).map(str::to_owned);
+    let names: Vec<String> = facts.data.iter().flat_map(|d| d.pictures()).map(str::to_owned).collect();
+    if names.is_empty() && now.is_none() {
+        return None;
+    }
+    let tip = tr("Shows the picture that a visitor sent. Where there is none, the image is left out.");
+    let chosen = choose(ui, "webcraft-data-picture", tr("Shows"), tip, or_none(tr("A picture of its own"), names), &now)?;
+    Some(chosen.map_or_else(String::new, |name| picture_src(&name)))
 }
 
 impl Data {

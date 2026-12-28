@@ -199,7 +199,9 @@ fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
         },
         10 => FieldKind::List { of: Box::new(FieldKind::Text { max: 100 }) },
         11 => FieldKind::Person,
-        _ => FieldKind::Sealed,
+        12 => FieldKind::Sealed,
+        // Wide enough for any screen, and a tenth of what a phone takes.
+        _ => FieldKind::Picture { side: Some(1600) },
     })
 }
 
@@ -269,6 +271,16 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
             let inner = if who.is_empty() { tr("Item").to_owned() } else { format!("{who} {}", tr("item").to_owned()) };
             if let Some(changed) = kind_form(form, ui, site, &format!("{key}/of"), &inner, of, true) {
                 result = Some(FieldKind::List { of: Box::new(changed) });
+            }
+        }
+        FieldKind::Picture { side } => {
+            let shown = side.map_or(String::new(), |n| n.to_string());
+            if let Some(text) = form.text(ui, &format!("{key}/side"), &named(who, tr("Longer side in pixels")), &shown) {
+                let parsed = if text.trim().is_empty() { Ok(None) } else { text.trim().parse::<u32>().map(Some) };
+                match parsed {
+                    Ok(side) => result = Some(FieldKind::Picture { side }),
+                    Err(_) => form.say = Some(tr("The longer side is a whole number of pixels, or left empty to keep the size.").to_owned()),
+                }
             }
         }
         FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime | FieldKind::Person | FieldKind::Sealed => {}

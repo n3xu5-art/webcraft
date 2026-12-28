@@ -267,6 +267,23 @@ fn markdown_shows_what_a_row_says_in_place_of_its_own_words() {
 }
 
 #[test]
+fn an_image_shows_a_picture_that_a_visitor_sent() {
+    let mut site = swims(false);
+    site.backend.collections[0].fields.push(webcraft_model::Field::new("photo", webcraft_model::FieldKind::Picture { side: Some(800) }));
+    let mut harness = open(site);
+    show(&mut harness, 1, None);
+    pick_by_pointer(&mut harness, "Shows one row of", "swims");
+    show(&mut harness, 1, Some(vec![0]));
+    insert(&mut harness, "Picture: photo");
+    let image = |src: &str| Tag::Img { src: src.to_owned(), alt: webcraft_model::Alt::Text("{title}".to_owned()) };
+    assert_eq!(tag_at(&harness, &[0, 0]), image("hole:photo"), "{}", harness.state().status());
+    pick_by_pointer(&mut harness, "Shows", "A picture of its own");
+    assert_eq!(tag_at(&harness, &[0, 0]), image(""));
+    pick_by_pointer(&mut harness, "Shows", "photo");
+    assert_eq!(tag_at(&harness, &[0, 0]), image("hole:photo"));
+}
+
+#[test]
 fn a_box_to_type_in_searches_a_list() {
     let mut site = swims(false);
     let find = Tag::Input {

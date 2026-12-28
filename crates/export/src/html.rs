@@ -578,6 +578,14 @@ impl Writer<'_> {
                 _ => write!(open, " {}=\"{value}\"", hole.attr.name()),
             };
         }
+        if let (Some(fill), Some(Data::Attr(hole))) = (self.fill.as_ref(), &el.data)
+            && let Some(alt) = &hole.alt
+        {
+            if let Some((width, height)) = fill.value(&hole.name).and_then(|v| v.size) {
+                let _ = write!(open, " width=\"{width}\" height=\"{height}\"");
+            }
+            let _ = write!(open, " alt=\"{}\"", fill.alt(alt));
+        }
         // A textarea's starting text is a child in the IR (HTML's content). React gets it as an attribute and no children.
         let starting = self.react_textarea_text(el);
         if let Some(text) = starting {
