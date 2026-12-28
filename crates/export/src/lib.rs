@@ -364,7 +364,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
         let finds = webcraft_model::search_inputs(page);
-        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, finds, review, edit, fill };
+        let mut build =
+            PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, finds, review, edit, fill, heading: 1 };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
@@ -601,6 +602,8 @@ struct PageBuild<'a> {
     edit: bool,
     /// Building for `serve` (WC-28b): holes and repeats stay as typed data, and an image's hole source is not written as a file name.
     fill: bool,
+    /// The level of the last heading built, 1 before any: a visitor's own go under it.
+    heading: u8,
 }
 
 /// Where a sign-out button posts: `webcraft-cli serve` takes the POST (`docs/design.md` §20.1).
@@ -772,6 +775,7 @@ impl PageBuild<'_> {
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
             Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
+            Tag::Markdown { from, .. } => from.clone().map(|name| ir::Data::Markdown { name, under: self.heading }),
             // What was typed in a search stays in it.
             Tag::Input { name, .. } if self.finds.contains(name.as_str()) => {
                 Some(ir::Data::Attr(Box::new(ir::AttrHole { attr: ir::Attr::Value, lead: String::new(), name: fill::typed(name) })))
@@ -813,7 +817,10 @@ impl PageBuild<'_> {
             Tag::Aside => "aside",
             Tag::Footer => "footer",
             Tag::Div => "div",
-            Tag::Heading(level) => return Ok((heading_name(*level), Vec::new())),
+            Tag::Heading(level) => {
+                self.heading = *level;
+                return Ok((heading_name(*level), Vec::new()));
+            }
             Tag::P => "p",
             Tag::Ul => "ul",
             Tag::Ol => "ol",
@@ -897,6 +904,8 @@ impl PageBuild<'_> {
             Tag::SelectOption { value } => return Ok(("option", vec![("value".to_owned(), value.clone())])),
             Tag::Submit | Tag::SignOut => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
+            // What a visitor writes may hold anything, so its box has rules of its own ([`WRITTEN_RULES`]).
+            Tag::Markdown { from: Some(_), .. } => return Ok(("div", vec![("data-written".to_owned(), String::new())])),
             Tag::Markdown { .. } => "div",
             Tag::Island { .. } => "code",
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
@@ -1349,7 +1358,7 @@ fn markdown_page(ir_page: &ir::PageIr, page: &webcraft_model::Page) -> Option<ir
     loop {
         let [ir::Node::Element(el)] = nodes else { return None };
         let model = element_at_path(&page.body, &el.path)?;
-        if matches!(model.tag, Tag::Markdown { .. }) {
+        if matches!(model.tag, Tag::Markdown { from: None, .. }) {
             let source = model.text.clone().unwrap_or_default();
             return (el.attrs.is_empty() && markdown::plain_for_generators(&source)).then_some(ir::MarkdownPage { source, wrappers });
         }
@@ -1441,6 +1450,23 @@ pub const MONTH_GRID_RULES: &str = "
 }
 ";
 
+/// The rules of text that visitors format (WC-48): no word and no line of code is wider than the page, so a phone never scrolls sideways, and
+/// what they quote is seen to be somebody else's words.
+pub const WRITTEN_RULES: &str = "
+:where([data-written]) {
+  overflow-wrap: anywhere;
+}
+
+:where([data-written] pre) {
+  white-space: pre-wrap;
+}
+
+:where([data-written] blockquote) {
+  padding-inline-start: 16px;
+  border-inline-start: 4px solid;
+}
+";
+
 /// The rules of a site with a menu (WC-42): a list in a `nav` has no bullets, which say nothing beside links, and no room for them; and the link
 /// of the page itself stands out for people who see it, as `aria-current` tells those who hear it. The list's selectors name the elements, since
 /// the base's do. Safari still calls a list in a `nav` a list to VoiceOver without its bullets, which it doesn't elsewhere, so other lists keep theirs.
@@ -1479,6 +1505,7 @@ fn kind_rules(site: &Site) -> String {
         (webcraft_model::has_media(site), media::MEDIA_RULES),
         (webcraft_model::has_carousel(site), carousel::CAROUSEL_RULES),
         (has(|tag| matches!(tag, Tag::MonthGrid { .. })), MONTH_GRID_RULES),
+        (has(|tag| matches!(tag, Tag::Markdown { from: Some(_), .. })), WRITTEN_RULES),
     ] {
         if there {
             rules.push_str(text);

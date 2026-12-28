@@ -223,6 +223,8 @@ pub enum Data {
     Attr(Box<AttrHole>),
     /// A text area starts with the value of this name.
     Text(String),
+    /// The element holds the value of this name, read as Markdown a visitor wrote (WC-48), its headings under one of level `under`.
+    Markdown { name: String, under: u8 },
     /// A choice list's options are the rows its path is given (see [`crate::fill::PageFill::options`]), after its own; the one whose id is the
     /// value of this name, if it has one, is chosen.
     Options(Option<String>),

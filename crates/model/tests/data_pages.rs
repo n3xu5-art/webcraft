@@ -449,6 +449,22 @@ fn an_item_page_repeats_the_rows_that_refer_to_its_row_and_its_form_says_which_r
     assert!(refused(&with(("about", "id"), "body")).contains("one short value"));
 }
 
+#[test]
+fn markdown_is_read_from_a_text_of_the_row_and_from_nothing_else() {
+    let written = |from: &str| Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: Some(from.into()) };
+    let with = |from: &str| {
+        let mut site = about_a_post(Vec::new(), |c| c.fields.push(Field::new("day", FieldKind::Date)));
+        site.pages[0].body[0].children.push(el(written(from), "Words"));
+        site
+    };
+    let good = with("body");
+    backend_ok(&good).expect("a long text");
+    assert!(webcraft_model::page_has_data(&good.pages[0]));
+    assert_eq!((file_version(&good), from_json(&to_json(&good).expect("saves")).expect("opens")), (3, good), "an older build would drop it");
+    assert!(refused(&with("day")).contains("Markdown is read from a text"), "{}", refused(&with("day")));
+    assert!(refused(&with("ghost")).contains("ghost"));
+}
+
 /// An item page of the posts, with this in it.
 fn about_a_post(inside: Vec<Element>, change: impl FnOnce(&mut Collection)) -> Site {
     let mut page = page("index", Access::Anyone, main_of(vec![el(Tag::Form { action: "/save".into(), flow: None }, "Form").with_children(inside)]));

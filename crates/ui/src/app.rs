@@ -660,7 +660,7 @@ impl App {
             PasteAs::Either => webcraft_preview::markdown::reads_as_markdown(text),
         };
         let (label, tag) = if markdown {
-            (tr("Markdown text"), webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm })
+            (tr("Markdown text"), webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None })
         } else {
             (tr("Paragraph"), webcraft_model::Tag::P)
         };

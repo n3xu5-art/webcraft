@@ -49,7 +49,7 @@ fn text_that_reads_as_markdown_is_pasted_as_a_markdown_element_after_the_pick() 
     let before = count(&harness);
     paste(&mut harness, "## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n");
     let el = selected(&harness);
-    assert_eq!(el.tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm }, "{}", harness.state().status());
+    assert_eq!(el.tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm, from: None }, "{}", harness.state().status());
     assert_eq!(el.text.as_deref(), Some("## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday"));
     assert_eq!(count(&harness), before + 1);
     assert_eq!(harness.state().document().selection().cloned(), Some(vec![1, 2]), "goes after the picked element");
@@ -83,7 +83,7 @@ fn the_edit_menu_says_which_and_the_next_paste_follows_it() {
     harness.state_mut().run_command(&ctx, &CommandRef::new("edit.paste_markdown"));
     harness.run();
     paste(&mut harness, "plain words");
-    assert_eq!(selected(&harness).tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm });
+    assert_eq!(selected(&harness).tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm, from: None });
     // Both are in the Edit menu, and enabled.
     common::press(&mut harness, egui::Key::F10);
     common::press(&mut harness, egui::Key::ArrowRight);

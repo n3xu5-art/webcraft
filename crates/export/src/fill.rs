@@ -10,7 +10,8 @@
 //! breaks as `<br>` and nothing else is interpreted. A value that fails the address rule draws no attribute, and is counted
 //! ([`Filled::refused_addresses`]) so the caller can log one line (never the value). A hole never stands in `script`, `style` or any
 //! attribute but `href`, `src` and what a form's field starts from (`value`, `checked`, `selected`): the model's content rules already see to that, and the writer refuses the page if a tree ever asked
-//! otherwise ([`crate::ExportError::Fill`]).
+//! otherwise ([`crate::ExportError::Fill`]). A text that the designer has shown as Markdown (WC-48) becomes elements first, by
+//! [`crate::markdown::written`], and those are written by the same writer.
 //!
 //! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes, or what the judge says ([`Judge::most_bytes`]) (the rows left out are one "More" link away). It may have any number of
 //! repeats, and a repeat any number of rows, unless the designer or the operator sets a limit.
@@ -413,6 +414,18 @@ impl<'a> Filling<'a> {
         if text.is_empty() { text } else { format!("&#10;{}", escape(&text).replace('\n', "&#10;")) }
     }
 
+    /// The value of `name` as the elements its Markdown is written as, under a heading of level `under` ([`crate::markdown::written`]).
+    pub fn markdown(&self, name: &str, under: u8, path: &[usize]) -> Vec<Node> {
+        let text = self.value(name).map_or("", |v| v.text.as_str());
+        crate::markdown::written(text, under, path, &|to| self.leads(to))
+    }
+
+    /// Whether a link may lead to `value`: a path on the site, or an address of another that the judge accepts.
+    fn leads(&self, value: &str) -> bool {
+        path_on_site(value)
+            || (value.len() <= MAX_ADDRESS && ["https://", "http://"].iter().any(|s| value.starts_with(s)) && self.judge.url_ok(value))
+    }
+
     /// The options of the choice list at `path`, one a line, the one that is the value of `from` chosen. A value that is no row's here (it is
     /// gone, or the operator's limit left it out) stays chosen as itself, so a form sent as it was opened never changes it to another row.
     pub fn option_lines(&self, path: &[usize], from: Option<&str>) -> Vec<String> {
@@ -436,10 +449,7 @@ impl<'a> Filling<'a> {
         let value = format!("{}{}", hole.lead, shown.text);
         let value = value.as_str();
         let ok = match hole.attr {
-            crate::ir::Attr::Href => {
-                path_on_site(value)
-                    || (value.len() <= MAX_ADDRESS && ["https://", "http://"].iter().any(|s| value.starts_with(s)) && self.judge.url_ok(value))
-            }
+            crate::ir::Attr::Href => self.leads(value),
             crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
             _ => true,
         };

@@ -93,7 +93,7 @@ impl<'a> Fill<'a> {
         match &mut out.tag {
             // One that decides whether a part is shown writes nothing.
             Tag::Hole { when: Some(_), .. } => {}
-            Tag::Hole { .. } => out.text = named,
+            Tag::Hole { .. } | Tag::Markdown { from: Some(_), .. } => out.text = named,
             Tag::Total { .. } => out.text = Some(EXAMPLE_NUMBER.to_owned()),
             Tag::Input { value, .. } | Tag::Textarea { value, .. } if named.is_some() => *value = named,
             Tag::Repeat { collection: name, group, .. } => {

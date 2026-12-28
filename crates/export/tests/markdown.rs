@@ -9,7 +9,7 @@ use webcraft_model::file::{FileError, file_version, from_json, to_json};
 use webcraft_model::{Element, Href, MAX_MARKDOWN_BYTES, MarkdownFlavour, Site, Tag, content_ok};
 
 fn md(source: &str) -> Element {
-    Element::new(Tag::Markdown { flavour: MarkdownFlavour::Gfm }, "Notes").with_text(source)
+    Element::new(Tag::Markdown { flavour: MarkdownFlavour::Gfm, from: None }, "Notes").with_text(source)
 }
 
 /// A page with an `h1` and `main`, and the Markdown after the heading.

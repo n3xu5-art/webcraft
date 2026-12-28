@@ -677,7 +677,9 @@ async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
     assert_eq!((s.get("/desk.html", "").await.status, s.get("/desk.html", &sam).await.status), (303, 403));
 
     let mut form = s.as_opened("/desk.html", &kit).await;
-    for (name, value) in [("title", "A <b>kettle</b>"), ("summary", "It leaked."), ("words", "Line one\n\nLine \"two\"")] {
+    let words =
+        "# What broke\n\nLine one\n\n- the *cord*\n- [a plug](https://example.org/plug), [not this](javascript:alert(1))\n\nLine \"two\" <script>";
+    for (name, value) in [("title", "A <b>kettle</b>"), ("summary", "It leaked."), ("words", words)] {
         set(&mut form, name, value);
     }
     assert_eq!(s.send(&sam, &form).await.status, 403);
@@ -699,7 +701,10 @@ async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
     let page = s.get(&post, "").await;
     s.follow_all(&post, &page, &kit).await;
     let read = page.text().split_whitespace().collect::<Vec<_>>().join(" ");
-    for shown in ["A &lt;b&gt;kettle&lt;/b&gt;", "Line one<br><br>Line", "By kit"] {
+    let link = "<a href=\"https://example.org/plug\" rel=\"nofollow ugc\">a plug</a>, not this";
+    for shown in
+        ["A &lt;b&gt;kettle&lt;/b&gt;", "<h2>What broke</h2>", "<p>Line one</p>", "the <em>cord</em>", link, "two&quot; &lt;script&gt;", "By kit"]
+    {
         assert!(read.contains(shown), "{shown} in {read}");
     }
     assert!(s.get("/", "").await.text().contains(&format!("href=\"{post}\"")), "the list opens it");
@@ -708,7 +713,7 @@ async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
 
     // Changed, it keeps its address; removed, it is gone from everywhere.
     let mut form = s.as_opened(&post.replace("/post/", "/post-edit/"), &kit).await;
-    assert_eq!(form.1.iter().find(|(name, _)| name == "words").expect("the words").1, "Line one\n\nLine \"two\"");
+    assert_eq!(form.1.iter().find(|(name, _)| name == "words").expect("the words").1, words, "the marks are kept as they were typed");
     set(&mut form, "title", "Two kettles");
     assert_eq!(s.send(&kit, &form).await.header("location"), Some(post.as_str()));
     assert!(s.get("/", "").await.text().contains("Two kettles"));

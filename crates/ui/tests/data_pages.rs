@@ -250,6 +250,23 @@ fn a_page_for_each_row_and_a_list_that_links_to_it_are_made_by_choices() {
 }
 
 #[test]
+fn markdown_shows_what_a_row_says_in_place_of_its_own_words() {
+    let mut site = swims(false);
+    site.backend.collections[0].fields.push(Field::new("notes", FieldKind::LongText { max: 5000 }));
+    let mut harness = open(site);
+    show(&mut harness, 1, None);
+    pick_by_pointer(&mut harness, "Shows one row of", "swims");
+    show(&mut harness, 1, Some(vec![0]));
+    insert(&mut harness, "Markdown text");
+    pick_by_pointer(&mut harness, "Shows", "notes");
+    let written = |from: Option<&str>| Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: from.map(str::to_owned) };
+    assert_eq!(tag_at(&harness, &[0, 0]), written(Some("notes")), "{}", harness.state().status());
+    assert!(harness.query_by_role_and_label(Role::MultilineTextInput, "Markdown").is_none(), "its words are the visitor's");
+    pick_by_pointer(&mut harness, "Shows", "What is written here");
+    assert_eq!(tag_at(&harness, &[0, 0]), written(None));
+}
+
+#[test]
 fn a_box_to_type_in_searches_a_list() {
     let mut site = swims(false);
     let find = Tag::Input {

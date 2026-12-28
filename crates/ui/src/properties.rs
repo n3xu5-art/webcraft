@@ -1044,7 +1044,12 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
             edits.push(Edit::Name(name, state.group));
         }
-        if let Tag::Markdown { .. } = element.tag
+        if let Tag::Markdown { flavour, from } = &element.tag
+            && let Some(from) = data_fields::written_by(ui, facts, from)
+        {
+            edits.push(Edit::Tag(Tag::Markdown { flavour: *flavour, from }));
+        }
+        if let Tag::Markdown { from: None, .. } = element.tag
             && let Some(text) = text_as_typed(state, ui, "markdown", tr("Markdown"), element.text.as_deref().unwrap_or_default(), MARKDOWN_ROWS)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));

@@ -351,7 +351,7 @@ fn markdown_built(target: Target, engine: &[&str], page: &str, built: &str) -> S
     notes.code = None;
     let at = notes.body.iter().position(|el| matches!(el.tag, webcraft_model::Tag::Main)).expect("a main");
     notes.body.truncate(at + 1);
-    let mut md = webcraft_model::Element::new(webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }, "");
+    let mut md = webcraft_model::Element::new(webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None }, "");
     md.text = Some("## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).".to_owned());
     notes.body[at].children = vec![md];
     site.pages.push(notes);

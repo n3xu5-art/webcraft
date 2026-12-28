@@ -1245,12 +1245,29 @@
                       },
                       {
                         "tag": {
-                          "type": "p"
+                          "type": "markdown",
+                          "value": {
+                            "flavour": "gfm",
+                            "from": "words"
+                          }
                         },
                         "name": "Words",
                         "text": null,
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -1265,34 +1282,7 @@
                           "lineHeight": 1.7
                         },
                         "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "hole",
-                              "value": {
-                                "name": "words"
-                              }
-                            },
-                            "name": "words hole",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
+                        "children": []
                       }
                     ]
                   },
@@ -2770,6 +2760,228 @@
                           },
                           {
                             "tag": {
+                              "type": "details"
+                            },
+                            "name": "How to format",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "summary"
+                                },
+                                "name": "How to format label",
+                                "text": "How to add headings, lists and links",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "ul"
+                                },
+                                "name": "Marks",
+                                "text": null,
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 6.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      0.0,
+                                      8.0,
+                                      24.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "## before a line makes it a heading.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "**Two stars** round words make them bold, *one* leans them.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "- before each line makes a list.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "[the words](https://example.org) makes a link.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "> before a line marks words that somebody else said.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Plain words",
+                                "text": "An empty line starts a new paragraph. Words with no marks are fine too.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
                               "type": "submit"
                             },
                             "name": "Send button",
@@ -3763,12 +3975,29 @@
                       },
                       {
                         "tag": {
-                          "type": "p"
+                          "type": "markdown",
+                          "value": {
+                            "flavour": "gfm",
+                            "from": "words"
+                          }
                         },
                         "name": "Words",
                         "text": null,
                         "layout": {
-                          "type": "flow"
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
                         },
                         "width": {
                           "type": "auto"
@@ -3783,34 +4012,7 @@
                           "lineHeight": 1.7
                         },
                         "at": {},
-                        "children": [
-                          {
-                            "tag": {
-                              "type": "hole",
-                              "value": {
-                                "name": "words"
-                              }
-                            },
-                            "name": "words hole",
-                            "text": null,
-                            "layout": {
-                              "type": "flow"
-                            },
-                            "width": {
-                              "type": "auto"
-                            },
-                            "height": {
-                              "type": "auto"
-                            },
-                            "style": {
-                              "background": null,
-                              "color": null,
-                              "fontSize": null
-                            },
-                            "at": {},
-                            "children": []
-                          }
-                        ]
+                        "children": []
                       }
                     ]
                   },
@@ -4398,6 +4600,228 @@
                                   "background": null,
                                   "color": null,
                                   "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "details"
+                            },
+                            "name": "How to format",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "summary"
+                                },
+                                "name": "How to format label",
+                                "text": "How to add headings, lists and links",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 16.0
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "ul"
+                                },
+                                "name": "Marks",
+                                "text": null,
+                                "layout": {
+                                  "type": "stack",
+                                  "value": {
+                                    "direction": "column",
+                                    "gap": 6.0,
+                                    "wrap": false,
+                                    "padding": [
+                                      8.0,
+                                      0.0,
+                                      8.0,
+                                      24.0
+                                    ],
+                                    "main": "start",
+                                    "cross": "stretch"
+                                  }
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "## before a line makes it a heading.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "**Two stars** round words make them bold, *one* leans them.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "- before each line makes a list.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "[the words](https://example.org) makes a link.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "li"
+                                    },
+                                    "name": "Item",
+                                    "text": "> before a line marks words that somebody else said.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Plain words",
+                                "text": "An empty line starts a new paragraph. Words with no marks are fine too.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
                                 },
                                 "at": {},
                                 "children": []
@@ -5909,6 +6333,228 @@
                               "background": null,
                               "color": null,
                               "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "details"
+                        },
+                        "name": "How to format",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "summary"
+                            },
+                            "name": "How to format label",
+                            "text": "How to add headings, lists and links",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "ul"
+                            },
+                            "name": "Marks",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 6.0,
+                                "wrap": false,
+                                "padding": [
+                                  8.0,
+                                  0.0,
+                                  8.0,
+                                  24.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "## before a line makes it a heading.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "**Two stars** round words make them bold, *one* leans them.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "- before each line makes a list.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "[the words](https://example.org) makes a link.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "li"
+                                },
+                                "name": "Item",
+                                "text": "> before a line marks words that somebody else said.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plain words",
+                            "text": "An empty line starts a new paragraph. Words with no marks are fine too.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
                             },
                             "at": {},
                             "children": []

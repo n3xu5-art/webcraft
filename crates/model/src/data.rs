@@ -216,7 +216,7 @@ fn is_data_element(el: &Element) -> bool {
 pub fn hole_in(el: &Element) -> Option<&str> {
     match &el.tag {
         Tag::Hole { name, .. } | Tag::A { href: Href::Hole(name) } | Tag::Input { from: Some(name), .. } => Some(name),
-        Tag::Textarea { from: Some(name), .. } | Tag::Select { from: Some(name), .. } => Some(name),
+        Tag::Textarea { from: Some(name), .. } | Tag::Select { from: Some(name), .. } | Tag::Markdown { from: Some(name), .. } => Some(name),
         Tag::Img { src, .. } => hole_of_src(src),
         _ => None,
     }
@@ -271,13 +271,13 @@ pub fn site_has_data(site: &Site) -> bool {
 
 /// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
 /// a repeat has words for no rows or a hole is needed (WC-38e), a filter has a second one (WC-38g), a text is told what to look like (WC-45) or
-/// says which side it stands against (WC-47).
+/// says which side it stands against (WC-47), or Markdown is a row's (WC-48).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
         _ if el.part.is_some() || el.style.align.is_some() => true,
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
-        Tag::Textarea { from, .. } => from.is_some(),
+        Tag::Textarea { from, .. } | Tag::Markdown { from, .. } => from.is_some(),
         Tag::Repeat { empty: Some(_), .. } => true,
         Tag::Repeat { filter: Some(f), .. } | Tag::Total { filter: Some(f), .. } => f.and.is_some(),
         Tag::Hole { needed, when, .. } => *needed || when.is_some(),
@@ -517,7 +517,8 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 when_ok(page, &found, by)
                     .or_else(|why| fail(place.clone(), format!("what stands beside the hole {name:?} shows only when {why}")))?;
             }
-            starts_ok(el, &found).or_else(|why| fail(place.clone(), format!("a field takes its value from {name:?}, {why}")))?;
+            let what = if matches!(el.tag, Tag::Markdown { .. }) { "Markdown is" } else { "a field takes its value" };
+            starts_ok(el, &found).or_else(|why| fail(place.clone(), format!("{what} from {name:?}, {why}")))?;
         }
         if let Tag::A { href: Href::Row { page: to, row } } = &el.tag {
             row_link_ok(site, page, &scope, to, row).or_else(|why| fail(place.clone(), why))?;
@@ -617,6 +618,7 @@ fn starts_ok(el: &Element, found: &Field) -> Result<(), String> {
         Tag::Input { kind: InputKind::Radio, .. } => (matches!(kind, K::Choice { .. }), "radio buttons start from a choice"),
         Tag::Input { .. } => (matches!(kind, K::Text { .. } | K::Email | K::Url), "a text field holds one line of text"),
         Tag::Textarea { .. } => (matches!(kind, K::Text { .. } | K::LongText { .. }), "a text area holds text"),
+        Tag::Markdown { .. } => (matches!(kind, K::Text { .. } | K::LongText { .. }), "Markdown is read from a text"),
         Tag::Select { rows, .. } => {
             let options: Vec<String> = el
                 .children

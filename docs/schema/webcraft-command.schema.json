@@ -3935,6 +3935,10 @@
                     "gfm"
                   ],
                   "type": "string"
+                },
+                "from": {
+                  "description": "In place of its own text: the hole whose text is read as Markdown, filled by webcraft-cli serve. For what visitors write: their headings go under the page's, their links lead only to http, https and the site itself, and pictures are written as their words.",
+                  "type": "string"
                 }
               },
               "type": "object"

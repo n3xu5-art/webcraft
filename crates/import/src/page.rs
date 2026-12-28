@@ -309,7 +309,7 @@ fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes
     let mut note = |what: String, why: &str| notes.items.push((what, why.to_owned()));
     let name = el.name.as_str();
     if name == MARKDOWN_TAG {
-        return Mapped::Tag(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm });
+        return Mapped::Tag(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None });
     }
     if name == ISLAND_TAG {
         let island = el.attr("index").and_then(|i| i.parse::<usize>().ok()).and_then(|i| cx.islands.get(i));

@@ -310,7 +310,7 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
 }
 
 /// The attributes written bare when they have no value.
-const BARE: [&str; 11] = [
+const BARE: [&str; 12] = [
     "hidden",
     "allowfullscreen",
     "data-video-play",
@@ -322,6 +322,7 @@ const BARE: [&str; 11] = [
     "data-carousel",
     "data-slides",
     "data-slide",
+    "data-written",
 ];
 
 struct Writer<'f> {
@@ -502,6 +503,24 @@ impl Writer<'_> {
         Ok(())
     }
 
+    /// What a visitor wrote as Markdown (WC-48), in the element opened by `open`; nothing at all when they wrote nothing. Not inlined, so
+    /// that `element`, which recurses, keeps a small frame.
+    #[inline(never)]
+    fn written(&mut self, el: &ElementIr, open: &str, depth: usize, page: &str) -> Result<(), ExportError> {
+        let (Some(fill), Some(Data::Markdown { name, under })) = (self.fill.as_ref(), &el.data) else { return Ok(()) };
+        let nodes = fill.markdown(name, *under, &el.path);
+        if nodes.is_empty() {
+            return Ok(());
+        }
+        // Written from the top, not from here: how deep a visitor nests is bounded by the reader, and never fails a deep page.
+        let text = fragment(&nodes, self.syntax, page, depth.saturating_add(self.extra))?;
+        let indent = self.indent(depth);
+        self.put(format_args!("{indent}{open}"));
+        self.put(format_args!("{}", text.trim_end_matches('\n')));
+        self.put(format_args!("{indent}</{}>", el.tag));
+        Ok(())
+    }
+
     /// Writes an element and records its lines, from its opening tag's line to its closing tag's.
     fn element(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
@@ -574,6 +593,8 @@ impl Writer<'_> {
                 self.put(format_args!("{inner}{line}"));
             }
             self.put(format_args!("{indent}</{}>", el.tag));
+        } else if self.fill.is_some() && matches!(el.data, Some(Data::Markdown { .. })) {
+            self.written(el, &open, depth, page)?;
         } else if let (Some(fill), Some(Data::Options(from))) = (self.fill.as_ref(), &el.data) {
             let lines = fill.option_lines(&el.path, from.as_deref());
             self.put(format_args!("{indent}{open}"));

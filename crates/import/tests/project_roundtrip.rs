@@ -345,7 +345,7 @@ fn markdown_site() -> Site {
     let at = notes.body.iter().position(|el| matches!(el.tag, Tag::Main)).expect("a main");
     notes.body.truncate(at + 1);
     let main = notes.body.iter_mut().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
-    let mut md = Element::new(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }, "");
+    let mut md = Element::new(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None }, "");
     md.text = Some("## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).".to_owned());
     main.children = vec![md];
     site.pages.push(notes);

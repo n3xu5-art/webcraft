@@ -5,6 +5,10 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Visitors can format what they write.** A Markdown element can show a text of your site's data in place of its own: choose it under Shows, in Properties. People write headings, lists, links, quotes and tables with
+the marks they know from elsewhere, with no script. What a stranger writes stays in its place: their headings go under the page's, a link leads only to a web address or your own site, and one whose words name
+another site says where it really goes. The blog sample uses it for its posts. A site with one needs this version or a later one to open.
+
 **WebCraft in your language.** Preferences has **Try a translation file…**: it shows the whole window in a translation you are working on, names each
 row that can't show by its line, and reads the file again when you have changed it. Nothing is saved. A finished translation goes in the
 repository's `locales` folder, and the next nightly offers it in the Language menu. `webcraft-cli strings` now lists the texts in the order they

@@ -76,7 +76,10 @@ open. Putting it out copies it to where anyone can read it, and takes the draft 
 **The feed** is at `/index.atom`, and the front page tells feed readers about it. Its addresses start with the site's own, which the file
 says is `https://second-kettle.example.org`. Change it to yours: View › Publish, then Host details….
 
-**What it can't do yet:** pictures, links or headings inside a post, or comments
+**A post can have headings, lists, links and quotes.** They are typed as marks (Markdown), which "How to add headings, lists and links" explains under the form. The draft's page shows how
+it will look.
+
+**What it can't do yet:** pictures inside a post, or comments
 ([`docs/design.md`](../docs/design.md) §39.9).
 
 ## The venue

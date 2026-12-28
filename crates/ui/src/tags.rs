@@ -58,7 +58,7 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Send button"), Tag::Submit),
         (tr("Sign out button"), Tag::SignOut),
         // Last, so every entry before it keeps its number (`insert.N`); its group puts it under Text.
-        (tr("Markdown text"), Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }),
+        (tr("Markdown text"), Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None }),
         // Audio and video of the site's own files (§35), last for the same reason; their group puts them under Media. Each starts
         // with a file in `media/` that the checks report missing until it is there, or the designer names another under Properties.
         (tr("Audio"), media(webcraft_model::MediaKind::Audio, "media/audio.mp3")),

@@ -361,7 +361,8 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "markdown",
                     obj(
-                        json!({"flavour": json!({"type": "string", "enum": ["gfm"], "description": "Which Markdown: gfm is CommonMark with GitHub's tables and strikethrough, the default."})}),
+                        json!({"flavour": json!({"type": "string", "enum": ["gfm"], "description": "Which Markdown: gfm is CommonMark with GitHub's tables and strikethrough, the default."}),
+                            "from": string("In place of its own text: the hole whose text is read as Markdown, filled by webcraft-cli serve. For what visitors write: their headings go under the page's, their links lead only to http, https and the site itself, and pictures are written as their words.")}),
                         &[],
                         "Markdown kept as written, in the element's text (at most 256 KiB); export writes headings, lists, quotes, code, tables and links from it, never raw HTML. It holds no children.",
                     ),

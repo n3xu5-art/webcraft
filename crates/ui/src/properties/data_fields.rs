@@ -461,6 +461,17 @@ pub(super) fn starts_from(ui: &mut Ui, facts: &Facts<'_>, now: &Option<String>) 
     choose(ui, "webcraft-data-from", tr("Starts with"), tip, or_none(tr("What is set here"), names), now)
 }
 
+/// Which text of the site's data a Markdown element shows in place of its own (WC-48); `Some` is the new choice.
+pub(super) fn written_by(ui: &mut Ui, facts: &Facts<'_>, now: &Option<String>) -> Option<Option<String>> {
+    let texts = facts.data.iter().flat_map(|d| &d.names).filter(|(_, kind)| matches!(kind, FieldKind::Text { .. } | FieldKind::LongText { .. }));
+    let names: Vec<String> = texts.map(|(name, _)| name.clone()).collect();
+    if names.is_empty() && now.is_none() {
+        return None;
+    }
+    let tip = tr("Reads what a visitor wrote as Markdown. Their headings go under the page's own, and their pictures are written as words.");
+    choose(ui, "webcraft-data-written", tr("Shows"), tip, or_none(tr("What is written here"), names), now)
+}
+
 impl Data {
     /// The names a form's field can start from: a value that is said, or the row another refers to, and the row's own id.
     fn said_or_ref_names(&self) -> Vec<String> {

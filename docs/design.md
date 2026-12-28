@@ -4004,7 +4004,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 3 | One masthead for every page (gap 26 of `docs/dogfood/quiet-ledger.md`). Built since, in WC-39 (§40), and its bold link in WC-42 (§43); the zine hasn't taken it up | The zine | It is repeated on each page |
 | 5 | Fields sized to be read and tapped without being told. Built since, in WC-41 (§42); of the samples, only the CRM has taken it up | The repair shop's form | Each field is given 44 pixels and 16-pixel text by hand; left alone, a browser draws it about half as tall |
 | 9 | Straight to the form when there is one way to sign in | Every sample with accounts | A page with one link comes first |
-| 11 | Pictures, links and headings in text that a person writes on the site | The blog's posts | A post is plain text with line breaks |
+| 11 | Pictures, links and headings in text that a person writes on the site. Links and headings built since, in WC-48a (§47); pictures are WC-48b | The blog's posts | A post has no pictures |
 | 12 | Saying on the page where its feed is, only when there is one | The blog | The About page says that a feed reader finds it by itself |
 | 13 | Showing something only to the person a row belongs to (beside §39.6's row 14). Built since, with the marketplace (§24.3); not yet on a page for anyone | The club's log | The forum, whose threads anyone can read, asks for a second page: "Is it yours?" |
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
@@ -4439,3 +4439,55 @@ against, no file could say.
   - A header cell and a table's caption stand in the middle, as a button's words do. A header cell in something that is given a side other than the start has that
     side.
   - Text being typed on the canvas is shown as typed, without the capitals.
+
+## 47. What visitors write and send: formatted text and pictures (issue #217, WC-48, designed 2026-12-28 by C)
+
+A visitor to a site could send words and nothing else (§39.9, gap 11; §39.10, row 14). Two things are added: text that a person formats, and pictures that a person sends. Both come from anyone at all,
+so this section starts from what a stranger may try. Both work with no script.
+
+### 47.1 Decided: formatted text (WC-48a)
+
+- **It is Markdown, and the element that shows it is the one there is (§34).** A Markdown element may take its text from a row: `{"type": "markdown", "value": {"from": "words"}}`, by the names a hole has,
+  as a field of a form starts from one (`from`). The row keeps what was typed, so it is a long text like any other: it can be changed, searched and given back as it was. Whoever designs the site
+  chooses where it is formatted and where it is plain.
+- **`serve` writes it with the one writer there is.** `craft-markdown` reads it, the elements come from a fixed list, and every word and address is escaped as any value is. Raw HTML is never read as HTML.
+- **A visitor may say less than the designer:**
+
+| What they write | What the page gets |
+|---|---|
+| A heading | One under the page's own: the first is a level below the last heading before it, a deeper one is a level below that, and none is past 6. So nobody writes a second `h1` or skips a level |
+| A link | One if it leads to an `http` or `https` address or to a path on the site. Any other is its words: no `javascript:`, `data:`, `mailto:` or `//elsewhere` |
+| A link to another site | It carries `rel="nofollow ugc"`: the site doesn't vouch for it, and spam earns nothing |
+| A link whose words name another site | The real one stands after them: "bank.example (evil.example)" |
+| A picture | Its words, as in any Markdown element. Pictures come by §47.2, since one from elsewhere would tell that other site who reads the page |
+| Marks that turn letters round (U+202A to U+202E) | Nothing: they make one address look like another |
+
+- **No word is wider than a phone,** and a quote is seen to be one. The element's box carries `data-written`, whose rules break long words, wrap lines of code and draw a line
+  beside a quote.
+- **What it costs the server.** The reader's own caps bound it: lists nest 32 deep and a text has so many table cells. The worst found, 64,000 characters of an empty table, takes a quarter of a second and
+  2.5 MB. The longest text is the field's `max`, which the designer sets, and a page of many still stops at `pages.bytes` (§38).
+- An older build would drop `from`, so a file with one says version 3.
+
+**Open:** a feed's summary shows the marks as typed. Nobody sees how it will look before it is sent; the blog's drafts do that for its writers.
+
+### 47.2 Decided: pictures (WC-48b)
+
+- **A picture is a field's kind,** `{"type": "picture", "side": 1600}`, sent by a file field of a form and shown by an image whose source is the row's. `side` is the longest side in pixels that the site keeps, if
+  the designer sets one.
+- **What is kept is never the file that was sent.** `serve` reads the picture to its pixels and writes a new file from them, and only that is kept. So a file that isn't a picture is refused whatever it is called, a
+  page or program hidden in one is gone, and so is everything a camera adds: the place, the time, the phone. The way up that a camera notes is applied first. The file's name is never read.
+- **JPEG, PNG and WebP,** which are what phones and browsers send, by the readers in the lockfile, all in Rust. Any other is refused, in words that say which are taken.
+- **The operator's limits (§38), in `limits.toml`:** `pictures.bytes` for one picture as it is sent, `pictures.pixels` for how many it may come to, judged from its header before any memory is taken, and
+  `pictures.at_once` for how many are read at one time.
+- **Pictures are kept in the site's database,** in a table of their own beside the rows, so a row and its picture are saved together or not at all, a backup is still one file, and a rule in the database takes the
+  picture away when its row goes or gets another. Nothing is left behind in a folder.
+- **Who may see one is who may see its row.** Its address is `/_webcraft/pictures/<id>`, and each time it is asked for, `serve` finds the row that has it and judges `shownTo` for whoever asks. Without that row, or for
+  anyone else, there is nothing at that address, in the same words.
+- **Who may remove one** is who may change or remove its row, by the site's own flows.
+- **What the operator can read:** a picture in the database, as any value that isn't sealed. A `seal` node takes text only, so a site that asks for a picture nobody but its members should see must say so on the page.
+- **An image still can't be without words** (§7). The words come from the row too, so a form that takes a picture asks what it shows.
+
+### 47.3 Slices
+
+- **WC-48a, formatted text,** used in the blog. **Built** (2026-12-28).
+- **WC-48b, pictures,** used in the marketplace.

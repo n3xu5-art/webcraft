@@ -42,7 +42,7 @@ fn markdown_text_is_inserted_from_the_text_menu_with_a_line_to_type_over() {
     let mut harness = open();
     common::insert_item(&mut harness, "Markdown text");
     let el = selected(&harness);
-    assert_eq!(el.tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm }, "{}", harness.state().status());
+    assert_eq!(el.tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm, from: None }, "{}", harness.state().status());
     assert!(el.text.as_deref().is_some_and(|t| t.contains("*Markdown*")), "{:?}", el.text);
     assert!(html(&harness).contains("<em>Markdown</em>"));
     // It starts as a column with a gap, which is what spaces its blocks on the page and on the canvas alike.

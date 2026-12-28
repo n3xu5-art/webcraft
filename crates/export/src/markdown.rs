@@ -135,12 +135,82 @@ fn outline_inlines(inlines: &[Inline], out: &mut Outline) {
 // Not inlined: called from recursive walks (export's `build`, the checks), whose frames stay as small as they were.
 #[inline(never)]
 pub(crate) fn children(source: &str, path: &[usize]) -> Vec<Node> {
-    let w = Writer { path };
+    let w = Writer { path, visitor: None };
     w.blocks(&blocks(source))
+}
+
+/// The elements of `source` as a visitor wrote it (WC-48, `docs/design.md` §47), nothing when it says nothing. More is asked of it than of a
+/// designer's Markdown, since anyone may have written it and nobody checked it:
+///
+/// - its headings go under the page's own, one of level `under`, and never skip a level ([`levels`]); one with no words is left out;
+/// - a link is one only if it `leads` somewhere allowed, else its words. One to another site says that this site doesn't vouch for it
+///   (`rel="nofollow ugc"`), and names that site when its words name a different one ([`misnames`]);
+/// - the marks that turn the letters after them round are left out: they can make an address read as another.
+#[inline(never)]
+pub(crate) fn written(source: &str, under: u8, path: &[usize], leads: &dyn Fn(&str) -> bool) -> Vec<Node> {
+    let source: String = source.chars().filter(|c| !matches!(c, '\u{202A}'..='\u{202E}')).collect();
+    let mut blocks = blocks(&source);
+    levels(&mut blocks, under);
+    Writer { path, visitor: Some(leads) }.blocks(&blocks)
+}
+
+/// Gives each heading of `blocks` its level under one of level `under`: the first is one below it, a deeper one is one below the heading it
+/// is under however many levels were skipped, and none is past 6.
+fn levels(blocks: &mut [FBlock], under: u8) {
+    let mut open: Vec<u8> = Vec::new();
+    for block in blocks {
+        if let FBlock::Para(p) = block
+            && let Kind::Heading(level) = &mut p.kind
+        {
+            while open.last().is_some_and(|l| *l >= *level) {
+                open.pop();
+            }
+            open.push(*level);
+            *level = u8::try_from(open.len()).unwrap_or(6).saturating_add(under).min(6);
+        }
+    }
+}
+
+/// The host of a web address, without `www.`, lower case.
+fn host(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    let host = host.rsplit('@').next().unwrap_or("").to_lowercase();
+    host.strip_prefix("www.").unwrap_or(&host).to_owned()
+}
+
+/// The host that a link to `target` really leads to, when its words name another: "bank.example" on a link to somewhere else.
+fn misnames(words: &str, target: &str) -> Option<String> {
+    let to = host(target);
+    let bare = to.split(':').next().unwrap_or("");
+    let names_other = words.split_whitespace().any(|word| {
+        // Without what can't be seen, such as a zero-width space in the middle of a name.
+        let word: String = word.chars().filter(|c| c.is_alphanumeric() || c.is_ascii_graphic()).collect();
+        let said = host(word.trim_matches(|c: char| !c.is_alphanumeric()));
+        let said = said.split(':').next().unwrap_or("");
+        let is_host = said.rsplit_once('.').is_some_and(|(_, last)| last.chars().count() > 1 && last.chars().all(char::is_alphabetic));
+        is_host && bare != said && !bare.ends_with(&format!(".{said}"))
+    });
+    (names_other && target.contains("://")).then_some(to)
+}
+
+/// The words of `nodes`.
+fn words_of(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|n| match n {
+            Node::Text(t) => t.clone(),
+            Node::Element(el) if el.tag == "br" => " ".to_owned(),
+            Node::Element(el) => words_of(&el.children),
+            Node::Island { .. } => String::new(),
+        })
+        .collect()
 }
 
 struct Writer<'a> {
     path: &'a [usize],
+    /// For what a visitor wrote: whether a link may lead to an address.
+    visitor: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 /// A list being written: its kind and start, the items so far, and the item being filled.
@@ -209,7 +279,10 @@ impl Writer<'_> {
     fn para(&self, p: &Para) -> Option<Node> {
         match p.kind {
             Kind::Rule => Some(self.void("hr")),
-            Kind::Heading(level) => Some(self.el(crate::heading_name(level), Vec::new(), self.inlines(&p.inlines))),
+            Kind::Heading(level) => {
+                let inner = self.inlines(&p.inlines);
+                (self.visitor.is_none() || !words_of(&inner).trim().is_empty()).then(|| self.el(crate::heading_name(level), Vec::new(), inner))
+            }
             _ => {
                 let inner = self.inlines(&p.inlines);
                 (!inner.is_empty()).then(|| self.el("p", Vec::new(), inner))
@@ -337,8 +410,19 @@ impl Writer<'_> {
         out
     }
 
-    /// A link, or its words alone when its target would run script.
-    fn link(&self, target: String, words: Vec<Node>) -> Vec<Node> {
+    /// A link, or its words alone when its target would run script or, in what a visitor wrote, isn't one a visitor may link to.
+    fn link(&self, target: String, mut words: Vec<Node>) -> Vec<Node> {
+        if let Some(leads) = self.visitor {
+            if !leads(&target) {
+                return words;
+            }
+            if let Some(host) = misnames(&words_of(&words), &target) {
+                words.push(Node::Text(format!(" ({host})")));
+            }
+            let rel = (!target.starts_with('/')).then(|| ("rel".to_owned(), "nofollow ugc".to_owned()));
+            let attrs = std::iter::once(("href".to_owned(), target)).chain(rel).collect();
+            return vec![self.el("a", attrs, words)];
+        }
         if runs_code(&target) { words } else { vec![self.el("a", vec![("href".to_owned(), target)], words)] }
     }
 

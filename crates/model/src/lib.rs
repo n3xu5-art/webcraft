@@ -434,6 +434,11 @@ pub enum Tag {
         /// Which Markdown it is written in; one so far.
         #[serde(default)]
         flavour: MarkdownFlavour,
+        /// The hole whose text is read as Markdown when `webcraft-cli serve` draws the page (WC-48, `docs/design.md` §47), in place of the
+        /// element's own: what a visitor wrote. It is held to more than a designer's: its headings go under the page's, and its links lead
+        /// only to web addresses and the site itself.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
     },
     /// Audio or a video of the site's own files, played by the browser's own player (issue #196, `docs/design.md` §35). Its text is
     /// its title; it holds no elements and stands where a `div` may, never in a link. [`media_ok`] judges every field.
