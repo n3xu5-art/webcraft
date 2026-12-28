@@ -8,7 +8,7 @@ use egui::{Context, Id, Key, Modifiers, RichText, TextEdit};
 use webcraft_edit::{After, Command};
 use webcraft_model::{
     Compare, Every, Flow, Input, Literal, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource, Want, assignable, backend_ok,
-    checkable, inputs_of, output_kind, trigger_fields,
+    checkable, inputs_of, output_kind, seal_outputs, trigger_fields,
 };
 
 use crate::App;
@@ -188,7 +188,7 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
         NodeKind::Text { .. } => vec!["text".to_owned()],
         NodeKind::Value { .. } => vec!["value".to_owned()],
         NodeKind::ForEach => vec!["item".to_owned()],
-        NodeKind::Seal { .. } => vec!["sealed".to_owned()],
+        NodeKind::Seal { fields, .. } => seal_outputs(fields).map(|(name, _)| name.to_owned()).collect(),
         NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => Vec::new(),
     }

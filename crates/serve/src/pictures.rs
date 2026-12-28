@@ -7,6 +7,8 @@
 //!
 //! **What goes out** has the type of what was written here, and is asked for as the row is: through [`webcraft_model::Access`] of its
 //! collection. A picture that isn't there, isn't in any row, or is in a row that isn't for whoever asks gets one answer, a 404.
+//!
+//! **One that a flow seals** (WC-48c, §47.3) is written anew like any other, and only what a key kept elsewhere opens is ever put in the database.
 
 use std::collections::BTreeMap;
 use std::future::poll_fn;
@@ -27,18 +29,24 @@ use webcraft_model::{Backend, Field, FieldKind, Flow, NodeKind, SITE_SERVICE};
 use crate::app::{AppState, not_found, respond};
 use crate::auth::Gate;
 use crate::limits::Limits;
+use crate::render::id_ok;
+use crate::sealing::Sealing;
 use crate::store::{Db, Match, RowQuery, RowSet, new_id};
 use crate::value::Value;
+use webcraft_seal::SealFault;
 
 /// Where a picture is asked for, before its id.
 pub const PATH: &str = "/_webcraft/pictures/";
 /// The type of a form that carries files.
 pub const FORM: &str = "multipart/form-data";
+/// What the id of a picture that was sealed ends with (WC-48c), and the file it is given out as: so a sealed one never fits a field for one that
+/// anyone can open, nor the other way round.
+const SEALED: &str = ".gpg";
 /// How well a JPEG is written, of 100.
 const QUALITY: u8 = 85;
 
-/// A picture as it is kept: written here, whatever was sent.
-#[derive(Clone, PartialEq, Eq)]
+/// A picture as it is kept: written here, whatever was sent. Of a sealed one only the bytes are known, and the rest is 0.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Picture {
     pub png: bool,
     pub width: u32,
@@ -58,7 +66,7 @@ pub enum Wrong {
     TooLarge,
 }
 
-/// How many may be read and opened at once.
+/// How many may be read, and opened or sealed, at once.
 #[derive(Default)]
 pub struct Desk {
     arriving: Option<Arc<Semaphore>>,
@@ -74,6 +82,19 @@ impl Desk {
     /// A place among those whose pictures are on their way, `None` within when there is no limit, and `Err` when there is none left.
     pub fn arrive(&self) -> Result<Option<OwnedSemaphorePermit>, ()> {
         self.arriving.clone().map(|s| s.try_acquire_owned().map_err(|_| ())).transpose()
+    }
+
+    /// A place among those whose pictures are opened or sealed, waited for; `None` when there is no limit.
+    async fn open(&self) -> Option<OwnedSemaphorePermit> {
+        self.opening.clone()?.acquire_owned().await.ok()
+    }
+
+    /// `picture` sealed to the keys of the list `to`, under the id it will be kept by.
+    pub async fn seal(&self, sealing: &Arc<Sealing>, to: &str, picture: &Picture) -> Result<(String, Picture), SealFault> {
+        let _place = self.open().await;
+        let bytes = sealing.seal_file(to, picture.bytes.clone()).await?;
+        let id = new_id().map_err(|_| SealFault::Failed)? + SEALED;
+        Ok((id, Picture { bytes, ..Picture::default() }))
     }
 }
 
@@ -107,10 +128,7 @@ pub async fn take(
     let (mut values, mut pictures) = (BTreeMap::new(), Pictures::new());
     let pixels = limits.picture_pixels.unwrap_or(u64::MAX);
     for (field, bytes) in files {
-        let place = match desk.opening.clone() {
-            Some(s) => s.acquire_owned().await.ok(),
-            None => None,
-        };
+        let place = desk.open().await;
         // On a thread of its own, since it takes a while; one that panics read no picture. The place is given back when the work is done, even
         // if nobody waits for it any more.
         let work = tokio::task::spawn_blocking(move || {
@@ -129,13 +147,14 @@ pub async fn take(
     Ok((values, pictures))
 }
 
-/// The most pixels the longer side of a picture is kept with by `flow`: the least that any field it puts a picture in asks for.
+/// The most pixels the longer side of a picture is kept with by `flow`: the least that any field it puts a picture in, or seals one as, asks for.
 pub fn side_of(backend: &Backend, flow: &Flow) -> Option<u32> {
     let kept = flow.nodes.iter().filter_map(|n| match &n.kind {
-        NodeKind::Store { collection } | NodeKind::Update { collection } => Some((n, backend.collection(collection)?)),
+        NodeKind::Store { collection } | NodeKind::Update { collection } => Some((n, &backend.collection(collection)?.fields)),
+        NodeKind::Seal { fields, .. } => Some((n, fields)),
         _ => None,
     });
-    let sides = kept.flat_map(|(n, c)| c.fields.iter().filter(|f| n.inputs.contains_key(&f.name)));
+    let sides = kept.flat_map(|(n, fields)| fields.iter().filter(|f| n.inputs.contains_key(&f.name)));
     sides.filter_map(|f| if let FieldKind::Picture { side } = f.kind { side } else { None }).min()
 }
 
@@ -276,25 +295,29 @@ fn param<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     }
 }
 
-/// Whether `id` could be a picture's: what [`new_id`] makes.
-fn id_ok(id: &str) -> bool {
-    crate::render::id_ok(id)
+/// Whether `id` could be that of a picture in a field of the kind `kind`: what [`new_id`] makes, and [`SEALED`] after it for a sealed one.
+pub fn id_fits(kind: &FieldKind, id: &str) -> bool {
+    match kind {
+        FieldKind::Picture { .. } => id_ok(id),
+        FieldKind::SealedPicture => id.strip_suffix(SEALED).is_some_and(id_ok),
+        _ => false,
+    }
 }
 
-/// Whether `path` is where a picture is asked for.
+/// Whether `path` is where a picture that a page can show is asked for.
 pub fn is_address(path: &str) -> bool {
     path.strip_prefix(PATH).is_some_and(id_ok)
 }
 
-/// The picture `id`, if a row that whoever asks may be shown names it.
+/// The picture `id`, if a row that whoever asks may be shown names it. A sealed one is a file to save, and goes out as sealed as it is kept.
 pub async fn send(st: &AppState, id: &str, method: &Method, headers: &HeaderMap) -> Response {
-    if !id_ok(id) || !matches!(*method, Method::GET | Method::HEAD) {
+    if !matches!(*method, Method::GET | Method::HEAD) {
         return not_found();
     }
     for c in &st.site.backend.collections {
         let Some(to) = &c.shown_to else { continue };
         let Some(db) = st.db_of(st.site.backend.service_of_collection(&c.name).unwrap_or(SITE_SERVICE)) else { continue };
-        for f in c.fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+        for f in c.fields.iter().filter(|f| id_fits(&f.kind, id)) {
             let naming = [Match::is(&f.name, Value::Text(id.to_owned()))];
             let query = RowQuery { collection: &c.name, filter: &naming, between: None, order: None, after: None, limit: None };
             let Ok(RowSet { rows, .. }) = db.read_rows(&query).await else { return unavailable() };
@@ -334,7 +357,12 @@ fn unavailable() -> Response {
 fn answer(db: &Db, id: &str, (png, size): (bool, u64), for_anyone: bool, method: &Method, headers: &HeaderMap) -> Response {
     let tag = format!("\"{id}\"");
     let same = headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes());
-    let kind = if png { "image/png" } else { "image/jpeg" };
+    let sealed = id.ends_with(SEALED);
+    let kind = match png {
+        _ if sealed => "application/octet-stream",
+        true => "image/png",
+        false => "image/jpeg",
+    };
     let length = HeaderValue::from(size);
     let mut r = match (for_anyone && same, *method == Method::HEAD) {
         (true, _) => respond(StatusCode::NOT_MODIFIED, kind, Body::empty()),
@@ -348,6 +376,9 @@ fn answer(db: &Db, id: &str, (png, size): (bool, u64), for_anyone: bool, method:
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(if for_anyone { "no-cache" } else { "no-store" }));
     if let (true, Ok(tag)) = (for_anyone, HeaderValue::try_from(tag)) {
         h.insert(header::ETAG, tag);
+    }
+    if sealed {
+        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
     }
     // No other site may show it as its own, or learn from trying who is signed in here.
     h.insert(header::HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));

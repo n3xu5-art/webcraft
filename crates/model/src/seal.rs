@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::backend::{BackendError, TRIGGER};
-use crate::{Access, Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Profile, Site, Tag, Trigger, ValueSource};
+use crate::{Access, Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Profile, Site, Tag, Trigger, ValueSource, output_kind};
 
 /// The first line of a sealed value, and the last.
 pub const SEALED_HEAD: &str = "-----BEGIN PGP MESSAGE-----";
@@ -16,14 +16,14 @@ pub const SEALED_TAIL: &str = "-----END PGP MESSAGE-----";
 /// The most characters of a sealed value: 64 KiB sealed to eight keys is well under this.
 pub const SEALED_MAX_CHARS: usize = 128 * 1024;
 
-/// Whether `text` has the shape of a sealed value: an armoured OpenPGP message and nothing else. What is in it, and who can open it, only the
-/// holder of a key can say.
 /// A row id that can name a file in a parcel (`docs/design.md` §28.3): 1 to 64 letters, digits, `-` and `_`. `serve` and the parcel both judge
 /// by it.
 pub fn tip_id_ok(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// Whether `text` has the shape of a sealed value: an armoured OpenPGP message and nothing else. What is in it, and who can open it, only the
+/// holder of a key can say.
 pub fn sealed_ok(text: &str) -> bool {
     let body = text.strip_prefix(SEALED_HEAD).and_then(|t| t.trim_end().strip_suffix(SEALED_TAIL));
     let armour = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'\r' | b'\n');
@@ -157,6 +157,8 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
             })
             .collect();
         let read_back = |(from, output): &Root| matches!(flow.node(from).map(|n| &n.kind), Some(NodeKind::Get { collection }) if output != "id" && kept_here.contains(collection.as_str()));
+        // A picture is only there to be sealed while the request that brought it is: one that a row names was written down as it was.
+        let picture = |(from, output): &Root| matches!(output_kind(site, flow, from, output), Some(FieldKind::Picture { .. }));
         let in_address = matches!(&flow.trigger, Trigger::Request { method: Method::Get | Method::Delete, .. });
         for node in &flow.nodes {
             let from = roots(flow, node);
@@ -166,7 +168,7 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
                 let all_stored = !from.is_empty() && from.iter().all(stored);
                 for at in &from {
                     if at.0 != TRIGGER {
-                        if all_stored || read_back(at) {
+                        if all_stored || read_back(at) || picture(at) {
                             say(node, at, SealWhy::AlreadyStored);
                         }
                     } else if matches!(flow.trigger, Trigger::Message { .. }) {
@@ -229,7 +231,7 @@ pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
             }
         }
     }
-    if let Some((what, field)) = was.fields.difference(&is.fields).next() {
+    if let Some((what, _, field)) = was.fields.iter().find(|f| !is.fields.contains(f)) {
         return Some(format!("{field:?} of {what:?}, which takes only sealed values, would take others or be gone"));
     }
     let sealed = |what: &str| Some(format!("this site seals what visitors send, and {what}"));
@@ -265,8 +267,8 @@ pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
 /// What a visitor of a site that seals relies on ([`unsealing`]).
 struct Relied<'a> {
     flows: Vec<&'a Flow>,
-    /// The fields of kind [`FieldKind::Sealed`], by their collection's name or their message's.
-    fields: BTreeSet<(&'a str, &'a str)>,
+    /// The fields that take only what is sealed, by their collection's name or their message's.
+    fields: Vec<(&'a str, &'a FieldKind, &'a str)>,
     forms: Vec<Placed<'a>>,
     /// The source of each island and of each page's code.
     code: Vec<&'a str>,
@@ -282,9 +284,9 @@ struct Placed<'a> {
 impl<'a> Relied<'a> {
     fn of(site: &'a Site) -> Self {
         let sealed = |owner: &'a str, fields: &'a [Field]| {
-            fields.iter().filter(|f| f.kind == FieldKind::Sealed).map(move |f| (owner, f.name.as_str())).collect::<Vec<_>>()
+            fields.iter().filter(|f| f.kind.is_sealed()).map(move |f| (owner, &f.kind, f.name.as_str())).collect::<Vec<_>>()
         };
-        let mut out = Self { flows: Vec::new(), fields: BTreeSet::new(), forms: Vec::new(), code: Vec::new() };
+        let mut out = Self { flows: Vec::new(), fields: Vec::new(), forms: Vec::new(), code: Vec::new() };
         for c in &site.backend.collections {
             out.fields.extend(sealed(&c.name, &c.fields));
         }

@@ -313,7 +313,7 @@ impl From<DbFault> for Fault {
 fn shown(dates: &SiteMonths, kind: &FieldKind, value: &Value) -> Shown {
     let long = matches!(kind, FieldKind::LongText { .. } | FieldKind::Sealed);
     let text = match value {
-        Value::Text(id) if matches!(kind, FieldKind::Picture { .. }) => format!("{}{id}", crate::pictures::PATH),
+        Value::Text(id) if crate::store::names_picture(kind) => format!("{}{id}", crate::pictures::PATH),
         Value::Text(t) => t.clone(),
         Value::Number(n) => fill::show_number(*n),
         Value::Bool(b) => (if *b { "yes" } else { "no" }).to_owned(),
@@ -325,7 +325,7 @@ fn shown(dates: &SiteMonths, kind: &FieldKind, value: &Value) -> Shown {
             items.iter().map(|i| shown(dates, of, i).read().to_owned()).collect::<Vec<_>>().join(", ")
         }
     };
-    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed), date: dates.in_words(kind, value), size: None }
+    Shown { text, long, sealed: kind.is_sealed(), date: dates.in_words(kind, value), size: None }
 }
 
 /// A row's values as the page shows them, each by its field's kind; `id` is text.

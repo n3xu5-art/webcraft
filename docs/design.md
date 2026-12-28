@@ -2353,7 +2353,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   same value.
 - A revocation that another key was named to make (RFC 9580's "revocation key") isn't followed, since craft-openpgp doesn't. Put a file without that key
   in place instead.
-- No pictures or files. A form can send a picture since WC-48b (§47.2), which is kept unsealed, so a `seal` node refuses one and a page that asks for tips can't ask for pictures with them.
+- No files but pictures, which are sealed as §47.3 says.
 
 ### 27.5 The watch list (dated 2026-12-11; looked at every quarter, n3xu5-rs QUEUE row 69)
 
@@ -4503,7 +4503,7 @@ so this section starts from what a stranger may try. Both work with no script.
 - **Nobody can name a picture they didn't send.** A request's words are never read as a picture's id, so a row can't be made to show another's.
 - **Who may change or remove one** is who may change its row, by the site's own flows. A browser can't show in a form the file a row already has, so an `update` whose file field was left empty leaves the picture as
   it is; an empty literal, behind a button of its own, takes it away.
-- **What the operator can read:** a picture in the database, as any value that isn't sealed. A `seal` node takes text only, so a site that asks for a picture nobody but its members should see must say so on the page.
+- **What the operator can read:** a picture in the database, as any value that isn't sealed. One that is meant for certain people is sealed (§47.3). A site that asks for one and doesn't seal it must say so on the page.
 - **An image still can't be without words** (§7). They may take values of the same row: `{title}: {photo_shows}`. So a form that takes a picture asks what it shows, and without an answer there is still the title.
 - **Where there is no picture, there is no image,** and no `figure` that holds one, with whatever else stands in it. A page says how wide and how high each picture is, so nothing moves when it comes, and each
   comes when its reader is near it.
@@ -4511,7 +4511,43 @@ so this section starts from what a stranger may try. Both work with no script.
 **Open:** HEIC, which phones keep photos in. An iPhone sends a JPEG instead, since the field asks for one; some Android phones don't, and are told what is taken. The colours of a photo made for a wide-gamut screen
 come out a little paler, since its colour profile goes with the rest. A sender sees no picture before they send it. One picture a field.
 
-### 47.3 Slices
+### 47.3 Decided: pictures that only some people can open (WC-48c)
+
+A photo sent to a tip line, a clinic or a union is for the people it was sent to, and not for whoever runs the server. Nova, 2026-12-28: fix the seal on pictures. It is the sealing of §27, with the same keys, the
+same rules and the same limits, for a value that isn't text.
+
+- **A `seal` node takes a picture like any other field,** and gives it back as an output of the field's own name, of the kind `sealedPicture`. Only that fits a collection's field of the kind, and nothing else fits
+  anywhere else: a page can't show it as an image, no message, request or component carries it. The words beside it are sealed together as before, in the output `sealed`, and say of the picture only that there is one.
+- **When.** The server gets the photo in the clear, as it gets the words, since the form works with no script. In memory it is opened and written anew (§47.2), so the place, the time and the phone are gone, and then
+  sealed. **Only then is anything written to the disk.** The photo that was sent never is, nor is the one made from it.
+
+| Someone who | A sealed photo |
+|---|---|
+| runs the server and looks in its database, its folder or its backups | can't be opened |
+| copies the disk, or breaks in after it arrived | can't be opened |
+| controls the server, or has changed its program, while it arrives | **can be seen as it arrives** |
+| may read the page that lists it, and has no key | can be saved, and not opened |
+| has one of the keys and its passphrase | can be opened, and so can every other |
+
+- **What is still seen** by whoever runs the server: that a photo came, with which row and roughly when, which keys open it, and its size to the next power of two from 64 KiB up. A JPEG and a PNG say themselves where
+  they end, so the bytes of zero that bring it there are after the picture and no program shows them. The address a visitor comes from is the server's to see too, unless they use Tor.
+- **Why not in the visitor's browser?** It would keep the photo from a server that is being controlled, but it takes a script, which the onion profile forbids, and the script comes from the same server: whoever
+  controls it changes the script. It would promise more and give little. Nor would the server see the pixels, so it couldn't take out where a photo was taken, which gives more people away than a server that is
+  watched. Whoever needs more encrypts the photo to the key themselves and sends it another way.
+- **The file** is an OpenPGP message in binary, `photo-<row id>.gpg`, and GnuPG writes the picture back: `gpg --output photo.jpg --decrypt photo-….gpg`. A page offers it by a hole of the field's name, as a link; a
+  link whose address is the field may have words of its own. The address is that of any picture with `.gpg` after it, `shownTo` is judged as for any, and it goes out as a file to save, never to show.
+- **The two kinds can't be mistaken.** The ending is part of a sealed picture's id, so the column of each kind refuses the other's, whether a flow, a file of rows or a faulty build writes it; and a site that changes a
+  field from one to the other starts a new data folder, as for any change of a collection. What was kept unsealed before stays unsealed in the old one.
+- **It fails closed.** With no key that works, nothing of the request is kept, as for words (§27.3). One is sealed at a time, in the place that `pictures.opening` gives.
+- **"Seal what this form sends"** seals its pictures too. A picture that a flow seals and also stores, or reads from a row and seals, is refused by name (`seal_faults`).
+
+**Not done:** a sealed picture in a parcel for WebCraft Offline (§28): its file is saved from the page, carried over and opened with GnuPG. A photo's viewer is a risk of its own: anyone can seal anything to a public key,
+so a file that a hostile server puts in a photo's place is opened on the offline machine by whatever shows pictures there. Seeing who is in a photo, or knowing a camera by the grain of its pictures, is
+nothing that sealing or taking out the notes can help with, and the sample says so. A form split into services can't carry a picture from one to another, sealed or not.
+
+### 47.4 Slices
 
 - **WC-48a, formatted text,** used in the blog. **Built** (2026-12-28).
 - **WC-48b, pictures,** used in the marketplace. **Built** (2026-12-28).
+- **WC-48c, sealed pictures,** used in the tipline. **Built** (2026-12-28).
+- **WC-48d, sealed pictures in a parcel,** for the offline machine. Not started.

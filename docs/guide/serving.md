@@ -153,6 +153,17 @@ ending. **With no key that works, the form is refused and says nothing was saved
 **Getting them out.** A page that shows a sealed field, for people with a role, offers each message as a file: the link "Sealed message
 (.asc)" saves it as `<field>-<id>.asc`. Copy the files to the computer with the key and open each with `gpg --decrypt`.
 
+**Pictures** that a form sends are sealed too, each as a file of its own. The link "Sealed picture (.gpg)" saves it as `<field>-<id>.gpg`. On the computer with the key, this writes the picture back:
+
+```bash
+gpg --output photo.jpg --decrypt photo-0123456789abcdef0123456789abcdef.gpg
+```
+
+It is a JPEG, or a PNG for a drawing or a screenshot; most programs show either under any name. Where and when a photo was taken, and with what, was removed before it was sealed. Whoever runs the server can
+still see that a picture came, when, and about how large it is, and can't open it. The server does have it for a moment as it arrives, like a message. If you made your keys with WebCraft Offline, bring the secret
+key into GnuPG on that computer first, with `gpg --import` and its file: WebCraft Offline opens messages, and not pictures yet. Open a picture only on a computer you can spare: anyone can seal a file to
+your public key, and it may be made to harm the program that shows it.
+
 **Or read them on the offline machine, with WebCraft Offline.** On the server, put the newest tips in a parcel. `tips` before the colon
 is the list of keys the Seal node names; `tips.tip` is the collection and its sealed field:
 

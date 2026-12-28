@@ -291,7 +291,7 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
-/// Whether visitors' words are shown as Markdown or they send pictures (WC-48). A build that reads version 3 would open the first and lose where
+/// Whether visitors' words are shown as Markdown or they send pictures, sealed or not (WC-48). A build that reads version 3 would open the first and lose where
 /// the words come from, and doesn't know the second, so the file says it needs version 4.
 pub fn site_needs_version_4(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
@@ -300,7 +300,7 @@ pub fn site_needs_version_4(site: &Site) -> bool {
         Tag::Img { src, alt: Alt::Text(words) } => hole_of_src(src).is_some() && text_parts(words).iter().any(Result::is_err),
         _ => false,
     };
-    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| matches!(f.kind, FieldKind::Picture { .. }))
+    site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| matches!(f.kind, FieldKind::Picture { .. } | FieldKind::SealedPicture))
         || site.pages.iter().any(|p| walk(&p.body).any(new))
 }
 
@@ -533,6 +533,12 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             }
             if let (Tag::Hole { .. }, FieldKind::Picture { .. }) = (&el.tag, &found.kind) {
                 return fail(place, format!("the hole {name:?} is a picture: an image shows one, with the picture as its source"));
+            }
+            if matches!(el.tag, Tag::Img { .. }) && found.kind.is_sealed() {
+                return fail(
+                    place,
+                    format!("the image shows {name:?}, which is sealed: nothing here can open it, so put a hole there, which offers the file"),
+                );
             }
             if let Tag::Img { alt: Alt::Text(words), .. } = &el.tag {
                 alt_ok(&scope, words).or_else(|why| fail(place.clone(), format!("the words for the picture {name:?} {why}")))?;

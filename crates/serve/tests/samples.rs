@@ -112,6 +112,20 @@ impl Server {
         self.request("POST", path, &headers, body.as_bytes()).await
     }
 
+    /// Sends a form with a file in its field `photo`.
+    async fn post_with_photo(&self, path: &str, cookie: &str, pairs: &[(&str, &str)], photo: &[u8]) -> Reply {
+        let edge = "an-edge-that-is-in-no-photo";
+        let mut form = Vec::new();
+        for (name, value) in pairs {
+            form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+        }
+        form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"a.jpg\"\r\n\r\n").as_bytes());
+        form.extend(photo);
+        form.extend(format!("\r\n--{edge}--\r\n").as_bytes());
+        let kind = format!("multipart/form-data; boundary={edge}");
+        self.request("POST", path, &[("Cookie", cookie), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", &kind)], &form).await
+    }
+
     /// Adds a contact and gives the address of its page.
     async fn contact(&self, cookie: &str, name: &str) -> String {
         let added = self.post("/contacts/add", cookie, &[("name", name), ("company", "Lantern Cafe"), ("email", ""), ("phone", "")]).await;
@@ -889,8 +903,10 @@ async fn a_swim_is_changed_only_by_who_wrote_it_and_taken_out_by_a_keeper() {
 #[tokio::test]
 async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     let s = staffed("tipline", "tipline").await;
+    let mut photo = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(3000, 1500, image::Rgb([120, 80, 40])).write_to(&mut photo, image::ImageFormat::Jpeg).expect("writes");
     let tip = [("message", "The bridge money went to a boat"), ("contact", "wren at the ferry steps")];
-    let thanks = s.post("/tip", "", &tip).await;
+    let thanks = s.post_with_photo("/tip", "", &tip, &photo.into_inner()).await;
     assert!(thanks.status == 200 && thanks.text().contains("Your tip is locked"), "{}", thanks.text());
     assert!(!s.only_mail().contains("boat"));
 
@@ -904,9 +920,34 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     let locked = form_urlencoded::parse(format!("file={link}").as_bytes()).next().expect("a file").1.into_owned();
     assert!(!desk.contains("boat") && unlock(&s.key, &locked).contains("The bridge money went to a boat"), "{locked}");
 
+    // Its photo is a file of its own, for the same people, that no browser shows and that only the key opens.
+    let file =
+        desk.split_once("href=\"/_webcraft/pictures/").and_then(|(_, rest)| rest.split_once("\">Sealed picture (.gpg)</a>")).expect("a link").0;
+    let (at, name) = file.split_once("\" download=\"").expect("a name to save it by");
+    assert!(name.starts_with("photo-") && name.ends_with(".gpg") && !desk.contains("<img"), "{file}");
+    let at = format!("/_webcraft/pictures/{at}");
+    let kept = s.get(&at, &reader).await;
+    let header = |name| kept.header(name).unwrap_or_default();
+    assert_eq!((kept.status, header("content-type"), header("content-disposition")), (200, "application/octet-stream", "attachment"));
+    assert_eq!((header("cache-control"), header("x-content-type-options")), ("no-store", "nosniff"));
+    let mut message = pgp::composed::Message::from_bytes(&kept.body[..]).expect("sealed").decrypt(&"".into(), &s.key).expect("opens");
+    let image = image::load_from_memory(&message.as_data_vec().expect("a file")).expect("a photo");
+    assert_eq!((image.width(), image.height()), (2400, 1200), "as large as the site asks");
+    assert!(unlock(&s.key, &locked).contains("photo:\n    (a picture, sealed on its own)\n"));
+    for cookie in ["", &passer] {
+        assert_eq!(s.get(&at, cookie).await.status, 404);
+    }
+    assert_eq!(s.get(at.trim_end_matches(".gpg"), &reader).await.status, 404);
+    // One that comes without a photo has no link to one.
+    assert_eq!(s.post("/tip", "", &tip).await.status, 200);
+    assert_eq!(s.get("/desk.html", &reader).await.text().matches("Sealed picture").count(), 1);
+    s.send(&reader, &s.opened_from("/desk.html", &reader, "/tip-remove/").await).await;
+    assert_eq!((s.count("tips").await, s.count("_pictures").await), (1, 1), "the newest went, which had none");
+
     let ask = s.opened_from("/desk.html", &reader, "/tip-remove/").await;
     assert_eq!((s.send("", &ask).await.status, s.send(&passer, &ask).await.status, s.count("tips").await), (303, 403, 1));
     assert_eq!((s.send(&reader, &ask).await.header("location"), s.count("tips").await), (Some("/desk.html"), 0));
+    assert_eq!((s.get(&at, &reader).await.status, s.count("_pictures").await), (404, 0), "a photo goes with its tip");
     s.running.stop().await;
 }
 
@@ -1596,18 +1637,9 @@ async fn an_order_is_dealt_with_by_its_two_sides_and_a_mediator_and_seen_by_nobo
     // Its photo is anyone's to see and its seller's to change, and the words for it have the thing's name in front.
     let mut photo = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(1400, 700, image::Rgb([120, 80, 40])).write_to(&mut photo, image::ImageFormat::Jpeg).expect("writes");
-    let edge = "an-edge-that-is-in-no-photo";
-    let mut form = Vec::new();
-    for (name, value) in thing("1").iter().chain(&[("thing", id.as_str()), ("photo_shows", "one spoon on a bench")]) {
-        form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
-    }
-    form.extend(format!("--{edge}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"a.jpg\"\r\n\r\n").as_bytes());
-    form.extend(photo.into_inner());
-    form.extend(format!("\r\n--{edge}--\r\n").as_bytes());
-    let kind = format!("multipart/form-data; boundary={edge}");
-    let change = async |who: &str| {
-        s.request("POST", "/things/change", &[("Cookie", who), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", &kind)], &form).await
-    };
+    let (photo, thing_1) = (photo.into_inner(), thing("1"));
+    let form: Vec<(&str, &str)> = thing_1.iter().copied().chain([("thing", id.as_str()), ("photo_shows", "one spoon on a bench")]).collect();
+    let change = async |who: &str| s.post_with_photo("/things/change", who, &form, &photo).await;
     change(&bo).await;
     assert_eq!(s.count("_pictures").await, 0, "it isn't his to change");
     assert_eq!(change(&sam).await.status, 303);

@@ -12,7 +12,7 @@
 //!   when it may encrypt.
 //! - **rPGP encrypts** ([`Recipients::seal`]): one encrypted session key for each recipient, then integrity-protected data version 1 (RFC 9580
 //!   §5.13.1) with AES-256, armoured. That is the form GnuPG and every RFC 9580 program open. It is not compressed, names no file, has no
-//!   date and isn't signed. Random numbers come from the operating system.
+//!   date and isn't signed. A file ([`Recipients::seal_file`]) is the same without the armour. Random numbers come from the operating system.
 //!
 //! **Nothing decrypts**, outside the tests. **Every call into rPGP is guarded**: a panic there is an error here. No error holds a User ID or any
 //! of the text.
@@ -35,6 +35,8 @@ use rand08::rngs::OsRng;
 pub const MAX_KEYS: usize = 8;
 /// The sizes a text is padded to before it is sealed, in bytes; the last is the largest that is sealed.
 pub const STEPS: [usize; 7] = [1 << 10, 1 << 11, 1 << 12, 1 << 13, 1 << 14, 1 << 15, 1 << 16];
+/// The least a file is padded to before it is sealed, in bytes.
+pub const FILE_STEP: usize = 1 << 16;
 /// The fewest bits of an RSA key that is encrypted to (RFC 9580 §12.4).
 const MIN_RSA_BITS: u16 = 2048;
 const PUBLIC_BLOCK: &str = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
@@ -110,16 +112,23 @@ fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
-/// One message of `text`, encrypted to what `to` adds; `None` when `to` says it couldn't, or rPGP failed. The one place anything is encrypted.
-fn encrypts(text: &str, to: impl FnOnce(&mut MessageBuilder<'_, std::io::Cursor<Vec<u8>>, EncryptionSeipdV1>) -> bool) -> Option<String> {
+type Message = MessageBuilder<'static, std::io::Cursor<Vec<u8>>, EncryptionSeipdV1>;
+
+/// One message of `plain`, encrypted to what `to` adds and written by `write`; `None` when `to` says it couldn't, or rPGP failed. The one place
+/// anything is encrypted.
+fn encrypts<T>(plain: Vec<u8>, to: impl FnOnce(&mut Message) -> bool, write: impl FnOnce(Message) -> Option<T>) -> Option<T> {
     guard(|| {
-        let mut message = MessageBuilder::from_bytes("", text.as_bytes().to_vec()).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
+        let mut message = MessageBuilder::from_bytes("", plain).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
         if !to(&mut message) {
             return None;
         }
-        message.to_armored_string(OsRng, ArmorOptions::default()).ok()
+        write(message)
     })
     .flatten()
+}
+
+fn armoured(message: Message) -> Option<String> {
+    message.to_armored_string(OsRng, ArmorOptions::default()).ok()
 }
 
 /// One key of the file.
@@ -194,8 +203,12 @@ impl Recipient {
         let bytes = key.to_bytes();
         let parsed = guard(|| SignedPublicKey::from_bytes(&bytes[..]).ok())??;
         let able: (Vec<bool>, bool) = (
-            parsed.public_subkeys.iter().map(|s| strong(&s.key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &s).is_ok()).is_some()).collect(),
-            strong(&parsed.primary_key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &parsed.primary_key).is_ok()).is_some(),
+            parsed
+                .public_subkeys
+                .iter()
+                .map(|s| strong(&s.key) && encrypts(b"trial".to_vec(), |m| m.encrypt_to_key(OsRng, &s).is_ok(), armoured).is_some())
+                .collect(),
+            strong(&parsed.primary_key) && encrypts(b"trial".to_vec(), |m| m.encrypt_to_key(OsRng, &parsed.primary_key).is_ok(), armoured).is_some(),
         );
         // A part meant for encrypting that rPGP can't use would be passed over for an older one, or for none, with nothing said; GnuPG would
         // use it. A revoked one is never used anyway.
@@ -502,17 +515,30 @@ impl Recipients {
     /// left out; when none can, nothing is made. If encrypting to a key that should work fails, the whole fails: a key is never dropped
     /// without a reason [`Recipient::standing`] gives.
     pub fn seal(&self, text: &str, now: i64) -> Result<String, SealFault> {
+        self.sealed(text.as_bytes().to_vec(), now, armoured)
+    }
+
+    /// Encrypts a file as [`Self::seal`] does a text, without armour, which would make it a third larger. Bytes of zero after its end bring it to
+    /// the next power of two from [`FILE_STEP`] on, so its size says little about which file it is: for a kind of file that says itself where it
+    /// ends, as a JPEG and a PNG do.
+    pub fn seal_file(&self, mut file: Vec<u8>, now: i64) -> Result<Vec<u8>, SealFault> {
+        let size = file.len().max(FILE_STEP).checked_next_power_of_two().ok_or(SealFault::Failed)?;
+        file.resize(size, 0);
+        self.sealed(file, now, |message| message.to_vec(OsRng).ok())
+    }
+
+    fn sealed<T>(&self, plain: Vec<u8>, now: i64, write: impl FnOnce(Message) -> Option<T>) -> Result<T, SealFault> {
         let parts: Vec<(&Recipient, Part<'_>)> = self.0.iter().filter_map(|k| k.part(now).ok().map(|(part, _)| (k, part))).collect();
         if parts.is_empty() {
             return Err(SealFault::NoUsableKey);
         }
-        encrypts(text, |message| {
+        let to = |message: &mut Message| {
             parts.iter().all(|(key, part)| match part {
                 Part::Subkey(sub) => message.encrypt_to_key(OsRng, sub).is_ok(),
                 Part::Primary => message.encrypt_to_key(OsRng, &key.key.primary_key).is_ok(),
             })
-        })
-        .ok_or(SealFault::Failed)
+        };
+        encrypts(plain, to, write).ok_or(SealFault::Failed)
     }
 }
 

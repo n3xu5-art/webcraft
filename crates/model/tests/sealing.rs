@@ -304,3 +304,88 @@ fn as_many_forms_and_fields_as_before_are_not_the_same_ones() {
     after.pages[0].code = Some(webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Astro, source: "<form />".into() });
     assert!(unsealing(&before, &after).is_some_and(|w| w.contains("code that could send it elsewhere")));
 }
+
+const TIPLINE: &str = include_str!("../../../samples/tipline/tipline.webcraft");
+
+/// The tipline, whose form sends a photo that its flow seals, after `change` to the flow's nodes, the collection's fields and the pages.
+fn photos(change: impl FnOnce(&mut Value)) -> Result<Site, String> {
+    let mut file: Value = serde_json::from_str(TIPLINE).expect("json");
+    change(&mut file["site"]);
+    opened(&file)
+}
+
+#[test]
+fn a_photo_is_sealed_as_itself_and_kept_only_so() {
+    let site = photos(|_| {}).expect("opens");
+    assert_eq!(seal_faults(&site), []);
+    let plain = json!({"name": "plain", "kind": {"type": "picture"}});
+    let sent = json!({"node": "trigger", "output": "photo"});
+
+    // Kept as it was sent beside the sealed one, or read back from where it was.
+    let site = photos(|s| {
+        s["backend"]["collections"][0]["fields"].as_array_mut().expect("fields").push(plain.clone());
+        s["backend"]["flows"][0]["nodes"][1]["inputs"]["plain"] = sent.clone();
+    });
+    let faults = seal_faults(&site.expect("a problem, not a broken file"));
+    assert_eq!(faults.iter().map(|f| (f.node.as_str(), f.value.as_str(), f.why)).collect::<Vec<_>>(), [("store", "photo", SealWhy::GoesElsewhere)]);
+    let site = photos(|s| {
+        s["backend"]["collections"].as_array_mut().expect("collections").push(json!({"name": "old", "fields": [plain]}));
+        let nodes = s["backend"]["flows"][0]["nodes"].as_array_mut().expect("nodes");
+        let row = json!([{"name": "row", "kind": {"type": "ref", "collection": "old"}}]);
+        let asked = json!({"row": {"node": "trigger", "output": "contact"}});
+        nodes.push(json!({"id": "check", "kind": {"type": "validate", "fields": row}, "inputs": asked}));
+        nodes.push(json!({"id": "get", "kind": {"type": "get", "collection": "old"}, "inputs": {"id": {"node": "check", "output": "row"}}}));
+        nodes[0]["inputs"]["photo"] = json!({"node": "get", "output": "plain"});
+    });
+    // The words sealed beside it came in time; the photo didn't.
+    let faults = seal_faults(&site.expect("a problem, not a broken file"));
+    assert!(faults.iter().any(|f| f.value == "get.plain" && f.why == SealWhy::AlreadyStored), "{faults:?}");
+
+    let refused = |says: &str, change: &dyn Fn(&mut Value)| {
+        let why = photos(|s| change(s)).expect_err(says);
+        assert!(why.contains(says), "{why} should say {says:?}");
+    };
+    refused("takes a sealed picture, and trigger.photo is a picture", &|s| s["backend"]["flows"][0]["nodes"][1]["inputs"]["photo"] = sent.clone());
+    refused("takes a sealed picture, and seal.sealed is a sealed value", &|s| {
+        s["backend"]["flows"][0]["nodes"][1]["inputs"]["photo"]["output"] = json!("sealed");
+    });
+    refused("takes a picture, and seal.photo is a sealed picture", &|s| {
+        s["backend"]["collections"][0]["fields"][1]["kind"] = json!({"type": "picture"});
+    });
+    refused("a request can't carry a sealed value", &|s| {
+        let fields = json!([{"name": "photo", "kind": {"type": "sealedPicture"}}]);
+        s["backend"]["flows"][1]["trigger"] = json!({"type": "request", "method": "post", "path": "/api", "fields": fields});
+    });
+    refused("a message can't carry a picture", &|s| {
+        s["backend"]["flows"][1].as_object_mut().expect("a flow").remove("access");
+        s["backend"]["flows"][1]["trigger"] =
+            json!({"type": "message", "name": "m", "fields": [{"name": "photo", "kind": {"type": "sealedPicture"}}]});
+    });
+    refused("can't be called \"sealed\"", &|s| s["backend"]["flows"][0]["nodes"][0]["kind"]["fields"][2]["name"] = json!("sealed"));
+}
+
+#[test]
+fn a_sealed_photo_is_a_file_on_a_page_and_never_an_image() {
+    let why = photos(|s| {
+        let text = s["pages"].to_string().replace(
+            r#"{"type":"hole","value":{"name":"photo","needed":true}}"#,
+            r#"{"type":"img","value":{"alt":{"type":"decorative"},"src":"hole:photo"}}"#,
+        );
+        s["pages"] = serde_json::from_str(&text).expect("json");
+    });
+    let why = why.expect_err("refused");
+    assert!(why.contains("nothing here can open it"), "{why}");
+}
+
+#[test]
+fn a_sealed_photo_made_plain_is_unsealing() {
+    let site = photos(|_| {}).expect("opens");
+    let mut plain = site.clone();
+    plain.backend.collections[0].fields[1].kind = FieldKind::Picture { side: None };
+    plain.backend.flows.clear();
+    let mut kept = site.clone();
+    kept.backend.flows.clear();
+    assert!(unsealing(&site, &plain).is_some());
+    // Judged by the field alone, where no flow of the site before says it too.
+    assert!(unsealing(&kept, &plain).is_some_and(|w| w.contains("\"photo\" of \"tips\"")));
+}

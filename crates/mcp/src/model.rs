@@ -882,6 +882,12 @@ fn field_kinds(with_list: bool) -> Value {
             &[],
             "A JPEG, PNG or WebP that a visitor sends with an input of the kind picture. For a collection's or a validate node's field; an image shows it by src hole:name. Nothing can be found, sorted or compared by it. In an update, a wired picture that wasn't sent stays as it was, and an empty literal takes it away.",
         ));
+        kinds.push(tagged(
+            "sealedPicture",
+            json!({}),
+            &[],
+            "A picture encrypted to the operator's OpenPGP keys. Only a seal node makes one. For a collection's field; a hole of its name on a page offers it as a file, and an image can't show it.",
+        ));
         kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
     }
     one_of(kinds)
@@ -1198,7 +1204,7 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                         "fields": fields("What to seal, together: one input per field. None is itself sealed."),
                     }),
                     &["to", "fields"],
-                    "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+                    "Encrypts its inputs as one OpenPGP message, the output sealed; a field of the kind picture is a message of its own, the output of that field's name, for a collection's field of the kind sealedPicture. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
                 ),
             ]),
         ),

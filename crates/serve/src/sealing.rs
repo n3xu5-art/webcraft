@@ -192,13 +192,26 @@ impl Sealing {
     }
 
     /// Seals `text` to the keys of the list `name` that can be used now.
-    pub async fn seal(self: &Arc<Self>, name: &str, text: &str) -> Result<String, SealFault> {
+    pub async fn seal(self: &Arc<Self>, name: &str, text: String) -> Result<String, SealFault> {
+        self.with(name, move |keys, now| keys.seal(&text, now)).await
+    }
+
+    /// Seals a file, as [`Self::seal`] does a text.
+    pub async fn seal_file(self: &Arc<Self>, name: &str, file: Vec<u8>) -> Result<Vec<u8>, SealFault> {
+        self.with(name, move |keys, now| keys.seal_file(file, now)).await
+    }
+
+    async fn with<T: Send + 'static>(
+        self: &Arc<Self>,
+        name: &str,
+        seal: impl FnOnce(&Recipients, i64) -> Result<T, SealFault> + Send + 'static,
+    ) -> Result<T, SealFault> {
         self.refreshed().await;
         let Some(list) = self.lists.get(name) else { return Err(SealFault::Failed) };
         let keys = locked(&list.held).keys.clone();
-        // Off the async threads: eight keys and 64 KiB take some milliseconds, and other requests shouldn't wait for them.
-        let (text, now) = (text.to_owned(), (self.clock)());
-        let done = tokio::task::spawn_blocking(move || keys.seal(&text, now)).await.unwrap_or(Err(SealFault::Failed));
+        // Off the async threads: eight keys and 64 KiB take some milliseconds, a photo more, and other requests shouldn't wait for them.
+        let now = (self.clock)();
+        let done = tokio::task::spawn_blocking(move || seal(&keys, now)).await.unwrap_or(Err(SealFault::Failed));
         let count = if done.is_ok() { &list.sealed } else { &list.failed };
         count.fetch_add(1, Ordering::Relaxed);
         done

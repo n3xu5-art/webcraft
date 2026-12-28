@@ -13,6 +13,10 @@ another site says which. The blog sample uses it for its posts. A site with one 
 camera too. What is kept is a new picture made from the pixels alone, so where and when a photo was taken, and anything hidden in the file, is gone. Only those who may see a row can see its picture, and
 it is wiped with its row. `limits.toml` has the limits, all yours to change. The marketplace sample uses it for photos of what is for sale. A site with one needs this version or a later one to open.
 
+**Photos that only the people they are for can open.** A picture that a form sends can be sealed, like its words: it is locked to your keys before it is saved, so whoever runs the server, copies its disk or breaks in
+later can't open it. **Seal what this form sends** now takes the form's pictures too. The people with the key save a locked file from the page and open it with GnuPG. Someone who controls the server at the moment a photo
+arrives can still see that one, and whoever runs it sees that a photo came. The tipline sample takes a photo with a tip. A site with one needs this version or a later one to open.
+
 **WebCraft in your language.** Preferences has **Try a translation file…**: it shows the whole window in a translation you are working on, names each
 row that can't show by its line, and reads the file again when you have changed it. Nothing is saved. A finished translation goes in the
 repository's `locales` folder, and the next nightly offers it in the Language menu. `webcraft-cli strings` now lists the texts in the order they

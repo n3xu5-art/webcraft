@@ -10,7 +10,8 @@ use egui::{Button, Id, Key, Label, Response as Reply, RichText, ScrollArea, Text
 use webcraft_edit::Command;
 use webcraft_model::{
     Access, Collection, Compare, Every, Field, FieldKind, Flow, Input, Literal, Method, Node, NodeKind, Provider, ProviderKind, Response, Site,
-    TRIGGER, Trigger, ValueSource, Want, assignable, checkable, forms_naming, inputs_of, issuer_ok, name_ok, output_kind, trigger_fields,
+    TRIGGER, Trigger, ValueSource, Want, assignable, checkable, forms_naming, inputs_of, issuer_ok, name_ok, output_kind, seal_outputs,
+    trigger_fields,
 };
 
 use crate::App;
@@ -201,7 +202,8 @@ fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
         11 => FieldKind::Person,
         12 => FieldKind::Sealed,
         // Wide enough for any screen, and a tenth of what a phone takes.
-        _ => FieldKind::Picture { side: Some(1600) },
+        13 => FieldKind::Picture { side: Some(1600) },
+        _ => FieldKind::SealedPicture,
     })
 }
 
@@ -283,7 +285,14 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
                 }
             }
         }
-        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime | FieldKind::Person | FieldKind::Sealed => {}
+        FieldKind::Email
+        | FieldKind::Url
+        | FieldKind::Bool
+        | FieldKind::Date
+        | FieldKind::DateTime
+        | FieldKind::Person
+        | FieldKind::Sealed
+        | FieldKind::SealedPicture => {}
     }
     result
 }
@@ -1027,7 +1036,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
             NodeKind::Text { .. } => vec!["text".to_owned()],
             NodeKind::ForEach => vec!["item".to_owned()],
             NodeKind::Value { .. } => vec!["value".to_owned()],
-            NodeKind::Seal { .. } => vec!["sealed".to_owned()],
+            NodeKind::Seal { fields, .. } => seal_outputs(fields).map(|(name, _)| name.to_owned()).collect(),
             NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
             NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } | NodeKind::Delete { .. } => Vec::new(),
         };

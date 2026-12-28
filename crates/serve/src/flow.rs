@@ -23,7 +23,7 @@ use webcraft_model::{
 
 use crate::canary::Clock;
 use crate::messages::{self, Push};
-use crate::pictures::Pictures;
+use crate::pictures::{Desk, Pictures};
 use crate::sealing::Sealing;
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
@@ -150,6 +150,8 @@ pub struct Run<'a> {
     request: BTreeMap<String, Value>,
     /// The pictures the request brought, which are kept when a row that names one is.
     pictures: Pictures,
+    /// Where one of them waits its turn to be sealed.
+    desk: Option<&'a Desk>,
     outputs: HashMap<(String, String), Value>,
     steps: usize,
     seals: usize,
@@ -183,6 +185,7 @@ impl<'a> Run<'a> {
             tx: None,
             request,
             pictures: Pictures::new(),
+            desk: None,
             outputs: HashMap::new(),
             steps: 0,
             seals: 0,
@@ -217,8 +220,8 @@ impl<'a> Run<'a> {
     }
 
     /// Gives the run the pictures the request brought.
-    pub fn with(mut self, pictures: Pictures) -> Self {
-        self.pictures = pictures;
+    pub fn with(mut self, pictures: Pictures, desk: &'a Desk) -> Self {
+        (self.pictures, self.desk) = (pictures, Some(desk));
         self
     }
 
@@ -528,7 +531,8 @@ impl<'a> Run<'a> {
                 self.sent = true;
             }
             NodeKind::Seal { to, fields } => {
-                self.seals += 1;
+                let photos: Vec<&str> = fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })).map(|f| f.name.as_str()).collect();
+                self.seals += 1 + photos.len();
                 if self.seals > crate::Limits::count(self.limits.flow_seals) {
                     // It will ask for as many again, so it isn't tried again.
                     return Err(Stop::Refused(Refusal::new("", "What you sent is too much at once.")));
@@ -537,6 +541,10 @@ impl<'a> Run<'a> {
                 let mut texts: Vec<(&str, Option<String>)> = Vec::with_capacity(fields.len());
                 for f in fields {
                     match self.input(node, &f.name) {
+                        // A picture is sealed by itself, below; whoever reads the words is told to look for it.
+                        Some(v) if fits(&f.kind, &v) && photos.contains(&f.name.as_str()) => {
+                            texts.push((&f.name, Some("(a picture, sealed on its own)".to_owned())));
+                        }
                         Some(v) if fits(&f.kind, &v) => texts.push((&f.name, Some(in_words(&v)))),
                         Some(_) => return Err(fault(id, "a value doesn't fit its field")),
                         None if f.required => return Err(fault(id, "a field to seal has nothing wired to it")),
@@ -546,11 +554,23 @@ impl<'a> Run<'a> {
                 let text = seal::layout(texts.iter().map(|(name, text)| (*name, text.as_deref())))
                     .ok_or_else(|| Stop::Refused(Refusal::new("", "What you sent is too long.")))?;
                 let sealing = self.sealing.ok_or_else(|| fault(id, "there are no keys to seal to"))?;
-                let sealed = sealing.seal(to, &text).await.map_err(|why| match why {
+                let stop = |why| match why {
                     SealFault::NoUsableKey => Stop::NoKey(to.clone()),
                     SealFault::Failed => fault(id, "it couldn't be sealed"),
-                })?;
-                self.put(id, "sealed", Value::Text(sealed));
+                };
+                if photos.len() < fields.len() {
+                    let sealed = sealing.seal(to, text).await.map_err(stop)?;
+                    self.put(id, "sealed", Value::Text(sealed));
+                }
+                for name in photos {
+                    let Some(Value::Text(photo)) = self.input(node, name) else { continue };
+                    let (Some(picture), Some(desk)) = (self.pictures.get(&photo), self.desk) else {
+                        return Err(fault(id, "a picture to seal didn't come with this request"));
+                    };
+                    let (kept, picture) = desk.seal(sealing, to, picture).await.map_err(stop)?;
+                    self.pictures.insert(kept.clone(), picture);
+                    self.put(id, name, Value::Text(kept));
+                }
             }
             // `start` refuses a site that has one (WC-27a); components run from WC-27b.
             NodeKind::Component { .. } => return Err(fault(id, "components don't run yet")),

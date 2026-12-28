@@ -181,7 +181,8 @@ fn of_kind(kind: &FieldKind, name: &str, row: usize) -> String {
         | FieldKind::Ref { .. }
         | FieldKind::Person
         | FieldKind::Sealed
-        | FieldKind::Picture { .. } => said(name),
+        | FieldKind::Picture { .. }
+        | FieldKind::SealedPicture => said(name),
     }
 }
 

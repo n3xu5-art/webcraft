@@ -133,6 +133,9 @@ pub fn kind_schema(kind: &FieldKind, required: bool) -> Value {
             "description": "An armoured OpenPGP message, which only the site's operator can open.",
         }),
         FieldKind::Picture { .. } => json!({"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The id of a picture the server keeps."}),
+        FieldKind::SealedPicture => {
+            json!({"type": "string", "pattern": "^[0-9a-f]{32}\\.gpg$", "description": "The id of a sealed picture the server keeps and can't open."})
+        }
     }
 }
 
@@ -378,6 +381,9 @@ fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
             ("TEXT", vec![format!("substr({name}, 1, {}) = '{head}' AND length({name}) <= {}", head.len(), webcraft_model::SEALED_MAX_CHARS)])
         }
         FieldKind::Picture { .. } => ("TEXT", vec![format!("length({name}) = 32 AND {name} NOT GLOB '*[^0-9a-f]*'")]),
+        FieldKind::SealedPicture => {
+            ("TEXT", vec![format!("length({name}) = 36 AND substr({name}, 1, 32) NOT GLOB '*[^0-9a-f]*' AND substr({name}, 33) = '.gpg'")])
+        }
         FieldKind::List { .. } => ("TEXT", vec![format!("json_valid({name}) AND json_type({name}) = 'array'")]),
     };
     let mut line = format!("  {name} {ty}");

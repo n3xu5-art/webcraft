@@ -299,3 +299,25 @@ proptest::proptest! {
         proptest::prop_assert_eq!(names, ["one:", "two:"]);
     }
 }
+
+#[test]
+fn a_sealed_file_opens_to_itself_and_its_size_says_little() {
+    let key = secret(1, KeyVersion::V4);
+    let now = chrono::Utc::now().timestamp() + 60;
+    let keys = Recipients::parse(public(&key).as_bytes()).unwrap();
+    let sealed = |size: usize| {
+        let file: Vec<u8> = b"MARKER77".iter().copied().cycle().take(size).collect();
+        let sealed = keys.seal_file(file.clone(), now).unwrap();
+        assert!(!sealed.windows(8).any(|w| w == b"MARKER77"));
+        let mut open = Message::from_bytes(&sealed[..]).unwrap().decrypt(&Password::empty(), &key).unwrap();
+        let opened = open.as_data_vec().unwrap();
+        let (whole, rest) = opened.split_at(size);
+        assert!(whole == file && rest.iter().all(|b| *b == 0), "{size}");
+        assert!(Message::from_bytes(&sealed[..]).unwrap().decrypt(&Password::empty(), &secret(2, KeyVersion::V4)).is_err());
+        sealed.len()
+    };
+    let sizes = [1, 300, FILE_STEP, FILE_STEP + 1, 100_000, 2 * FILE_STEP, 2 * FILE_STEP + 1].map(sealed);
+    assert!(sizes[..3].iter().all(|s| *s == sizes[0]) && sizes[3..6].iter().all(|s| *s == sizes[3]), "{sizes:?}");
+    assert!(sizes[0] < sizes[3] && sizes[3] < sizes[6], "{sizes:?}");
+    assert_eq!(keys.seal_file(vec![1], 0), Err(SealFault::NoUsableKey), "before the key was made");
+}

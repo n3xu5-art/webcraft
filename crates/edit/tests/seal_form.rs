@@ -100,3 +100,38 @@ fn the_command_is_json_like_any_other() {
     let command: Command = serde_json::from_str(r#"{"command": "sealForm", "flow": "contact", "to": "tips"}"#).expect("reads");
     assert_eq!(command, seal("contact", "tips"));
 }
+
+#[test]
+fn a_photo_is_sealed_as_itself_and_the_page_shows_no_plain_one() {
+    let file = r##"{"format": "webcraft", "version": 4, "site": {"name": "Ads", "lang": "en", "breakpoints": [], "tokens": [],
+      "theme": {"page": "#ffffff", "text": "#1a1a1a"}, "pages": [{"slug": "index", "title": "Send", "body": []}],
+      "backend": {"collections": [{"name": "ads", "fields": [{"name": "title", "kind": {"type": "text", "max": 1000}, "required": true},
+        {"name": "photo", "kind": {"type": "picture", "side": 800}, "required": true}, {"name": "extra", "kind": {"type": "picture"}}]}],
+        "flows": [{"id": "add", "trigger": {"type": "form"}, "start": "check", "nodes": [
+          {"id": "check", "kind": {"type": "validate", "fields": [{"name": "photo", "kind": {"type": "picture"}, "required": true}]},
+            "inputs": {"photo": {"node": "trigger", "output": "photo"}}, "next": {"next": "store"}},
+          {"id": "store", "kind": {"type": "store", "collection": "ads"}, "inputs": {"title": {"node": "trigger", "output": "title"},
+            "photo": {"node": "check", "output": "photo"}, "extra": {"node": "trigger", "output": "extra"}}}]}]}}}"##;
+    let mut site: serde_json::Value = serde_json::from_str(file).expect("JSON");
+    let control = |kind: &str, name: &str, required: bool| {
+        serde_json::json!({"tag": {"type": "input", "value": {"kind": kind, "name": name, "required": required}}, "name": "", "layout": {"type": "flow"},
+          "width": {"type": "auto"}, "height": {"type": "auto"}, "style": {}, "at": {}, "children": []})
+    };
+    let mut form = control("text", "form", false);
+    form["tag"] = serde_json::json!({"type": "form", "value": {"action": "/add", "flow": "add"}});
+    form["children"] = serde_json::json!([control("text", "title", true), control("picture", "photo", true), control("picture", "extra", false)]);
+    site["site"]["pages"][0]["body"] = serde_json::json!([form]);
+    let mut doc = Document::open_json(&site.to_string()).expect("opens");
+
+    doc.apply(seal("add", "tips")).expect("sealed");
+    let site = doc.site();
+    assert_eq!((backend_ok(site), seal_faults(site)), (Ok(()), Vec::new()));
+    let store = site.backend.flow("add").and_then(|f| f.node("store")).expect("the store");
+    let wired: Vec<(&str, &Input)> = store.inputs.iter().map(|(name, input)| (name.as_str(), input)).collect();
+    assert_eq!(wired, [("sealed", &sealed()), ("sealed_extra", &Input::wire("seal", "extra")), ("sealed_photo", &Input::wire("seal", "photo"))]);
+    let ads = site.backend.collection("ads").expect("the collection");
+    let field = |name: &str| ads.field(name).map(|f| (f.kind.clone(), f.required)).expect("the field");
+    assert_eq!(field("sealed_photo"), (FieldKind::SealedPicture, true), "as required as it was");
+    assert_eq!(field("sealed_extra"), (FieldKind::SealedPicture, false));
+    assert_eq!(field("photo"), (FieldKind::Picture { side: Some(800) }, false));
+}

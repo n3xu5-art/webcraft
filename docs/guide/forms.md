@@ -50,11 +50,14 @@ A field of the type Picture lets people choose a picture from their device, or t
    and ask for those words in the form. Where a row has no picture, the image is left out.
 
 JPEG, PNG and WebP are taken, up to 20 MiB. WebCraft keeps a new picture made from the pixels, so where and when a photo was taken isn't in it, and neither is anything hidden in the file. Only people
-who may see the row can see its picture. A form that changes a row leaves the picture as it is unless another is chosen. To take it away, make a flow that updates the field with an empty text.
+who may see the row can see its picture. Whoever runs the server can see it too, unless it is sealed. A form that changes a row leaves the picture as it is unless another is chosen. To take it away, make a flow that updates the field with an empty text.
+
+**For a picture that isn't for everybody,** choose **Seal what this form sends** on the form. The picture is then locked to your keys before it is saved, and nobody without one can open it, whoever runs the server included.
+A page can't show it as an image: put a value of the row there instead, which is a link to the locked file. [Sealing](serving.md#sealing-what-visitors-send) says how to make the keys and open the file. The
+server has the picture for a moment as it arrives, so someone who controls the server at that moment can see it. Say so where you ask for one.
 
 ## Not yet
 
-- A picture can't be sealed, and whoever runs the server can see it. Say so where you ask for one that isn't for everybody.
 - A number field can't say "whole numbers" in the form itself. Use a Validate node ([gap 12](../dogfood/quiet-ledger.md)).
 - Answers are stored as plain text unless the form's flow seals them. To seal them, select the form and choose **Seal what this form
   sends** in Properties (the flow's settings have the same button). It is one step, and Ctrl+Z takes it back

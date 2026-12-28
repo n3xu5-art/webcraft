@@ -94,8 +94,23 @@ pub const NODE_KINDS: [&str; 16] = [
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
-pub const FIELD_KINDS: [&str; 14] =
-    ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person", "sealed", "picture"];
+pub const FIELD_KINDS: [&str; 15] = [
+    "text",
+    "longText",
+    "email",
+    "url",
+    "number",
+    "bool",
+    "date",
+    "dateTime",
+    "choice",
+    "ref",
+    "list",
+    "person",
+    "sealed",
+    "picture",
+    "sealedPicture",
+];
 /// The length of a person's opaque id: base64url of a SHA-256 (`docs/design.md` §20.1), without padding.
 pub const PERSON_ID_CHARS: u32 = 43;
 /// The longest a person's display name is, in characters, as a trigger field.
@@ -443,13 +458,21 @@ pub enum FieldKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         side: Option<u32>,
     },
+    /// A picture encrypted to the operator's OpenPGP keys by a [`NodeKind::Seal`], which is the only thing that makes one (WC-48c,
+    /// `docs/design.md` §47.3): a file that nothing here can show, only hand over.
+    SealedPicture,
 }
 
 impl FieldKind {
+    /// Whether only a holder of the operator's keys can read a value of this kind.
+    pub fn is_sealed(&self) -> bool {
+        matches!(self, Self::Sealed | Self::SealedPicture)
+    }
+
     /// What a value of this kind is, when nothing can be compared, found or ordered by it: the word goes on from "is".
     pub fn apart(&self) -> Option<&'static str> {
         match self {
-            Self::Sealed => Some("sealed"),
+            Self::Sealed | Self::SealedPicture => Some("sealed"),
             Self::Picture { .. } => Some("a picture"),
             _ => None,
         }
@@ -657,7 +680,8 @@ pub enum NodeKind {
         grants: Grants,
     },
     /// Encrypts the values wired to it, one input for each of `fields`, together as one OpenPGP message (WC-35a, `docs/design.md` §27). Its
-    /// output `sealed` is a [`FieldKind::Sealed`]. `to` names the operator's list of public keys, the file `seal/<to>.pub.asc` in the folder
+    /// output `sealed` is a [`FieldKind::Sealed`]. A field that is a picture is a message of its own, and the output of its name a
+    /// [`FieldKind::SealedPicture`] (WC-48c); with nothing but pictures there is no `sealed`. `to` names the operator's list of public keys, the file `seal/<to>.pub.asc` in the folder
     /// `serve` keeps its data in: the site never says which keys those are. Where the values may go besides is [`crate::seal_faults`]'s.
     Seal { to: String, fields: Vec<Field> },
     /// Changes the row of `collection` whose `id` is wired in (WC-38c, `docs/design.md` §39.7): each field that is wired takes the value it
@@ -898,7 +922,8 @@ pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
         | (K::Bool, K::Bool)
         | (K::Date, K::Date)
         | (K::DateTime, K::DateTime)
-        | (K::Picture { .. }, K::Picture { .. }) => true,
+        | (K::Picture { .. }, K::Picture { .. })
+        | (K::SealedPicture, K::SealedPicture) => true,
         (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
         (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
@@ -987,7 +1012,7 @@ pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
             }
         }
         (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
-        (K::Sealed, _) => Err("a sealed value can't be written as a literal: only a seal node makes one".to_owned()),
+        (K::Sealed | K::SealedPicture, _) => Err("a sealed value can't be written as a literal: only a seal node makes one".to_owned()),
         (K::Picture { .. }, _) => Err("a picture can't be written as a literal: a form sends one".to_owned()),
         (K::Person, _) => Err("a person can't be written as a literal: their id comes from signing in".to_owned()),
         _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
@@ -1011,6 +1036,7 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
         FieldKind::Person => "a person",
         FieldKind::Sealed => "a sealed value",
         FieldKind::Picture { .. } => "a picture",
+        FieldKind::SealedPicture => "a sealed picture",
     }
 }
 
@@ -1065,7 +1091,7 @@ fn class_of(kind: &FieldKind) -> Class {
         FieldKind::DateTime => Class::DateTime,
         FieldKind::Ref { collection } => Class::Ref(collection.clone()),
         FieldKind::List { .. } => Class::List,
-        FieldKind::Sealed | FieldKind::Picture { .. } => Class::Apart,
+        FieldKind::Sealed | FieldKind::Picture { .. } | FieldKind::SealedPicture => Class::Apart,
     }
 }
 
@@ -1316,6 +1342,13 @@ pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
     Ok(fields)
 }
 
+/// What a [`NodeKind::Seal`] of `fields` gives, by name: `sealed`, of every field that is words, and each picture as itself.
+pub fn seal_outputs(fields: &[Field]) -> impl Iterator<Item = (&str, FieldKind)> {
+    let picture = |f: &&Field| matches!(f.kind, FieldKind::Picture { .. });
+    let words = fields.iter().any(|f| !picture(&f)).then_some(("sealed", FieldKind::Sealed));
+    words.into_iter().chain(fields.iter().filter(picture).map(|f| (f.name.as_str(), FieldKind::SealedPicture)))
+}
+
 /// The kind of the output `output` of node `node` of `flow` (`node` is [`TRIGGER`] for a request value), or `None` when
 /// there is no such output. A `ForEach`'s `item` is what its wired list is a list of: only when the list comes from a node
 /// that isn't itself a `ForEach` (a list is never of lists, so a `ForEach` is never the source of another).
@@ -1369,7 +1402,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
             }
         }
         NodeKind::Component { outputs, .. } => from_fields(outputs),
-        NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
+        NodeKind::Seal { fields, .. } => seal_outputs(fields).find(|(name, _)| *name == output).map(|(_, kind)| kind),
         // How many rows there are is a whole number, so it goes where only one does. A sum is any number.
         NodeKind::Total { sum, .. } => (output == "total").then_some(match sum {
             Some(_) => FieldKind::Number { min: None, max: None, whole: false },
@@ -1433,17 +1466,17 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
     }
 }
 
-/// No field of the list is [`FieldKind::Sealed`]; `what` begins the sentence when one is.
+/// No field of the list is sealed ([`FieldKind::is_sealed`]); `what` begins the sentence when one is.
 pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
-    match fields.iter().find(|f| f.kind == FieldKind::Sealed) {
+    match fields.iter().find(|f| f.kind.is_sealed()) {
         Some(f) => Err(format!("{what} a sealed value ({:?}): only a seal node makes one", f.name)),
         None => Ok(()),
     }
 }
 
-/// No field of the list is a [`FieldKind::Picture`]; `what` begins the sentence when one is.
+/// No field of the list is a picture, sealed or not; `what` begins the sentence when one is.
 pub(crate) fn no_pictures(fields: &[Field], what: &str) -> Result<(), String> {
-    match fields.iter().find(|f| matches!(f.kind, FieldKind::Picture { .. })) {
+    match fields.iter().find(|f| matches!(f.kind, FieldKind::Picture { .. } | FieldKind::SealedPicture)) {
         Some(f) => Err(format!("{what} a picture ({:?}): it goes from a form into a row", f.name)),
         None => Ok(()),
     }
@@ -1901,7 +1934,11 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
             }
             fields_ok(fields, backend)?;
             none_sealed(fields, "a seal node doesn't seal again")?;
-            no_pictures(fields, "a seal node doesn't seal")
+            // The output of its name would be the one that all the words go into.
+            match fields.iter().find(|f| f.name == "sealed" && matches!(f.kind, FieldKind::Picture { .. })) {
+                Some(_) => Err("a picture that is sealed can't be called \"sealed\": that is what the words come out as".to_owned()),
+                None => Ok(()),
+            }
         }
         // A component is judged by `component_ok`, which needs the flow it is in.
         NodeKind::Component { .. } => Ok(()),

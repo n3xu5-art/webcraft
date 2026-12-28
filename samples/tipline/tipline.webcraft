@@ -1,6 +1,6 @@
 {
   "format": "webcraft",
-  "version": 2,
+  "version": 4,
   "site": {
     "name": "The Back Stair",
     "lang": "en",
@@ -480,7 +480,7 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "What you write is locked as it arrives, before it is saved. This server has no key to open it.",
+                            "text": "What you send, a photo too, is locked as it arrives, before it is saved. This server has no key to open it.",
                             "layout": {
                               "type": "flow"
                             },
@@ -503,7 +503,7 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Two people at the paper hold a key each. They carry the locked message to a computer that is never online, and read it there.",
+                            "text": "Two people at the paper hold a key each. They carry the locked files to a computer that is never online, and open them there.",
                             "layout": {
                               "type": "flow"
                             },
@@ -647,7 +647,30 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Someone who had taken over this server could read a message at the moment it arrives.",
+                            "text": "Someone who had taken over this server could read a message, or see a photo, at the moment it arrives.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "Where and when a photo was taken is removed from it. What it shows can still point to you, and so can the traces a camera leaves in every picture.",
                             "layout": {
                               "type": "flow"
                             },
@@ -1294,6 +1317,73 @@
                           "type": "label",
                           "value": {}
                         },
+                        "name": "A photo, if you have one: JPEG, PNG or WebP label",
+                        "text": "A photo, if you have one: JPEG, PNG or WebP",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 480.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "input",
+                              "value": {
+                                "kind": "picture",
+                                "name": "photo"
+                              }
+                            },
+                            "name": "A photo, if you have one: JPEG, PNG or WebP field",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "fill"
+                            },
+                            "height": {
+                              "type": "px",
+                              "value": 44.0
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 16.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "label",
+                          "value": {}
+                        },
                         "name": "A way to reach you, if you want an answer label",
                         "text": "A way to reach you, if you want an answer",
                         "layout": {
@@ -1402,7 +1492,7 @@
                           "type": "p"
                         },
                         "name": "Who reads this",
-                        "text": "Two people at the paper hold the keys. Whoever runs this server can't open what is saved on it.",
+                        "text": "Two people at the paper hold the keys. Whoever runs this server can't open what is saved on it. They can see that a tip came, when, and whether a photo came with it.",
                         "layout": {
                           "type": "flow"
                         },
@@ -2361,7 +2451,7 @@
                       "type": "p"
                     },
                     "name": "Text",
-                    "text": "Every tip, newest first, as a locked file. Save it, carry it to the computer with the key, and open it there. Nothing on this page can open one.",
+                    "text": "Every tip, newest first, as a locked file, and its photo as another. Save them, carry them to the computer with the key, and open them there. Nothing on this page can open one.",
                     "layout": {
                       "type": "flow"
                     },
@@ -2484,6 +2574,57 @@
                                   }
                                 },
                                 "name": "tip hole",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Locked photo",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "hole",
+                                  "value": {
+                                    "name": "photo",
+                                    "needed": true
+                                  }
+                                },
+                                "name": "photo hole",
                                 "text": null,
                                 "layout": {
                                   "type": "flow"
@@ -3141,8 +3282,58 @@
                     "tag": {
                       "type": "p"
                     },
+                    "name": "Photo file",
+                    "text": "The file of its photo, if it came with one, is named photo-",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "hole",
+                          "value": {
+                            "name": "id"
+                          }
+                        },
+                        "name": "id hole",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
                     "name": "What happens",
-                    "text": "It goes from this server for good. Open your copy on the computer with the key first, and make sure that you can read it.",
+                    "text": "Both go from this server for good. Open your copies on the computer with the key first, and make sure that you can read them.",
                     "layout": {
                       "type": "flow"
                     },
@@ -3592,6 +3783,12 @@
                 "type": "sealed"
               },
               "required": true
+            },
+            {
+              "name": "photo",
+              "kind": {
+                "type": "sealedPicture"
+              }
             }
           ],
           "shownTo": {
@@ -3628,6 +3825,13 @@
                       "type": "text",
                       "max": 1000
                     }
+                  },
+                  {
+                    "name": "photo",
+                    "kind": {
+                      "type": "picture",
+                      "side": 2400
+                    }
                   }
                 ]
               },
@@ -3639,6 +3843,10 @@
                 "message": {
                   "node": "trigger",
                   "output": "message"
+                },
+                "photo": {
+                  "node": "trigger",
+                  "output": "photo"
                 }
               },
               "next": {
@@ -3652,6 +3860,10 @@
                 "collection": "tips"
               },
               "inputs": {
+                "photo": {
+                  "node": "seal",
+                  "output": "photo"
+                },
                 "tip": {
                   "node": "seal",
                   "output": "sealed"

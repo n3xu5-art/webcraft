@@ -63,6 +63,7 @@ pub fn expect(kind: &FieldKind) -> String {
         FieldKind::Ref { .. } => "the id of a row".to_owned(),
         FieldKind::Sealed => "a sealed message".to_owned(),
         FieldKind::Picture { .. } => "a picture: a JPEG, PNG or WebP file".to_owned(),
+        FieldKind::SealedPicture => "a sealed picture".to_owned(),
         FieldKind::Person => format!("a person's id: {PERSON_ID_CHARS} letters, digits, - and _"),
         FieldKind::List { of } => format!("a list of at most {MAX_LIST_LIMIT}, each {}", expect(of)),
     }
@@ -75,7 +76,7 @@ pub fn fits(kind: &FieldKind, value: &Value) -> bool {
         (FieldKind::Person, Value::Text(t)) => person_id_ok(t),
         (FieldKind::Sealed, Value::Text(t)) => webcraft_model::sealed_ok(t),
         // Its id, which is made here: nothing a request says is ever read as one.
-        (FieldKind::Picture { .. }, Value::Text(t)) => crate::render::id_ok(t),
+        (kind @ (FieldKind::Picture { .. } | FieldKind::SealedPicture), Value::Text(t)) => crate::pictures::id_fits(kind, t),
         (FieldKind::List { of }, Value::List(items)) => items.len() <= MAX_LIST_LIMIT as usize && items.iter().all(|i| fits(of, i)),
         (FieldKind::Number { .. }, Value::Number(n)) => literal_ok(kind, &Literal::Number(*n)).is_ok(),
         (FieldKind::Bool, Value::Bool(_)) => true,
@@ -122,7 +123,7 @@ fn parse_text(kind: &FieldKind, raw: &str) -> Option<Value> {
         FieldKind::LongText { .. } => Some(Value::Text(long_text(raw))),
         FieldKind::Email | FieldKind::Url | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => Some(Value::Text(raw.trim().to_owned())),
         // A form or query can't carry one: the model refuses such a trigger, and only a seal node makes one.
-        FieldKind::Sealed => None,
+        FieldKind::Sealed | FieldKind::SealedPicture => None,
         // Only a file is one (`crate::pictures`).
         FieldKind::Picture { .. } => None,
         FieldKind::List { .. } => None,
@@ -203,7 +204,7 @@ fn from_json_value(kind: &FieldKind, json: &serde_json::Value) -> Option<Value> 
             }
             items.iter().map(|i| from_json_value(of, i)).collect::<Option<Vec<_>>>().map(Value::List)
         }
-        (FieldKind::Number { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Picture { .. }, _) => None,
+        (FieldKind::Number { .. } | FieldKind::Bool | FieldKind::List { .. } | FieldKind::Picture { .. } | FieldKind::SealedPicture, _) => None,
         (_, serde_json::Value::String(s)) => Some(Value::Text(s.clone())),
         _ => None,
     }

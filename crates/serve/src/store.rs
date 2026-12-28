@@ -362,11 +362,16 @@ const PICTURE_PREFIX: &str = "_picture_";
 /// How many bytes of a picture a row holds, the last of them fewer: 64 KiB.
 const PICTURE_PIECE: usize = 64 * 1024;
 
+/// Whether a value of this kind is the id of a picture, sealed or not.
+pub fn names_picture(kind: &FieldKind) -> bool {
+    matches!(kind, FieldKind::Picture { .. } | FieldKind::SealedPicture)
+}
+
 /// The table of pictures (WC-48), when `collections` have a field for one: a row names its picture by id, and a picture that no row names any
 /// more goes with the last that did, in the same transaction. The triggers that do it are made anew at every start, so they always fit the site.
 async fn keep_pictures(pool: &SqlitePool, collections: &[Collection]) -> Result<(), ServeError> {
     let failed = |_| ServeError::new("the table of pictures couldn't be made");
-    let fields = collections.iter().flat_map(|c| c.fields.iter().filter(|f| matches!(f.kind, FieldKind::Picture { .. })).map(move |f| (c, f)));
+    let fields = collections.iter().flat_map(|c| c.fields.iter().filter(|f| names_picture(&f.kind)).map(move |f| (c, f)));
     let fields = fields.map(|(c, f)| Ok((quoted("collection name", &c.name)?, quoted("field name", &f.name)?, format!("{}.{}", c.name, f.name))));
     let fields: Vec<(String, String, String)> = fields.collect::<Result<_, ServeError>>()?;
     if fields.is_empty() {
@@ -413,7 +418,7 @@ pub async fn picture_piece(reader: &SqlitePool, id: &str, at: i64) -> Result<Opt
 impl Db {
     /// Whether a row here can name a picture.
     pub fn has_pictures(&self) -> bool {
-        self.tables.values().any(|t| t.fields.iter().any(|(_, kind)| matches!(kind, FieldKind::Picture { .. })))
+        self.tables.values().any(|t| t.fields.iter().any(|(_, kind)| names_picture(kind)))
     }
 
     /// Keeps `picture` under `id`; false, and nothing kept, when all of them together would take more than `most` bytes.

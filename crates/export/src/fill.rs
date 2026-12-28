@@ -44,7 +44,8 @@ pub struct Shown {
     /// A long text: each line break is written as `<br>`.
     pub long: bool,
     /// A sealed message (`docs/design.md` §27.6, WC-35b): when its text is an ASCII-armoured OpenPGP message, it is offered as an
-    /// `.asc` file too, a link whose address is the message itself, so it reaches only those who may read the page.
+    /// `.asc` file too, a link whose address is the message itself, so it reaches only those who may read the page. A sealed picture
+    /// (§47.3) is the address it is fetched at, and the link is all there is of it.
     pub sealed: bool,
     /// A day or a moment as people write it in the site's language ("January 8, 2027"): a hole shows this, in a `time` element that keeps `text`
     /// for machines. A form's field and an address take `text`.
@@ -65,6 +66,8 @@ const ARMOUR: &str = "-----BEGIN PGP MESSAGE-----";
 
 /// The words of the link that offers a sealed message as a file.
 const SEALED_LINK: &str = "Sealed message (.asc)";
+/// Those of the link that offers a sealed picture.
+const SEALED_PICTURE_LINK: &str = "Sealed picture (.gpg)";
 
 /// The link that offers a sealed message as a file named `file`: a `data:` address, every byte but a letter or a digit
 /// percent-encoded, so nothing in it can end the attribute. `None` when the text isn't an armoured message.
@@ -88,13 +91,13 @@ fn sealed_link(text: &str, file: &str) -> Option<String> {
     Some(format!("<a href=\"{href}\" download=\"{}\" type=\"application/pgp-encrypted\">{}</a><br>", escape(file), escape(SEALED_LINK)))
 }
 
-/// The file name a sealed value of the field `name` is offered under: `<name>-<id>.asc` when the row's id is plain, else `<name>.asc`.
-fn sealed_file(name: &str, id: Option<&str>) -> String {
+/// The file name a sealed value of the field `name` is offered under: `<name>-<id>.<ending>` when the row's id is plain, else `<name>.<ending>`.
+fn sealed_file(name: &str, id: Option<&str>, ending: &str) -> String {
     let plain = |t: &str| !t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     let name = if plain(name) { name } else { "sealed" };
     match id.filter(|i| plain(i)) {
-        Some(id) => format!("{name}-{id}.asc"),
-        None => format!("{name}.asc"),
+        Some(id) => format!("{name}-{id}.{ending}"),
+        None => format!("{name}.{ending}"),
     }
 }
 
@@ -378,7 +381,11 @@ impl<'a> Filling<'a> {
         let Some(shown) = self.value(name) else { return Ok(String::new()) };
         let link = if shown.sealed {
             let id = self.value("id").map(|v| v.text.as_str());
-            sealed_link(&shown.text, &sealed_file(name, id)).unwrap_or_default()
+            if path_on_site(&shown.text) {
+                let file = escape(&sealed_file(name, id, "gpg"));
+                return Ok(format!("<a href=\"{}\" download=\"{file}\">{}</a>", escape(&shown.text), escape(SEALED_PICTURE_LINK)));
+            }
+            sealed_link(&shown.text, &sealed_file(name, id, "asc")).unwrap_or_default()
         } else {
             String::new()
         };
@@ -608,6 +615,14 @@ mod tests {
     }
 
     #[test]
+    fn a_sealed_picture_is_a_link_to_its_file_and_nothing_else() {
+        let fill = page(&[("id", "ab12", false), ("photo", "/_webcraft/pictures/00ff.gpg", true)]);
+        let html = Filling::new(&fill, &Nothing).hole("photo").expect("a hole");
+        assert_eq!(html, "<a href=\"/_webcraft/pictures/00ff.gpg\" download=\"photo-ab12.gpg\">Sealed picture (.gpg)</a>");
+        assert_eq!(Filling::new(&page(&[("photo", "", true)]), &Nothing).hole("photo").expect("a hole"), "");
+    }
+
+    #[test]
     fn only_an_armoured_sealed_message_gets_a_link() {
         for (text, sealed) in [(MESSAGE, false), ("not sealed at all", true), ("-----BEGIN PGP MESSAGE-----\né", true)] {
             let fill = page(&[("tip", text, sealed)]);
@@ -655,8 +670,8 @@ mod tests {
 
     #[test]
     fn a_file_name_takes_only_plain_names_and_ids() {
-        assert_eq!(sealed_file("tip", Some("ab12")), "tip-ab12.asc");
-        assert_eq!(sealed_file("tip", Some("../x")), "tip.asc");
-        assert_eq!(sealed_file("a b", None), "sealed.asc");
+        assert_eq!(sealed_file("tip", Some("ab12"), "asc"), "tip-ab12.asc");
+        assert_eq!(sealed_file("tip", Some("../x"), "asc"), "tip.asc");
+        assert_eq!(sealed_file("a b", None, "gpg"), "sealed.gpg");
     }
 }

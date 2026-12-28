@@ -136,8 +136,8 @@ Taking a role away with `people … revoke` doesn't take the name off that list,
 
 ## The tipline
 
-A form for telling a paper something. What is sent is locked to the readers' key before it is saved, so a copy of the disk gives nobody
-away. The site has the onion profile: no script, nothing from anywhere else, and it is served to Tor only.
+A form for telling a paper something, with a photo if there is one. What is sent is locked to the readers' key before it is saved, so a copy of the disk gives nobody
+away, and whoever runs the server can't open it. The site has the onion profile: no script, nothing from anywhere else, and it is served to Tor only.
 
 1. On a computer that isn't the server, make a key and a spare, and write the public halves to one file. Steps 1 to 3 of
    [Sealing what visitors send](../docs/guide/serving.md#sealing-what-visitors-send) have the commands.
@@ -145,8 +145,8 @@ away. The site has the onion profile: no script, nothing from anywhere else, and
 3. Ask for the lines Tor needs: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion --print-torrc /var/lib/tor/tipline`.
 4. Run it: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion`.
 5. Make a code for yourself: `webcraft-cli people samples/tipline/tipline.webcraft --data tipline-data add kit --role reader`.
-6. Send a tip, open the desk, save the file, and open it with `gpg --decrypt` on the computer with the key.
-
+6. Send a tip with a photo, open the desk and save both files. On the computer with the key, open the tip with `gpg --decrypt` and the photo with
+   `gpg --output photo.jpg --decrypt`, each with the file's name after it.
 7. When you can read your copy, choose "Remove tip" on the desk. It goes from the server, and from its backups once those are deleted.
 
 It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing

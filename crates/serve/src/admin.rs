@@ -464,6 +464,11 @@ pub fn sealed_values(
     };
     match c.field(field).map(|f| &f.kind) {
         Some(webcraft_model::FieldKind::Sealed) => {}
+        Some(webcraft_model::FieldKind::SealedPicture) => {
+            return Err(ServeError::new(format!(
+                "{collection}.{field} is a sealed picture, which a parcel doesn't carry: save its file from the page that shows it"
+            )));
+        }
         Some(_) => return Err(ServeError::new(format!("{collection}.{field} isn't sealed: only a sealed field's values can go on a stick"))),
         None => return Err(ServeError::new(format!("the collection {collection:?} has no field {field:?}"))),
     }

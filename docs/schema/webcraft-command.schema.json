@@ -574,6 +574,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A picture encrypted to the operator's OpenPGP keys. Only a seal node makes one. For a collection's field; a hole of its name on a page offers it as a file, and an image can't show it.",
+          "properties": {
+            "type": {
+              "const": "sealedPicture"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Several of one kind that is not itself a list.",
           "properties": {
             "of": {
@@ -2295,7 +2308,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+          "description": "Encrypts its inputs as one OpenPGP message, the output sealed; a field of the kind picture is a message of its own, the output of that field's name, for a collection's field of the kind sealedPicture. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
           "properties": {
             "fields": {
               "description": "What to seal, together: one input per field. None is itself sealed.",
