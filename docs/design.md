@@ -4491,7 +4491,7 @@ so this section starts from what a stranger may try. Both work with no script.
 | `pictures.bytes` | 20 MiB | One request with pictures, and one picture as it is kept |
 | `pictures.pixels` | 50 million | A small file that opens to an enormous picture. Opening one takes four to twelve bytes of memory a pixel |
 | `pictures.seconds` | 60 | A request that never ends |
-| `pictures.arriving` | 16 | Memory and places taken by many at once: up to this many times `pictures.bytes`, 320 MiB. One more is asked to come back in a moment; no other request waits for it |
+| `pictures.arriving` | 16 | Memory and places taken by many at once: up to this many times `pictures.bytes`, 320 MiB. One more is asked to come back in a moment; no other request waits for it. So sixteen who send slowly on purpose keep others from sending pictures, and from nothing else |
 | `pictures.opening` | 1 | Pixels of many pictures in memory at once |
 | `pictures.kept_bytes` | 10 GiB | A full disk. Past it no picture is taken, the row it came with isn't kept either, and the log says why |
 
