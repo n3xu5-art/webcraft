@@ -341,7 +341,7 @@
           "type": "boolean"
         },
         "unique": {
-          "description": "Only on a collection's field, not a longText, bool, list or sealed: no two rows may have the same value; an email's capitals don't count.",
+          "description": "Only on a collection's field, not a longText, bool, list, sealed or picture: no two rows may have the same value; an email's capitals don't count.",
           "type": "boolean"
         }
       },
@@ -546,6 +546,25 @@
           "properties": {
             "type": {
               "const": "sealed"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A JPEG, PNG or WebP that a visitor sends with an input of the kind picture. For a collection's or a validate node's field; an image shows it by src hole:name. Nothing can be found, sorted or compared by it. In an update, a wired picture that wasn't sent stays as it was, and an empty literal takes it away.",
+          "properties": {
+            "side": {
+              "description": "The most pixels its longer side is kept with. Left out: as many as it has.",
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "picture"
             }
           },
           "required": [
@@ -3456,7 +3475,7 @@
                   "$ref": "#/$defs/alt"
                 },
                 "src": {
-                  "description": "The image's address.",
+                  "description": "The image's address, or hole:name for a value of the row it stands in: a picture a visitor sent, or the path of a file of the site. Its alt text may then hold other values of the row, such as {title}. Without a value the image is left out.",
                   "type": "string"
                 }
               },
@@ -3574,7 +3593,7 @@
                   "type": "string"
                 },
                 "kind": {
-                  "description": "The input's type.",
+                  "description": "The input's type; picture is a file field that takes a JPEG, PNG or WebP.",
                   "enum": [
                     "text",
                     "email",
@@ -3584,6 +3603,7 @@
                     "date",
                     "checkbox",
                     "radio",
+                    "picture",
                     "hidden"
                   ],
                   "type": "string"
