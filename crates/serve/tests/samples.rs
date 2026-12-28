@@ -701,7 +701,7 @@ async fn a_post_is_nobodys_but_the_writers_until_it_is_put_out() {
     let page = s.get(&post, "").await;
     s.follow_all(&post, &page, &kit).await;
     let read = page.text().split_whitespace().collect::<Vec<_>>().join(" ");
-    let link = "<a href=\"https://example.org/plug\" rel=\"nofollow ugc\">a plug</a>, not this";
+    let link = "<a href=\"https://example.org/plug\" rel=\"nofollow ugc\">a plug (example.org)</a>, not this";
     for shown in
         ["A &lt;b&gt;kettle&lt;/b&gt;", "<h2>What broke</h2>", "<p>Line one</p>", "the <em>cord</em>", link, "two&quot; &lt;script&gt;", "By kit"]
     {

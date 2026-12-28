@@ -910,7 +910,10 @@ impl PageBuild<'_> {
             Tag::Island { .. } => "code",
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
             Tag::Hole { .. } | Tag::Total { .. } => "span",
-            Tag::Repeat { .. } => "div",
+            Tag::Repeat { group, .. } => {
+                self.heading = group.as_ref().map_or(self.heading, |g| g.level);
+                "div"
+            }
             // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty. Its hook for
             // `MONTH_GRID_RULES` is a data attribute, as the carousel's are, so a designer's own classes stay theirs.
             Tag::MonthGrid { .. } => return Ok(("div", vec![("data-month-grid".to_owned(), String::new())])),

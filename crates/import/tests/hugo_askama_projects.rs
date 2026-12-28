@@ -1088,7 +1088,7 @@ fn a_zola_page_s_markdown_is_one_element_where_its_template_draws_the_content_an
     assert_eq!(slugs(&site), ["hours", "local", "raw"]);
     assert_eq!(
         outline(page(&site, "hours")),
-        ["Main", "  Markdown { flavour: Gfm } \"# Hours\\n\\n- Monday\\n- See [the map](https://example.com/map)\""]
+        ["Main", "  Markdown { flavour: Gfm, from: None } \"# Hours\\n\\n- Monday\\n- See [the map](https://example.com/map)\""]
     );
     // The two that aren't plain for Zola are said; the template's expression stays an island, as before.
     for slug in ["raw", "local"] {

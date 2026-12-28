@@ -460,9 +460,21 @@ fn markdown_is_read_from_a_text_of_the_row_and_from_nothing_else() {
     let good = with("body");
     backend_ok(&good).expect("a long text");
     assert!(webcraft_model::page_has_data(&good.pages[0]));
-    assert_eq!((file_version(&good), from_json(&to_json(&good).expect("saves")).expect("opens")), (3, good), "an older build would drop it");
+    assert_eq!((file_version(&good), from_json(&to_json(&good).expect("saves")).expect("opens")), (4, good), "an older build would drop it");
     assert!(refused(&with("day")).contains("Markdown is read from a text"), "{}", refused(&with("day")));
     assert!(refused(&with("ghost")).contains("ghost"));
+    // In a table's caption or header cell the designer may write Markdown, and a visitor may not: it may be a heading.
+    for holder in [Tag::Caption, Tag::Th { scope: webcraft_model::Scope::Col }] {
+        let table = |tag: Tag| {
+            let mut words = el(holder.clone(), "Head").with_children(vec![el(tag, "Words")]);
+            if holder != Tag::Caption {
+                words = el(Tag::Tr, "Row").with_children(vec![words]);
+            }
+            webcraft_model::content_ok(&about_a_post(vec![el(Tag::Table, "Table").with_children(vec![words])], |_| {}))
+        };
+        assert!(table(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm, from: None }).is_ok());
+        assert!(table(written("body")).is_err_and(|why| why.to_string().contains("when visitors write it")));
+    }
 }
 
 /// An item page of the posts, with this in it.

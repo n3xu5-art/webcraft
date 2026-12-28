@@ -472,7 +472,7 @@ impl Writer<'_> {
             self.put(format_args!("{indent}<p>{}</p>", craft_html::escape(words)));
         }
         for (index, (id, row)) in rows.rows.iter().enumerate() {
-            if self.fill.as_ref().is_some_and(|f| self.html.len() >= f.judge.most_bytes()) {
+            if self.fill.as_ref().is_some_and(|f| self.html.len().saturating_add(f.read) >= f.judge.most_bytes()) {
                 cut = true;
                 break;
             }
@@ -507,13 +507,21 @@ impl Writer<'_> {
     /// that `element`, which recurses, keeps a small frame.
     #[inline(never)]
     fn written(&mut self, el: &ElementIr, open: &str, depth: usize, page: &str) -> Result<(), ExportError> {
-        let (Some(fill), Some(Data::Markdown { name, under })) = (self.fill.as_ref(), &el.data) else { return Ok(()) };
-        let nodes = fill.markdown(name, *under, &el.path);
+        let (Some(fill), Some(Data::Markdown { name, under })) = (self.fill.as_mut(), &el.data) else { return Ok(()) };
+        let source = fill.value(name).map_or("", |v| v.text.as_str());
+        fill.read = fill.read.saturating_add(source.len().saturating_mul(fill::MARKDOWN_COST));
+        let nodes = fill.markdown(source, *under, &el.path);
         if nodes.is_empty() {
             return Ok(());
         }
         // Written from the top, not from here: how deep a visitor nests is bounded by the reader, and never fails a deep page.
-        let text = fragment(&nodes, self.syntax, page, depth.saturating_add(self.extra))?;
+        let levels = depth.saturating_add(self.extra);
+        let mut text = fragment(&nodes, self.syntax, page, levels)?;
+        // A text that comes to much more than itself, such as a table of empty cells, isn't worth it: it is shown as it was typed.
+        let indents = text.matches('\n').count().saturating_mul(levels).saturating_mul(2);
+        if text.len().saturating_sub(indents) > source.len().saturating_mul(16).saturating_add(64 * 1024) {
+            text = fragment(&crate::markdown::as_typed(source, &el.path), self.syntax, page, levels)?;
+        }
         let indent = self.indent(depth);
         self.put(format_args!("{indent}{open}"));
         self.put(format_args!("{}", text.trim_end_matches('\n')));

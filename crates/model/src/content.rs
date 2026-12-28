@@ -335,6 +335,8 @@ enum Why {
     InHeaderFooter(K),
     TableInCaption,
     InHeaderCell,
+    /// A visitor's Markdown inside a table's caption or header cell.
+    WrittenInHead,
     /// A `details` inside a link or button (the nearest one).
     DetailsInInteractive(K),
     /// A video inside a link (the nearest one).
@@ -520,6 +522,10 @@ impl Place {
         if self.in_header_cell && matches!(c, K::Header | K::Footer | K::Section | K::Article | K::Aside | K::Nav | K::Heading) {
             return Some(Why::InHeaderCell);
         }
+        // What a visitor writes may be a heading or a table, whatever the designer meant to stand here.
+        if (self.in_header_cell || self.in_caption) && matches!(child, Tag::Markdown { from: Some(_), .. }) {
+            return Some(Why::WrittenInHead);
+        }
         None
     }
 
@@ -580,6 +586,9 @@ impl Place {
             Why::TableInCaption => format!("{subject} can't be inside a table caption: a caption holds no table"),
             Why::CarouselInCarousel => {
                 format!("{subject} can't be inside another carousel: slides within slides can't be followed by keyboard or screen reader")
+            }
+            Why::WrittenInHead => {
+                format!("{subject} can't be inside a table's caption or header cell when visitors write it: they may write a heading or a table")
             }
             Why::InHeaderCell => {
                 format!(

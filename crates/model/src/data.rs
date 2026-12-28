@@ -271,13 +271,13 @@ pub fn site_has_data(site: &Site) -> bool {
 
 /// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
 /// a repeat has words for no rows or a hole is needed (WC-38e), a filter has a second one (WC-38g), a text is told what to look like (WC-45) or
-/// says which side it stands against (WC-47), or Markdown is a row's (WC-48).
+/// says which side it stands against (WC-47).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
         _ if el.part.is_some() || el.style.align.is_some() => true,
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
-        Tag::Textarea { from, .. } | Tag::Markdown { from, .. } => from.is_some(),
+        Tag::Textarea { from, .. } => from.is_some(),
         Tag::Repeat { empty: Some(_), .. } => true,
         Tag::Repeat { filter: Some(f), .. } | Tag::Total { filter: Some(f), .. } => f.and.is_some(),
         Tag::Hole { needed, when, .. } => *needed || when.is_some(),
@@ -289,6 +289,12 @@ pub fn site_needs_version_3(site: &Site) -> bool {
         || site.backend.collections.iter().flat_map(|c| &c.fields).any(|f| f.unique)
         || site.backend.flows.iter().flat_map(|f| &f.nodes).any(looks)
         || site.pages.iter().any(|p| walk(&p.body).any(new))
+}
+
+/// Whether visitors' words are shown as Markdown (WC-48). A build that reads version 3 would open such a site and lose where they come from, so
+/// the file says it needs version 4.
+pub fn site_needs_version_4(site: &Site) -> bool {
+    site.pages.iter().any(|p| walk(&p.body).any(|el| matches!(el.tag, Tag::Markdown { from: Some(_), .. })))
 }
 
 /// Every element of a tree, an element before its children, with an explicit stack.

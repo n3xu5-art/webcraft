@@ -4,16 +4,18 @@
 mod common;
 
 use proptest::prelude::*;
-use webcraft_export::fill::{Judge, PageFill, Shown, render_filled};
+use webcraft_export::fill::{Judge, PageFill, Rows, Shown, render_filled};
 use webcraft_export::site_ir_served;
-use webcraft_model::{Element, Field, FieldKind, MarkdownFlavour, Page, Site, Tag};
+use webcraft_model::{Access, Collection, Element, Field, FieldKind, MarkdownFlavour, Page, Site, Tag};
 
-/// Takes any address: what else must hold is this crate's to see to.
+/// Takes any address with a host, read as `serve`'s URL reader does for the plain ones: what else must hold is this crate's to see to.
 struct Any;
 
 impl Judge for Any {
-    fn url_ok(&self, _: &str) -> bool {
-        true
+    fn host(&self, value: &str) -> Option<String> {
+        let authority = value.split_once("://")?.1.split(['/', '?', '#', '\\']).next()?;
+        let host = authority.rsplit('@').next()?.split(':').next()?;
+        (!host.is_empty()).then(|| host.to_lowercase())
     }
     fn file_ok(&self, _: &str) -> bool {
         false
@@ -66,10 +68,13 @@ fn a_visitors_headings_go_under_the_pages_and_skip_no_level() {
 #[test]
 fn a_link_leads_only_to_the_web_and_the_site() {
     for (link, want) in [
-        ("[a](https://example.org/x)", "<p><a href=\"https://example.org/x\" rel=\"nofollow ugc\">a</a></p>"),
-        ("[a](http://example.onion/)", "<p><a href=\"http://example.onion/\" rel=\"nofollow ugc\">a</a></p>"),
+        ("[a](https://example.org/x)", "<p><a href=\"https://example.org/x\" rel=\"nofollow ugc\">a (example.org)</a></p>"),
+        ("[a](http://example.onion/)", "<p><a href=\"http://example.onion/\" rel=\"nofollow ugc\">a (example.onion)</a></p>"),
         ("[a](/post/12)", "<p><a href=\"/post/12\">a</a></p>"),
-        ("[a](https://example.org/?a=\"onclick=b)", "<p><a href=\"https://example.org/?a=&quot;onclick=b\" rel=\"nofollow ugc\">a</a></p>"),
+        (
+            "[a](https://example.org/?a=\"onclick=b)",
+            "<p><a href=\"https://example.org/?a=&quot;onclick=b\" rel=\"nofollow ugc\">a (example.org)</a></p>",
+        ),
     ] {
         assert_eq!(written(link), want, "{link}");
     }
@@ -96,24 +101,72 @@ fn a_link_leads_only_to_the_web_and_the_site() {
 }
 
 #[test]
-fn a_link_that_names_another_site_says_where_it_goes() {
-    let named = |words: &str, to: &str| written(&format!("[{words}]({to})")).contains(" (evil.example)");
-    for words in
-        ["bank.example", "https://bank.example/login", "Sign in at www.bank.example.", "*bank*.example", "bank.exam\u{200B}ple", "BANK.EXAMPLE"]
-    {
-        assert!(named(words, "https://evil.example/bank.example"), "{words}");
-        assert!(named(words, "https://bank.example@evil.example/"), "{words}");
-    }
-    for (words, to) in [
-        ("our notes", "https://evil.example/"),
-        ("evil.example", "https://www.evil.example/x"),
-        ("https://evil.example/x", "https://evil.example/x"),
-        ("evil.example", "https://docs.evil.example/"),
-        ("version 2.5, i.e. the new one", "https://evil.example/"),
+fn a_link_to_another_site_says_which_unless_its_words_do() {
+    let html = |words: &str, to: &str| written(&format!("[{words}]({to})"));
+    for words in [
+        "our notes",
+        "bank.example",
+        "https://bank.example/login",
+        "bank.example/://evil.example",
+        "Go:bank.example",
+        "bank.exam\u{200B}ple",
+        "bank\u{FF0E}example",
+        "&#x202E;nigol/elpmaxe.knab&#x202C;",
+        "evil.example.",
     ] {
-        assert!(!written(&format!("[{words}]({to})")).contains(" ("), "{words}");
+        for to in ["https://evil.example/bank.example", "https://bank.example@evil.example/", "http://bank.example:pw@evil.example"] {
+            assert!(html(words, to).contains(" (evil.example)</a>"), "{words} to {to}: {}", html(words, to));
+        }
     }
-    assert!(!written("[a\u{202E}b](https://evil.example/)").contains('\u{202E}'), "nothing turns the letters round");
+    let whole = "https://bank.example@evil.example/";
+    assert!(html(whole, whole).contains(" (evil.example)</a>"), "a name before an @ is not the site's");
+    for (words, to) in [
+        ("evil.example", "https://www.evil.example/x"),
+        ("www.Evil.example/", "http://evil.example/"),
+        ("https://evil.example/x?y=1", "https://evil.example/x?y=1"),
+        ("the front page", "/index.html"),
+    ] {
+        assert!(!html(words, to).contains(" ("), "{words} to {to}: {}", html(words, to));
+    }
+    assert!(!written("[a](https:///evil.example/)").contains("<a"), "an address with no host is none");
+    let turned = written("a\u{202E}b &#x2066;c [d&#8238;e](https://evil.example/) `f\u{2069}`");
+    assert!(!turned.contains(['\u{202E}', '\u{2066}', '\u{2069}']), "nothing turns the letters round: {turned}");
+}
+
+#[test]
+fn a_small_text_never_comes_to_a_large_page() {
+    let refs = |address: usize, times: usize| format!("[a]: /{}\n\n{}", "&".repeat(address), "[a].".repeat(times));
+    let cells = |columns: usize| format!("|{}\n|{}\n{}", "a|".repeat(columns), "-|".repeat(columns), "|a\n".repeat(20_000));
+    let long = "long ".repeat(1000);
+    let on_its_own_line = format!("> [a]:\n> </{}>\n\n{}", "& ".repeat(15_000), "[a].".repeat(8_000));
+    for text in [on_its_own_line, refs(2040, 2_000), refs(2040, 15_000), refs(30_000, 8_000), cells(4), cells(16), cells(300)] {
+        let html = filled(&page(2, 0), &text);
+        assert!(html.len() < text.len() * 17 + 128 * 1024, "{} bytes came to {}", text.len(), html.len());
+        assert!(!html.contains("<table") && !html.contains("<a "), "it is shown as it was typed");
+    }
+    // What people write is far from it: a long page with many links to one address, and a table of a thousand rows.
+    let links = format!("[a]: https://example.org/some/page\n\n{long}\n\n{}", "See [our notes][a] on it.\n\n".repeat(300));
+    assert_eq!(filled(&page(2, 0), &links).matches("<a ").count(), 300);
+    let rows = format!("| Day | Hours |\n|---|---|\n{}", "| Monday | 9 to 5 |\n".repeat(1000));
+    assert_eq!(filled(&page(2, 0), &rows).matches("<td>").count(), 2000);
+}
+
+#[test]
+fn texts_that_take_long_to_read_end_a_page_before_the_rows_do() {
+    let mut repeat =
+        Element::new(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: None, group: None, empty: None }, "Posts");
+    repeat.children = vec![Element::new(Tag::Markdown { flavour: MarkdownFlavour::Gfm, from: Some("body".into()) }, "Words")];
+    let mut site = common::site(vec![common::page("index", "Home", vec![Element::new(Tag::Main, "Main").with_children(vec![repeat])])]);
+    let fields = vec![Field::new("body", FieldKind::LongText { max: 20_000 })];
+    site.backend.collections = vec![Collection { name: "posts".into(), fields, shown_to: Some(Access::Anyone) }];
+    let ir = site_ir_served(&site).expect("builds");
+    // Pictures in pictures, which come to no words at all.
+    let nested = format!("{}{}", "![".repeat(31), "](x)".repeat(31)).repeat(100);
+    let row = |n: usize| (format!("{n:032x}"), [("body".to_owned(), Shown { text: nested.clone(), long: true, ..Shown::default() })].into());
+    let mut fill = PageFill::default();
+    fill.repeats.insert(vec![0, 0], Rows { rows: (0..1000).map(row).collect(), param: "after".into(), ..Rows::default() });
+    let page = render_filled(&ir, 0, &fill, &Any).expect("the page").expect("is written");
+    assert!(page.cut && page.html.contains("?after="), "the rest is a link away");
 }
 
 #[test]

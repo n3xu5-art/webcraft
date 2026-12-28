@@ -4457,16 +4457,17 @@ so this section starts from what a stranger may try. Both work with no script.
 |---|---|
 | A heading | One under the page's own: the first is a level below the last heading before it, a deeper one is a level below that, and none is past 6. So nobody writes a second `h1` or skips a level |
 | A link | One if it leads to an `http` or `https` address or to a path on the site. Any other is its words: no `javascript:`, `data:`, `mailto:` or `//elsewhere` |
-| A link to another site | It carries `rel="nofollow ugc"`: the site doesn't vouch for it, and spam earns nothing |
-| A link whose words name another site | The real one stands after them: "bank.example (evil.example)" |
+| A link to another site | One that says which: "our notes (example.org)", unless its words are that site's name or the whole address. The host is the one a browser reads, so nothing that a visitor puts in the words or the address passes one site off as another. It carries `rel="nofollow ugc"`: the site doesn't vouch for it, and spam earns nothing |
 | A picture | Its words, as in any Markdown element. Pictures come by §47.2, since one from elsewhere would tell that other site who reads the page |
-| Marks that turn letters round (U+202A to U+202E) | Nothing: they make one address look like another |
+| Marks that turn letters round (U+202A to U+202E, U+2066 to U+2069) | Nothing: they make one address look like another |
+| A text that would come to much more than itself | The text as it was typed. An address is written once and can be linked to from everywhere, and a row of a table can leave its cells out, so 10,000 characters could come to 20 MB |
 
 - **No word is wider than a phone,** and a quote is seen to be one. The element's box carries `data-written`, whose rules break long words, wrap lines of code and draw a line
   beside a quote.
-- **What it costs the server.** The reader's own caps bound it: lists nest 32 deep and a text has so many table cells. The worst found, 64,000 characters of an empty table, takes a quarter of a second and
-  2.5 MB. The longest text is the field's `max`, which the designer sets, and a page of many still stops at `pages.bytes` (§38).
-- An older build would drop `from`, so a file with one says version 3.
+- **What it costs the server.** The longest text is the field's `max`, which the designer sets. No text comes to more than 16 times itself and 64 KiB. Reading can take long and come to nothing, so each byte
+  read counts as four towards `pages.bytes` (§38), and a page of many stops there with a "More" link.
+- **Not in a table's caption or header cell,** where a designer's Markdown may stand: a visitor may write a heading or a table.
+- An older build would drop `from`, so a file with one says version 4.
 
 **Open:** a feed's summary shows the marks as typed. Nobody sees how it will look before it is sent; the blog's drafts do that for its writers.
 

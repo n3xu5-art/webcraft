@@ -139,19 +139,49 @@ pub(crate) fn children(source: &str, path: &[usize]) -> Vec<Node> {
     w.blocks(&blocks(source))
 }
 
+/// The most characters that the addresses of a text may come to inside the reader, which keeps a copy for each link: 2 MiB.
+const MAX_SPREAD: usize = 2 * 1024 * 1024;
+
 /// The elements of `source` as a visitor wrote it (WC-48, `docs/design.md` §47), nothing when it says nothing. More is asked of it than of a
 /// designer's Markdown, since anyone may have written it and nobody checked it:
 ///
 /// - its headings go under the page's own, one of level `under`, and never skip a level ([`levels`]); one with no words is left out;
-/// - a link is one only if it `leads` somewhere allowed, else its words. One to another site says that this site doesn't vouch for it
-///   (`rel="nofollow ugc"`), and names that site when its words name a different one ([`misnames`]);
+/// - a link is one only if `leads` says that it leads somewhere allowed, else its words. One to another site says that this site doesn't vouch
+///   for it (`rel="nofollow ugc"`) and names that site ([`Leads::To`]), unless its words are that site's name or the whole address;
 /// - the marks that turn the letters after them round are left out: they can make an address read as another.
+///
+/// An address can be written once and linked to from everywhere, so a small text could come to a very large one. One that could is written
+/// [`as_typed`].
 #[inline(never)]
-pub(crate) fn written(source: &str, under: u8, path: &[usize], leads: &dyn Fn(&str) -> bool) -> Vec<Node> {
-    let source: String = source.chars().filter(|c| !matches!(c, '\u{202A}'..='\u{202E}')).collect();
-    let mut blocks = blocks(&source);
+pub(crate) fn written(source: &str, under: u8, path: &[usize], leads: &dyn Fn(&str) -> Leads) -> Vec<Node> {
+    // An address is one word, or stands between `<` and `>` on one line.
+    let address = |line: &str| {
+        let words = if line.contains('<') { Some(line.len()) } else { line.split_whitespace().map(str::len).max() };
+        words.unwrap_or(0)
+    };
+    let longest = source.lines().map(address).max().unwrap_or(0);
+    if source.contains("]:") && longest.saturating_mul(source.matches('[').count()) > MAX_SPREAD {
+        return as_typed(source, path);
+    }
+    let mut blocks = blocks(source);
     levels(&mut blocks, under);
     Writer { path, visitor: Some(leads) }.blocks(&blocks)
+}
+
+/// `source` as a paragraph with its line breaks, its marks left as they are.
+pub(crate) fn as_typed(source: &str, path: &[usize]) -> Vec<Node> {
+    let w = Writer { path, visitor: Some(&|_| Leads::Nowhere) };
+    vec![w.el("p", Vec::new(), w.run(source.trim(), None))]
+}
+
+/// Where a link that a visitor wrote may lead.
+pub(crate) enum Leads {
+    /// Nowhere it may: it is written as its words.
+    Nowhere,
+    /// To a path on the site.
+    Here,
+    /// To another site, by its host as a browser reads it.
+    To(String),
 }
 
 /// Gives each heading of `blocks` its level under one of level `under`: the first is one below it, a deeper one is one below the heading it
@@ -171,27 +201,15 @@ fn levels(blocks: &mut [FBlock], under: u8) {
     }
 }
 
-/// The host of a web address, without `www.`, lower case.
-fn host(address: &str) -> String {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or("").to_lowercase();
-    host.strip_prefix("www.").unwrap_or(&host).to_owned()
-}
-
-/// The host that a link to `target` really leads to, when its words name another: "bank.example" on a link to somewhere else.
-fn misnames(words: &str, target: &str) -> Option<String> {
-    let to = host(target);
-    let bare = to.split(':').next().unwrap_or("");
-    let names_other = words.split_whitespace().any(|word| {
-        // Without what can't be seen, such as a zero-width space in the middle of a name.
-        let word: String = word.chars().filter(|c| c.is_alphanumeric() || c.is_ascii_graphic()).collect();
-        let said = host(word.trim_matches(|c: char| !c.is_alphanumeric()));
-        let said = said.split(':').next().unwrap_or("");
-        let is_host = said.rsplit_once('.').is_some_and(|(_, last)| last.chars().count() > 1 && last.chars().all(char::is_alphabetic));
-        is_host && bare != said && !bare.ends_with(&format!(".{said}"))
-    });
-    (names_other && target.contains("://")).then_some(to)
+/// Whether `words` say where a link to `target` leads: they are the address, or the name of its `host`.
+fn names(words: &str, target: &str, host: &str) -> bool {
+    let bare = |t: &str| {
+        let t = t.trim().to_lowercase();
+        let t = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).unwrap_or(&t).to_owned();
+        t.strip_prefix("www.").unwrap_or(&t).trim_end_matches('/').to_owned()
+    };
+    // An address may name somebody before an `@`, and show that first.
+    bare(words) == bare(host) || (bare(words) == bare(target) && bare(target).starts_with(&bare(host)))
 }
 
 /// The words of `nodes`.
@@ -209,8 +227,8 @@ fn words_of(nodes: &[Node]) -> String {
 
 struct Writer<'a> {
     path: &'a [usize],
-    /// For what a visitor wrote: whether a link may lead to an address.
-    visitor: Option<&'a dyn Fn(&str) -> bool>,
+    /// For what a visitor wrote: where a link to an address leads.
+    visitor: Option<&'a dyn Fn(&str) -> Leads>,
 }
 
 /// A list being written: its kind and start, the items so far, and the item being filled.
@@ -413,15 +431,15 @@ impl Writer<'_> {
     /// A link, or its words alone when its target would run script or, in what a visitor wrote, isn't one a visitor may link to.
     fn link(&self, target: String, mut words: Vec<Node>) -> Vec<Node> {
         if let Some(leads) = self.visitor {
-            if !leads(&target) {
-                return words;
-            }
-            if let Some(host) = misnames(&words_of(&words), &target) {
+            let host = match leads(&target) {
+                Leads::Nowhere => return words,
+                Leads::Here => return vec![self.el("a", vec![("href".to_owned(), target)], words)],
+                Leads::To(host) => host,
+            };
+            if !names(&words_of(&words), &target, &host) {
                 words.push(Node::Text(format!(" ({host})")));
             }
-            let rel = (!target.starts_with('/')).then(|| ("rel".to_owned(), "nofollow ugc".to_owned()));
-            let attrs = std::iter::once(("href".to_owned(), target)).chain(rel).collect();
-            return vec![self.el("a", attrs, words)];
+            return vec![self.el("a", vec![("href".to_owned(), target), ("rel".to_owned(), "nofollow ugc".to_owned())], words)];
         }
         if runs_code(&target) { words } else { vec![self.el("a", vec![("href".to_owned(), target)], words)] }
     }
@@ -429,6 +447,15 @@ impl Writer<'_> {
     /// One run of text: line breaks as `br`, wrapped in the formatting Markdown can say.
     fn run(&self, text: &str, fmt: Option<&Fmt>) -> Vec<Node> {
         let mut nodes = Vec::new();
+        // The marks that turn letters round, as the reader hands them over: a visitor may write them as character references.
+        let turns = |c: char| self.visitor.is_some() && matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+        let plain: String;
+        let text = if text.contains(turns) {
+            plain = text.replace(turns, "");
+            &plain
+        } else {
+            text
+        };
         for (n, line) in text.split('\n').enumerate() {
             if n > 0 {
                 nodes.push(self.void("br"));

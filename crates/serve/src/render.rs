@@ -278,10 +278,10 @@ impl Judge for SiteJudge<'_> {
         self.most_bytes
     }
 
-    fn url_ok(&self, value: &str) -> bool {
+    fn host(&self, value: &str) -> Option<String> {
         // `Url::parse` strips a tab or a newline and trims a space, which a browser does too; none of that is let through.
-        !value.chars().any(|c| c.is_control() || c.is_whitespace())
-            && Url::parse(value).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()))
+        let url = Url::parse(value).ok().filter(|_| !value.chars().any(|c| c.is_control() || c.is_whitespace()))?;
+        url.host_str().filter(|h| !h.is_empty() && matches!(url.scheme(), "https" | "http")).map(str::to_owned)
     }
 
     fn file_ok(&self, path: &str) -> bool {

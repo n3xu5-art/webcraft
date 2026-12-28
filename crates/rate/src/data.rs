@@ -79,8 +79,8 @@ pub fn add_sample(site: &mut Site) {
 struct FixtureJudge;
 
 impl Judge for FixtureJudge {
-    fn url_ok(&self, _: &str) -> bool {
-        false
+    fn host(&self, _: &str) -> Option<String> {
+        None
     }
 
     fn file_ok(&self, path: &str) -> bool {

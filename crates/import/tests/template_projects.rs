@@ -639,7 +639,7 @@ fn a_jekyll_markdown_page_is_one_markdown_element_in_its_layout_and_what_isnt_pl
     assert!(!slugs(&site).iter().any(|s| matches!(*s, "readme" | "raw" | "liquid")), "{:?}", slugs(&site));
     let hours = page(&site, "hours");
     assert_eq!(hours.title, "Hours");
-    assert_eq!(outline(hours), ["Main [Page]", "  Markdown { flavour: Gfm } \"# Hours\\n\\n- Monday\\n- *Tuesday*\""]);
+    assert_eq!(outline(hours), ["Main [Page]", "  Markdown { flavour: Gfm, from: None } \"# Hours\\n\\n- Monday\\n- *Tuesday*\""]);
     let said = notes(&report);
     assert!(said.iter().any(|n| n.starts_with("README.md:") && n.contains("no front matter")), "{said:?}");
     assert_eq!(said.iter().filter(|n| n.starts_with("README.md:")).count(), 1, "said once, before its route: {said:?}");
@@ -653,5 +653,5 @@ fn an_eleventy_markdown_page_is_read_too() {
     let scratch = Scratch::eleventy("markdown");
     scratch.file("notes.md", "---\ntitle: Notes\n---\nSome **bold** words.\n");
     let (site, report, _) = scratch.opened();
-    assert_eq!(outline(page(&site, "notes")), ["Markdown { flavour: Gfm } \"Some **bold** words.\""], "{:?}", notes(&report));
+    assert_eq!(outline(page(&site, "notes")), ["Markdown { flavour: Gfm, from: None } \"Some **bold** words.\""], "{:?}", notes(&report));
 }

@@ -25,9 +25,13 @@ use webcraft_model::{FilterBy, Literal};
 use crate::ExportError;
 use crate::html;
 use crate::ir::{Data, ElementIr, Node, SiteIr, When};
+use crate::markdown::Leads;
 
 /// The most bytes of a filled page written before it is cut short (1 MiB).
 pub const MAX_OUTPUT: usize = 1024 * 1024;
+/// How many bytes of a page's most a byte of a visitor's Markdown counts as, on top of what is written for it: a text can take long to read and
+/// come to nothing.
+pub(crate) const MARKDOWN_COST: usize = 4;
 /// The words a page ends with when it was cut short.
 pub const CUT_SHORT: &str = "This page is longer than the site shows at once, so it was cut short. Use the More link to see the rest.";
 /// The words of the link to the next rows.
@@ -248,9 +252,9 @@ pub fn grid_lines(grid: &Grid) -> Vec<String> {
 
 /// The checks only the caller can make: an address of another site that parses, and a file the site has.
 pub trait Judge {
-    /// Whether this value may be a link's address, given that it is not a path on the site: an `https://` or `http://` address that parses. An onion
-    /// site and many an old one have only the second.
-    fn url_ok(&self, value: &str) -> bool;
+    /// The host this value leads to as a browser reads it, if it may be a link's address, given that it is not a path on the site: an `https://`
+    /// or `http://` address that parses. An onion site and many an old one have only the second.
+    fn host(&self, value: &str) -> Option<String>;
     /// Whether this path on the site is a file the site serves (the source of an image).
     fn file_ok(&self, path: &str) -> bool;
     /// The most bytes of rows a page is written with before it is cut short: [`MAX_OUTPUT`] unless the server's operator says
@@ -345,13 +349,15 @@ pub(crate) struct Filling<'a> {
     pub row: Option<&'a Row>,
     pub cut: bool,
     pub refused: usize,
+    /// What reading Markdown has cost so far, in bytes of page: [`MARKDOWN_COST`] for each byte read.
+    pub read: usize,
     /// The tag of the element being written, to refuse a hole where it may not stand.
     pub raw_text: bool,
 }
 
 impl<'a> Filling<'a> {
     pub fn new(fill: &'a PageFill, judge: &'a dyn Judge) -> Self {
-        Self { fill, judge, row: None, cut: false, refused: 0, raw_text: false }
+        Self { fill, judge, row: None, cut: false, refused: 0, read: 0, raw_text: false }
     }
 
     /// The value a hole of this name reads here: the row being drawn, else the page.
@@ -414,16 +420,18 @@ impl<'a> Filling<'a> {
         if text.is_empty() { text } else { format!("&#10;{}", escape(&text).replace('\n', "&#10;")) }
     }
 
-    /// The value of `name` as the elements its Markdown is written as, under a heading of level `under` ([`crate::markdown::written`]).
-    pub fn markdown(&self, name: &str, under: u8, path: &[usize]) -> Vec<Node> {
-        let text = self.value(name).map_or("", |v| v.text.as_str());
-        crate::markdown::written(text, under, path, &|to| self.leads(to))
+    /// `source`, a visitor's Markdown, as the elements it is written as, under a heading of level `under` ([`crate::markdown::written`]).
+    pub fn markdown(&self, source: &str, under: u8, path: &[usize]) -> Vec<Node> {
+        crate::markdown::written(source, under, path, &|to| self.leads(to))
     }
 
-    /// Whether a link may lead to `value`: a path on the site, or an address of another that the judge accepts.
-    fn leads(&self, value: &str) -> bool {
-        path_on_site(value)
-            || (value.len() <= MAX_ADDRESS && ["https://", "http://"].iter().any(|s| value.starts_with(s)) && self.judge.url_ok(value))
+    /// Where a link to `value` leads: to a path on the site, or to another site whose address the judge accepts.
+    fn leads(&self, value: &str) -> Leads {
+        if path_on_site(value) {
+            return Leads::Here;
+        }
+        let web = value.len() <= MAX_ADDRESS && ["https://", "http://"].iter().any(|s| value.starts_with(s));
+        web.then(|| self.judge.host(value)).flatten().map_or(Leads::Nowhere, Leads::To)
     }
 
     /// The options of the choice list at `path`, one a line, the one that is the value of `from` chosen. A value that is no row's here (it is
@@ -449,7 +457,7 @@ impl<'a> Filling<'a> {
         let value = format!("{}{}", hole.lead, shown.text);
         let value = value.as_str();
         let ok = match hole.attr {
-            crate::ir::Attr::Href => self.leads(value),
+            crate::ir::Attr::Href => !matches!(self.leads(value), Leads::Nowhere),
             crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
             _ => true,
         };
@@ -508,8 +516,8 @@ mod tests {
     struct Nothing;
 
     impl Judge for Nothing {
-        fn url_ok(&self, _: &str) -> bool {
-            false
+        fn host(&self, _: &str) -> Option<String> {
+            None
         }
         fn file_ok(&self, _: &str) -> bool {
             false
