@@ -211,7 +211,7 @@ impl App {
                 ui.label(tr("No file yet: a page name uses a-z, 0-9 and - only."));
             }
             if let Some(error) = &dialog.error {
-                ui.label(RichText::new(error.as_str()).color(ui.visuals().error_fg_color));
+                crate::dialog::answer(ui, RichText::new(error.as_str()).color(ui.visuals().error_fg_color));
             }
             let enter = (title.lost_focus() || slug.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
             if enter {

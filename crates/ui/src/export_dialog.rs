@@ -273,7 +273,7 @@ impl ExportDialog {
             ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id).tip(tr("A word people must type before the draft shows."));
             ui.label(tr("The draft asks for this word before it shows. It is a door, not a lock: the word is written in the page, so it keeps a draft out of the way and does not keep it private."));
             if let Some(why) = &self.error {
-                ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
+                crate::dialog::answer(ui, RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
             }
         });
     }
@@ -300,8 +300,10 @@ impl ExportDialog {
                     ui.vertical(|ui| {
                         ui.set_width(width);
                         for &target in column {
+                            // An id of its own, the same in one column and in two.
                             let radio = ui
-                                .radio(self.target == target && !self.draft, name_of(target))
+                                .push_id(name_of(target), |ui| ui.radio(self.target == target && !self.draft, name_of(target)))
+                                .inner
                                 .tip(tr("Chooses how the site is written out. The sentence under it says more."));
                             if radio.clicked() {
                                 self.target = target;

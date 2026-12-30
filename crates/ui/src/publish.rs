@@ -959,7 +959,7 @@ impl App {
                 ui.label(tr("Where people see the site, so Status can check it. WebCraft can't tell where this host shows it."));
             }
             if let Some(why) = &dialog.error {
-                ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
+                crate::dialog::answer(ui, RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
             }
             ui.add_space(6.0);
             crate::dialog::last_row(ui, |ui| {
@@ -1444,7 +1444,7 @@ impl App {
             }
             if let Some((ok, text)) = &dialog.result {
                 let colour = if *ok { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
-                ui.label(RichText::new(text.as_str()).color(colour));
+                crate::dialog::answer(ui, RichText::new(text.as_str()).color(colour));
             }
             ui.add_space(6.0);
             crate::dialog::last_row(ui, |ui| {

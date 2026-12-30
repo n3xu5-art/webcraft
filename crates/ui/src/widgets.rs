@@ -171,7 +171,7 @@ impl App {
                     }
                 }
                 if let Some(why) = &dialog.refusal {
-                    ui.label(format!("{} {why}", tr("Couldn't change the page:")));
+                    crate::dialog::answer(ui, format!("{} {why}", tr("Couldn't change the page:")).into());
                 }
                 ui.add_space(4.0);
                 crate::dialog::last_row(ui, |ui| {

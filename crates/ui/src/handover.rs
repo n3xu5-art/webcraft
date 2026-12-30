@@ -151,7 +151,7 @@ impl App {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 mv = Move::Cancel;
             }
-            ui.set_max_width(ui.available_width().min(520.0));
+            crate::dialog::set_max_width(ui, 520.0);
             ui.heading(name);
             ui.label(tr(
                 "Handing over keeps the design as it is. The person who keeps the site can change what you leave open, and nothing else. WebCraft writes a guide for them and for their Claude beside the site file.",
@@ -184,7 +184,7 @@ impl App {
                 ui.label(RichText::new(tr("Save the site first, so the guide can be written beside it.")).color(ui.visuals().error_fg_color));
             }
             if let Some(why) = &dialog.error {
-                ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
+                crate::dialog::answer(ui, RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
             }
             ui.add_space(6.0);
             crate::dialog::last_row(ui, |ui| {

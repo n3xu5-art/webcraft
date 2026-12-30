@@ -117,7 +117,7 @@ impl App {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 choice = Some(Choice::Cancel);
             }
-            ui.set_max_width(ui.available_width().min(440.0));
+            crate::dialog::set_max_width(ui, 440.0);
             ui.heading(title);
             ui.add_space(4.0);
             let fresh = std::mem::take(&mut dialog.fresh);

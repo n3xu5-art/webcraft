@@ -913,3 +913,25 @@ fn a_dialog_is_right_as_soon_as_nothing_moves() {
     let cancel = rect(&harness, Role::Button, "Cancel");
     assert!(area.contains_rect(cancel) && area.bottom() < PHONE.y && area.bottom() > PHONE.y - 12.0, "{cancel:?} in {area:?}");
 }
+
+#[test]
+fn a_finger_scrolls_a_long_list_in_a_dialog_and_taps_a_row_at_its_end() {
+    for size in [vec2(320.0, 568.0), vec2(568.0, 320.0)] {
+        let mut harness = at(size);
+        run(&mut harness, "insert.search");
+        let list = |harness: &Harness<'_, App>| rect(harness, Role::ListBox, "Items to insert");
+        let (top, middle) = (list(&harness).top(), size / 2.0);
+        for _ in 0..3 {
+            swipe(&mut harness, middle.to_pos2(), 0, middle.to_pos2() - vec2(0.0, 100.0));
+        }
+        frames(&mut harness, 60);
+        assert!(list(&harness).top() < top - 250.0, "{size}: {top} to {}", list(&harness).top());
+        let at_rest = list(&harness);
+        // The row in the middle, far from the first.
+        tap(&mut harness, middle.to_pos2());
+        let row = ((middle.y - at_rest.top()) / 44.0) as usize;
+        assert!(row > 4, "{size}: {row}");
+        // It is taken, and the dialog closes (some rows then ask for more in one of their own).
+        assert!(!has(&harness, Role::ListBox, "Items to insert"), "{size}");
+    }
+}

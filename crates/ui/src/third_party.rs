@@ -144,7 +144,7 @@ impl App {
             ui.add_space(4.0);
             // What it brings in takes the height the window has, less what the fields and buttons below need (a scroll area of
             // words can't be reached by keyboard, so it scrolls only when the window is too short for all of it); the fields stay
-            // in view below it, so the keyboard's first stop is never out of sight.
+            // in view below it, so the keyboard's first stop is never out of sight. (On a phone all of the dialog scrolls, to that stop.)
             let room = (ctx.content_rect().height() - 330.0).max(160.0);
             crate::dialog::list(ui, egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]), |ui| {
                 if let Some(item) = entry_of(dialog.load) {
@@ -158,7 +158,7 @@ impl App {
                 ui.label(why);
             }
             if let Some(why) = &dialog.refusal {
-                ui.label(format!("{} {why}", tr("Couldn't change the page:")));
+                crate::dialog::answer(ui, format!("{} {why}", tr("Couldn't change the page:")).into());
             }
             ui.add_space(4.0);
             crate::dialog::last_row(ui, |ui| {

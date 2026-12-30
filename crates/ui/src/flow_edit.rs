@@ -439,7 +439,9 @@ impl App {
                     };
                     ui.label(prompt);
                     let labels: Vec<String> = fill.entries.iter().map(|(label, _)| label.clone()).collect();
-                    for event in ListBox::new(list, &labels, Some(fill.active)).request_focus(std::mem::take(&mut fill.fresh)).show(ui) {
+                    for event in
+                        ListBox::new(list, &labels, Some(fill.active)).request_focus(std::mem::take(&mut fill.fresh)).reveal_active(true).show(ui)
+                    {
                         match event {
                             ListEvent::Move(index) => fill.active = index,
                             ListEvent::Activate(index) => {
@@ -481,7 +483,7 @@ impl App {
                         ui.label(tr("No block matches."));
                     }
                     let mut enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    for event in ListBox::new(tr("Blocks to place"), &rows, Some(place.active)).show(ui) {
+                    for event in ListBox::new(tr("Blocks to place"), &rows, Some(place.active)).reveal_active(true).show(ui) {
                         match event {
                             ListEvent::Move(index) => place.active = index,
                             ListEvent::Activate(index) => {
@@ -492,7 +494,7 @@ impl App {
                         }
                     }
                     if let Some(error) = &place.error {
-                        ui.label(RichText::new(error.as_str()).color(ui.visuals().error_fg_color));
+                        crate::dialog::answer(ui, RichText::new(error.as_str()).color(ui.visuals().error_fg_color));
                     }
                     if enter && answer.is_none() {
                         answer = Some(true);

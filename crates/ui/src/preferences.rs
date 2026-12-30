@@ -375,6 +375,12 @@ fn trial_section(ui: &mut egui::Ui, trial: Option<&Trial>) -> Option<TrialAsk> {
     if !mistakes.is_empty() {
         ui.label(tf("Rows that don't show ({n}):", &[("n", &mistakes.len().to_string())]));
         let row = ui.text_style_height(&egui::TextStyle::Body);
+        if crate::dialog::is_tight(ui.ctx()) {
+            for mistake in &mistakes {
+                ui.add(egui::Label::new(mistake).truncate());
+            }
+            return asked;
+        }
         egui::ScrollArea::vertical().id_salt("webcraft-translation-mistakes").max_height(row * 8.0).show_rows(
             ui,
             row,
@@ -413,6 +419,9 @@ fn language_choice(ui: &mut egui::Ui, chosen: &str) -> Option<String> {
         egui::ComboBox::from_id_salt("webcraft-preferences-language")
             .selected_text(shown)
             .show_ui(ui, |ui| {
+                if crate::dialog::is_tight(ui.ctx()) {
+                    crate::narrow::for_a_finger(ui);
+                }
                 let follow = ui
                     .selectable_label(chosen == crate::i18n::AUTO, auto)
                     .tip(tr("Shows WebCraft in your system's language, or in English when WebCraft doesn't have that one yet."));

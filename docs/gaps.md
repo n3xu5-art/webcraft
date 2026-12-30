@@ -4538,12 +4538,15 @@ takes 75 of the 667 points, gets a way to close it that a screen reader can use.
 is an upstream request, not a copy. **Tests:** one kittest that opens each dialog at 320 by 568 and checks that each control is in the window or
 in a scroll area.
 
-**What was changed (WC-18b3):** all 27 dialogs use `crate::dialog::show`, with `last_row` for the buttons that answer, and `list` and `row` where a part is
+**What was changed (WC-18b3):** all 25 dialogs use `crate::dialog::show`, with `last_row` for the buttons that answer, and `list` and `row` where a part is
 different on a phone. In a window with room this is egui's own box, as before. The menus needed no upstream request: craft-ui lets an app set its sizes, and
 `crates/ui/src/sizes.json` makes the controls of the larger density 44 points high. Undo and Redo have buttons. The panes of the Code area stand one above the other. The
 note of the web build has a Close button. **Tests:** `fits_a_phone` in `crates/ui/tests/common/mod.rs` looks at a dialog at 320 by 568, at the same
 size with a keyboard of 250 points, and at 568 by 320. The tests that open each dialog call it. `crates/ui/tests/narrow.rs` has the menus, Undo and Redo and the Code area.
 **Seen in a browser** (Chromium with touch): the samples, Export, Insert, the menus, the Code area and the note. **Not tried:** a real phone.
+A separate review found that a last row of two lines grew without end, that a long list went back to its active row when the finger lifted, that a dialog
+kept its phone width in a larger window, and that the answer to a button, or the control that Tab goes to, could be out of view. These are corrected and have tests in
+`crates/ui/src/dialog.rs` and `narrow.rs`. A list now shows its active row only when that row changes, at each window size.
 **Left:** the three columns of the Backend area are narrow on a phone (§13.7 of the design keeps them so).
 
 ### WC-18b4: zoom, and handles for a finger · C · brief (2026-12-30) · after WC-18b1

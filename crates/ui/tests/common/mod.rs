@@ -713,8 +713,12 @@ pub fn fits_a_phone(harness: &mut Harness<'_, App>) {
             }
             if role == Role::Button && matches!(label.as_str(), "Cancel" | "Close" | "Back" | "No" | "Not now") {
                 answers += 1;
-                if !area.contains_rect(rect) || rect.top() < 0.0 || rect.bottom() > window.y || rect.height() < 43.5 {
-                    wrong.push(format!("{label:?} is at {rect:?}"));
+                // With each button that is in the same row.
+                for button in node.parent().map(|row| row.children().collect::<Vec<_>>()).unwrap_or_default() {
+                    let (label, rect) = (button.accesskit_node().label(), button.rect());
+                    if !area.contains_rect(rect) || rect.top() < 0.0 || rect.bottom() > window.y || rect.height() < 43.5 {
+                        wrong.push(format!("{label:?} is at {rect:?}"));
+                    }
                 }
             }
         }
