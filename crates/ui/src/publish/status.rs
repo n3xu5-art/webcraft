@@ -10,8 +10,7 @@
 //! mail and outboxes waiting against their limits, and the posts the rate limit refused (issue 69). Only version 1 is read; any other
 //! answer is said to be one WebCraft doesn't read.
 
-use egui::accesskit::Role;
-use egui::{Button, Context, EventFilter, Key, Modifiers, ScrollArea, Ui};
+use egui::{Button, Context, ScrollArea, Ui};
 use webcraft_model::HostRef;
 use webcraft_publish::{CertificateState, PageReport, Reply, Report, Request, RobotsState, ServedStatus, StatusV1, Version};
 
@@ -334,65 +333,14 @@ impl App {
         }
     }
 
-    /// The two tabs of the area. Left and Right move between them, Enter or Space chooses one.
+    /// The two tabs of the area.
     pub(super) fn publish_tabs(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        let name = tr("Publish views");
-        let mut chosen: Option<Tab> = None;
-        let mut move_focus: Option<egui::Id> = None;
-        ui.scope(|ui| {
-            ctx.accesskit_node_builder(ui.unique_id(), |node| {
-                node.set_role(Role::TabList);
-                node.set_label(name);
-            });
-            ui.horizontal(|ui| {
-                let tabs = [(Tab::Publish, tr("Publish")), (Tab::Status, tr("Status"))];
-                let mut ids = Vec::new();
-                let mut focused = None;
-                for (i, (tab, label)) in tabs.into_iter().enumerate() {
-                    let selected = self.publish.tab == tab;
-                    let response = ui.selectable_label(selected, label).tip(match tab {
-                        Tab::Publish => tr("Shows the controls for putting the site on a host."),
-                        Tab::Status => tr("Shows whether the live site is up and which version it is."),
-                    });
-                    ctx.accesskit_node_builder(response.id, |node| {
-                        node.set_role(Role::Tab);
-                        node.set_selected(selected);
-                    });
-                    if response.clicked() {
-                        chosen = Some(tab);
-                    }
-                    if response.has_focus() {
-                        focused = Some(i);
-                        // Left and Right are this tab list's, not egui's move to the next widget.
-                        ctx.memory_mut(|m| m.set_focus_lock_filter(response.id, EventFilter { horizontal_arrows: true, ..EventFilter::default() }));
-                    }
-                    ids.push((tab, response.id));
-                }
-                if let Some(i) = focused {
-                    let step = ctx.input_mut(|input| {
-                        if input.consume_key(Modifiers::NONE, Key::ArrowRight) {
-                            Some(1)
-                        } else if input.consume_key(Modifiers::NONE, Key::ArrowLeft) {
-                            Some(ids.len() - 1)
-                        } else {
-                            None
-                        }
-                    });
-                    if let Some(step) = step
-                        && let Some((tab, id)) = ids.get((i + step) % ids.len())
-                    {
-                        chosen = Some(*tab);
-                        move_focus = Some(*id);
-                    }
-                }
-            });
-        });
-        if let Some(id) = move_focus {
-            ctx.memory_mut(|m| m.request_focus(id));
-        }
-        if let Some(tab) = chosen {
-            self.publish.tab = tab;
+        let views = [
+            (Tab::Publish, tr("Publish"), tr("Shows the controls for putting the site on a host.")),
+            (Tab::Status, tr("Status"), tr("Shows whether the live site is up and which version it is.")),
+        ];
+        if let Some(opened) = crate::tabs::tabs(ui, tr("Publish views"), &views, self.publish.tab, false) {
+            self.publish.tab = opened.tab;
         }
     }
 

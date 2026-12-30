@@ -1,0 +1,395 @@
+//! The editor at a phone's size and by a finger (WC-18b1, `docs/editor.md` §13): one area at a time, the bar that opens the others, controls
+//! a finger can hit, and what a finger does on the page.
+
+mod common;
+
+use common::slice::slice_site;
+use common::{editor, focused_role, has, press, press_with};
+use egui::accesskit::Role;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, Vec2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use webcraft_edit::{Command, Document};
+use webcraft_model::{Element, Rect, Tag};
+use webcraft_ui::{App, CommandRef, Region};
+
+const PHONE: Vec2 = vec2(375.0, 667.0);
+/// The smallest window with the desktop layout, which is the desktop app's smallest too.
+const DESKTOP: Vec2 = vec2(720.0, 480.0);
+const TITLE: &str = "Plain files you own";
+const INTRO: &str = "Draw a page, get HTML & CSS that reflows.";
+const H1: [usize; 2] = [1, 0];
+
+fn at(size: Vec2) -> Harness<'static, App> {
+    let (mut harness, _log) = editor();
+    harness.set_size(size);
+    harness.state_mut().open_document(Document::new(slice_site()), None);
+    harness.run();
+    harness
+}
+
+/// The areas in the accessibility tree, in F6 order.
+fn areas(harness: &Harness<'_, App>) -> Vec<Region> {
+    Region::ALL.into_iter().filter(|r| has(harness, Role::Region, r.name())).collect()
+}
+
+/// The bar's tabs: each one's name, and whether it is the selected one.
+fn bar(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
+    let Some(bar) = harness.query_by_role_and_label(Role::TabList, "Areas") else { return Vec::new() };
+    bar.children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::Tab)
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_selected().unwrap_or(false)))
+        .collect()
+}
+
+fn run(harness: &mut Harness<'_, App>, command: &str) {
+    let ctx = harness.ctx.clone();
+    harness.state_mut().run_command(&ctx, &CommandRef::new(command));
+    harness.run();
+}
+
+fn heading(harness: &Harness<'_, App>) -> Option<(Role, String)> {
+    focused_role(harness)
+}
+
+// ---------------------------------------------------------------------------------------------
+// A finger, as eframe's web runner sends one: the pointer's events, and the touch's.
+
+/// One frame, a sixtieth of a second after the last: a touch is long or short by the clock, and the harness's own frames are a quarter
+/// of a second apart.
+fn frames(harness: &mut Harness<'_, App>, count: usize) {
+    for _ in 0..count {
+        let now = harness.ctx.input(|i| i.time);
+        harness.input_mut().time = Some(now + 1.0 / 60.0);
+        harness.step();
+    }
+    harness.input_mut().time = None;
+}
+
+fn touch(harness: &mut Harness<'_, App>, phase: TouchPhase, pos: Pos2) {
+    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let touch = Event::Touch { device_id: TouchDeviceId(0), id: TouchId(1), phase, pos, force: None };
+    // In one frame, as one browser event is.
+    let events = match phase {
+        TouchPhase::Start => vec![button(true), touch],
+        TouchPhase::Move => vec![Event::PointerMoved(pos), touch],
+        TouchPhase::End | TouchPhase::Cancel => vec![button(false), Event::PointerGone, touch],
+    };
+    harness.input_mut().events.extend(events);
+    frames(harness, 1);
+}
+
+/// A finger that goes down at `from`, stays there for `frames`, goes to `to` and lifts.
+fn swipe(harness: &mut Harness<'_, App>, from: Pos2, still: usize, to: Pos2) {
+    touch(harness, TouchPhase::Start, from);
+    frames(harness, still);
+    for step in 1..=10 {
+        touch(harness, TouchPhase::Move, from + (to - from) * (step as f32 / 10.0));
+    }
+    touch(harness, TouchPhase::End, to);
+    // The page goes on for a while after a swipe.
+    frames(harness, 120);
+    harness.run();
+}
+
+fn tap(harness: &mut Harness<'_, App>, pos: Pos2) {
+    swipe(harness, pos, 2, pos);
+}
+
+/// Longer than the time after which egui calls a touch a long one.
+const LONG: usize = 60;
+
+fn rect(harness: &Harness<'_, App>, role: Role, label: &str) -> egui::Rect {
+    harness.get_by_role_and_label(role, label).rect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The layout
+
+#[test]
+fn a_phone_shows_one_area_and_a_desktop_window_shows_them_as_before() {
+    let desktop = [Region::Pages, Region::Layers, Region::Canvas, Region::Properties, Region::Code, Region::Problems];
+    for size in [DESKTOP, vec2(1100.0, 720.0)] {
+        let harness = at(size);
+        assert_eq!(areas(&harness), desktop, "{size}");
+        assert_eq!(bar(&harness), [], "{size}: no bar");
+    }
+    // Upright, on its side, and one point less than the desktop's in each direction.
+    for size in [PHONE, vec2(844.0, 390.0), DESKTOP - vec2(1.0, 0.0), DESKTOP - vec2(0.0, 1.0)] {
+        let harness = at(size);
+        assert_eq!(areas(&harness), [Region::Canvas], "{size}: the canvas first");
+        let tabs: Vec<_> = desktop.iter().map(|r| (r.name().to_owned(), *r == Region::Canvas)).collect();
+        assert_eq!(bar(&harness), tabs, "{size}");
+        let canvas = harness.state().region_rect(Region::Canvas);
+        assert!(canvas.width() > size.x * 0.9 && canvas.height() > size.y * 0.5, "{size}: the area has the room: {canvas:?}");
+        assert!(!harness.state().region_rect(Region::Layers).is_positive(), "{size}: what doesn't show is nowhere");
+    }
+}
+
+#[test]
+fn turning_the_phone_keeps_the_area_the_selection_and_the_desktop_sizes() {
+    let mut harness = at(vec2(1100.0, 720.0));
+    let mut sizes = harness.state().area_sizes();
+    sizes.left = 320.0;
+    harness.state_mut().set_area_sizes(sizes);
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let (sizes, left) = (harness.state().area_sizes(), harness.state().region_rect(Region::Layers));
+    harness.set_size(PHONE);
+    harness.run();
+    press(&mut harness, Key::F6);
+    assert_eq!(areas(&harness), [Region::Properties], "F6 from the canvas");
+    harness.set_size(vec2(667.0, 375.0));
+    harness.run();
+    assert_eq!(areas(&harness), [Region::Properties], "the same area on its side");
+    harness.set_size(vec2(1100.0, 720.0));
+    harness.run();
+    assert_eq!(harness.state().area_sizes(), sizes);
+    assert_eq!(harness.state().region_rect(Region::Layers), left);
+    assert_eq!(harness.state().document().selection(), Some(&H1.to_vec()));
+}
+
+#[test]
+fn the_bar_opens_an_area_by_tap_and_the_keyboard_goes_to_its_heading() {
+    let mut harness = at(PHONE);
+    for area in [Region::Layers, Region::Pages, Region::Canvas] {
+        let tab = rect(&harness, Role::Tab, area.name()).center();
+        tap(&mut harness, tab);
+        assert_eq!(areas(&harness), [area]);
+        assert_eq!(bar(&harness).into_iter().filter(|t| t.1).map(|t| t.0).collect::<Vec<_>>(), [area.name()]);
+        assert_eq!(heading(&harness), Some((Role::Heading, area.name().to_owned())));
+    }
+}
+
+#[test]
+fn an_area_opens_where_it_was_left_and_not_where_another_was_scrolled_to() {
+    let mut harness = at(PHONE);
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let open = |harness: &mut Harness<'_, App>, area: Region| {
+        let tab = rect(harness, Role::Tab, area.name()).center();
+        tap(harness, tab);
+    };
+    // The first field of Properties, and the first row of the tree.
+    let field = |harness: &Harness<'_, App>| rect(harness, Role::ComboBox, "Changes apply to").top();
+    let row = |harness: &Harness<'_, App>| harness.query_all_by_role(Role::TreeItem).next().expect("a row").rect().top();
+    open(&mut harness, Region::Properties);
+    let first = field(&harness);
+    open(&mut harness, Region::Layers);
+    let top = row(&harness);
+    swipe(&mut harness, Pos2::new(200.0, 450.0), 2, Pos2::new(200.0, 250.0));
+    let left = row(&harness);
+    assert!(left < top - 40.0, "the tree scrolled: {top} to {left}");
+    open(&mut harness, Region::Properties);
+    assert_eq!(field(&harness), first);
+    open(&mut harness, Region::Layers);
+    assert_eq!(row(&harness), left);
+}
+
+#[test]
+fn along_the_bar_by_keys_the_areas_open_and_the_keyboard_stays_on_the_tabs() {
+    let mut harness = at(PHONE);
+    harness.get_by_role_and_label(Role::Tab, "Canvas").focus();
+    harness.run();
+    for (key, area) in [
+        (Key::ArrowRight, Region::Properties),
+        (Key::ArrowLeft, Region::Canvas),
+        (Key::End, Region::Problems),
+        (Key::ArrowRight, Region::Pages),
+        (Key::ArrowLeft, Region::Problems),
+        (Key::Home, Region::Pages),
+    ] {
+        press(&mut harness, key);
+        harness.run_steps(20);
+        assert_eq!(areas(&harness), [area], "{key:?}");
+        assert_eq!(focused_role(&harness), Some((Role::Tab, area.name().to_owned())), "{key:?}");
+        let (tab, bar) = (rect(&harness, Role::Tab, area.name()), harness.ctx.content_rect());
+        assert!(tab.left() >= bar.left() && tab.right() <= bar.right(), "{key:?}: the open tab is in view: {tab:?}");
+    }
+    press(&mut harness, Key::Enter);
+    assert_eq!(heading(&harness), Some((Role::Heading, "Pages".to_owned())), "Enter goes into the area");
+}
+
+#[test]
+fn f6_and_the_commands_that_go_to_an_area_show_it() {
+    let mut harness = at(PHONE);
+    for area in [Region::Properties, Region::Code, Region::Problems, Region::Pages, Region::Layers, Region::Canvas] {
+        press(&mut harness, Key::F6);
+        assert_eq!(areas(&harness), [area]);
+    }
+    press_with(&mut harness, Modifiers::SHIFT, Key::F6);
+    assert_eq!(areas(&harness), [Region::Layers]);
+    run(&mut harness, "view.backend");
+    assert_eq!(areas(&harness), [Region::Backend]);
+    run(&mut harness, "view.backend");
+    assert_eq!(areas(&harness), [Region::Canvas], "hidden again: the canvas takes its place");
+    assert!(!bar(&harness).iter().any(|t| t.0 == "Backend"));
+}
+
+#[test]
+fn a_dialog_that_closes_leaves_the_same_area_open_with_the_keyboard_in_it() {
+    let mut harness = at(PHONE);
+    run(&mut harness, "insert.search");
+    assert!(has(&harness, Role::Dialog, "Insert"));
+    press(&mut harness, Key::Enter);
+    harness.run();
+    assert!(!has(&harness, Role::Dialog, "Insert"));
+    assert_ne!(harness.state().document().revision(), 0, "it was added");
+    assert_eq!(areas(&harness), [Region::Canvas]);
+    assert_eq!(heading(&harness), Some((Role::Heading, "Canvas".to_owned())));
+}
+
+#[test]
+fn every_control_of_the_areas_is_high_enough_for_a_finger() {
+    let mut harness = at(PHONE);
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let controls = [
+        Role::Button,
+        Role::Tab,
+        Role::CheckBox,
+        Role::RadioButton,
+        Role::ComboBox,
+        Role::SpinButton,
+        Role::TextInput,
+        Role::TreeItem,
+        Role::ListBoxOption,
+    ];
+    let mut seen = 0;
+    let mut low = Vec::new();
+    for area in [Region::Pages, Region::Layers, Region::Canvas, Region::Properties, Region::Problems] {
+        let open = harness.get_by_role_and_label(Role::Tab, area.name());
+        open.click_accesskit();
+        harness.run();
+        harness.run_steps(4);
+        assert_eq!(areas(&harness), [area]);
+        for node in harness.root().children_recursive() {
+            let role = node.accesskit_node().role();
+            // The page's own elements are as high as the page has them; the menu bar is craft-ui's (WC-18b3).
+            let on_the_page = area == Region::Canvas
+                && !matches!(role, Role::Tab | Role::SpinButton)
+                && node.accesskit_node().label().is_none_or(|l| l != "Smallest");
+            let Some(bounds) = node.accesskit_node().raw_bounds() else { continue };
+            // Nothing of it shows: it is scrolled away.
+            if !controls.contains(&role) || on_the_page || bounds.y1 <= bounds.y0 {
+                continue;
+            }
+            seen += 1;
+            // craft-ui's own drop-down has no size for a finger: its larger density is over the 24 of WCAG 2.2 AA (2.5.8).
+            let least = if role == Role::ComboBox { 30.0 } else { 44.0 };
+            if bounds.y1 - bounds.y0 < least - 0.5 {
+                low.push(format!("{area:?}: {role:?} {:?} {}", node.accesskit_node().label(), bounds.y1 - bounds.y0));
+            }
+        }
+    }
+    assert!(seen > 30, "{seen}");
+    assert_eq!(low, Vec::<String>::new());
+}
+
+#[test]
+fn the_tour_shows_above_the_area() {
+    let mut harness = at(PHONE);
+    run(&mut harness, "help.tour");
+    harness.run_steps(4);
+    let (tour, canvas) = (rect(&harness, Role::Heading, "Tour"), harness.state().region_rect(harness.state().focused_region().unwrap()));
+    assert!(tour.bottom() <= canvas.top(), "{tour:?} {canvas:?}");
+    assert!(canvas.height() > PHONE.y * 0.3, "{canvas:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// A finger on the page
+
+/// Where the page is: its top on the screen, which goes up as it scrolls.
+fn page_top(harness: &Harness<'_, App>) -> f32 {
+    rect(harness, Role::Group, "Page at 375 px").top()
+}
+
+#[test]
+fn a_tap_selects_and_a_finger_that_drags_scrolls_the_page_and_changes_nothing() {
+    let mut harness = at(vec2(375.0, 500.0));
+    let title = rect(&harness, Role::Heading, TITLE).center();
+    tap(&mut harness, title);
+    assert_eq!(harness.state().document().selection(), Some(&H1.to_vec()));
+    let (top, title) = (page_top(&harness), rect(&harness, Role::Heading, TITLE).center());
+    // It begins on the selected element, which a mouse would move.
+    swipe(&mut harness, title, 2, title - vec2(0.0, 100.0));
+    assert!(page_top(&harness) < top - 60.0, "it went up: {top} to {}", page_top(&harness));
+    let up = page_top(&harness);
+    swipe(&mut harness, Pos2::new(180.0, 250.0), 2, Pos2::new(180.0, 330.0));
+    assert!(page_top(&harness) > up + 40.0, "and back down");
+    assert_eq!(harness.state().document().revision(), 0, "nothing in the site changed");
+    assert_eq!(harness.state().document().selection(), Some(&H1.to_vec()), "nor what is selected");
+}
+
+#[test]
+fn a_long_touch_then_a_drag_moves_the_selected_element_at_every_window_size() {
+    for size in [PHONE, vec2(1100.0, 1200.0)] {
+        let mut harness = at(size);
+        harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+        harness.run();
+        let before = harness.state().document().site().clone();
+        let from = rect(&harness, Role::Heading, TITLE).center();
+        let intro = rect(&harness, Role::Paragraph, INTRO);
+        swipe(&mut harness, from, LONG, Pos2::new(from.x, intro.bottom() - 3.0));
+        assert_eq!(harness.state().status(), "Moved.", "{size}");
+        assert_eq!(harness.state().document().selection(), Some(&vec![1, 1]), "{size}");
+        assert_eq!(harness.state().document().revision(), 1, "{size}: one command");
+        press_with(&mut harness, Modifiers::CTRL, Key::Z);
+        assert_eq!(harness.state().document().site(), &before, "{size}: one undo");
+    }
+}
+
+#[test]
+fn a_long_touch_with_nothing_to_move_scrolls_and_one_that_lifts_changes_nothing() {
+    let mut harness = at(vec2(375.0, 500.0));
+    let title = rect(&harness, Role::Heading, TITLE).center();
+    let top = page_top(&harness);
+    swipe(&mut harness, title, LONG, title - vec2(0.0, 100.0));
+    assert!(page_top(&harness) < top - 60.0, "nothing is selected, so it scrolls");
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let title = rect(&harness, Role::Heading, TITLE).center();
+    swipe(&mut harness, title, LONG, title);
+    assert_eq!(harness.state().document().revision(), 0);
+    assert_eq!(harness.state().document().selection(), Some(&H1.to_vec()));
+}
+
+#[test]
+fn a_long_touch_then_a_drag_draws_a_box_in_a_drawing() {
+    let mut site = slice_site();
+    site.pages[0].body = vec![Element::new(Tag::Div, "Area")];
+    let mut doc = Document::new(site);
+    doc.apply(Command::Unlayout { path: vec![0], rects: Vec::new() }).unwrap();
+    doc.apply(Command::Draw { parent: vec![0], rect: Rect { x: 0.0, y: 0.0, w: 300.0, h: 100.0 } }).unwrap();
+    doc.select(Some(vec![0])).unwrap();
+    let mut harness = at(PHONE);
+    harness.state_mut().open_document(doc, None);
+    harness.run();
+    let page = rect(&harness, Role::Group, "Page at 375 px");
+    let boxes = |h: &Harness<'_, App>| h.state().document().site().pages[0].body[0].children.len();
+    // Beside the box there is, in the part of the drawing with nothing in it.
+    let from = Pos2::new(page.right() - 50.0, page.top() + 5.0);
+    swipe(&mut harness, from, 2, from + vec2(30.0, 60.0));
+    assert_eq!(boxes(&harness), 1, "at once: it scrolls");
+    swipe(&mut harness, from, LONG, from + vec2(30.0, 60.0));
+    assert_eq!(boxes(&harness), 2);
+}
+
+#[test]
+fn a_mouse_moves_the_selected_element_at_once_on_a_phone_sized_window_too() {
+    let mut harness = at(PHONE);
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let from = rect(&harness, Role::Heading, TITLE).center();
+    let to = Pos2::new(from.x, rect(&harness, Role::Paragraph, INTRO).bottom() - 3.0);
+    harness.hover_at(from);
+    harness.drag_at(from);
+    harness.run();
+    for step in 1..=6 {
+        harness.hover_at(from + (to - from) * (step as f32 / 6.0));
+        harness.run();
+    }
+    harness.drop_at(to);
+    harness.run();
+    assert_eq!(harness.state().status(), "Moved.");
+}

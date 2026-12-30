@@ -5,6 +5,11 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**WebCraft on a phone.** When the window is as small as a phone, WebCraft shows one area at a time and gives it the full window. A bar at the bottom opens the others: Pages, Layers, Canvas, Properties, and each area
+that you turn on in View. Buttons, fields and rows are large enough for a finger. On the canvas, tap to select, tap two times to edit a text, and drag to scroll. To move the selected element, press it for about one
+second and then drag. This is for the browser version, and it is the first of five steps: dialogs, menus, zoom and work with the phone keyboard come next. Nothing changes in a window of 720 by 480 or larger, except that
+a finger on a touch screen now scrolls the page there too.
+
 **Sign-in and sign-up on your own pages.** Insert has two new widgets, **Sign in** and **Make an account**. The server draws them on your page, with no script. **Make an account** shows the recovery code one time. If a person makes a
 mistake, the form comes back with all the problems and with the text that the person typed. A password never comes back. Properties shows what each part protects and what it does not protect. A person who
 controls the server can read a password when a person types it. You need this version or a later version to open a site that has one of these widgets.

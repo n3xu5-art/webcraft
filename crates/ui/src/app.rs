@@ -126,7 +126,10 @@ pub struct App {
     pub(crate) pending: Vec<(Ask, Pending)>,
     pub(crate) focus: Option<Region>,
     pub(crate) pending_focus: Option<Region>,
-    rects: [egui::Rect; 10],
+    pub(crate) rects: [egui::Rect; 10],
+    /// The window is a phone's size, so one area shows at a time (`narrow`), and the tab its bar has scrolled to.
+    pub(crate) narrow: bool,
+    pub(crate) bar_at: Option<Region>,
     show_code: bool,
     show_problems: bool,
     pub(crate) show_notes: bool,
@@ -265,6 +268,8 @@ impl App {
             focus: None,
             pending_focus: None,
             rects: [egui::Rect::NOTHING; 10],
+            narrow: false,
+            bar_at: None,
             show_code: true,
             show_problems: true,
             show_notes: false,
@@ -488,7 +493,7 @@ impl App {
         self.rects[region.index()]
     }
 
-    fn visible(&self, region: Region) -> bool {
+    pub(crate) fn visible(&self, region: Region) -> bool {
         match region {
             // Simple mode shows the pages, the canvas, the words and pictures, the notes and publishing, and nothing else.
             Region::Layers | Region::Code | Region::Problems | Region::Files | Region::Backend if self.simple => false,
@@ -1192,6 +1197,7 @@ impl App {
             egui::Theme::Dark => craft_theme::Mode::Dark,
             egui::Theme::Light => craft_theme::Mode::Light,
         };
+        let density = if self.narrow { craft_theme::Size::Comfortable } else { craft_theme::Size::Compact };
         let held = std::mem::replace(&mut self.menu_holds_keys, craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx));
         let fired = &mut self.fired;
         let picked = &mut self.picked;
@@ -1203,7 +1209,7 @@ impl App {
             // While the menu bar has the keyboard the app's shortcuts wait, as they did before the runtime.
             let fired_now = output.fired.into_iter().chain(declined).filter(|f| !(held && f.source == FireSource::Key));
             fired.extend(fired_now.filter(|f| f.phase == FirePhase::Press).map(|f| f.command));
-            FrameInput::new(RootEnv::default().mode(mode)).commands(commands)
+            FrameInput::new(RootEnv::default().mode(mode).density(density)).commands(commands)
         });
     }
 
@@ -1228,6 +1234,7 @@ impl App {
     /// and menus asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.narrow = crate::narrow::is_narrow(ui.max_rect().size());
         let said = self.status.clone();
         self.begin_frame(&ctx);
         if let Some((text, how)) = self.pasted.take() {
@@ -1307,7 +1314,46 @@ impl App {
         if self.simple {
             egui::Panel::top("webcraft-simple").show(ui, |ui| self.simple_line(ui));
         }
+        if self.narrow {
+            egui::Panel::bottom("webcraft-area-bar").show(ui, |ui| self.area_bar(ui));
+        }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
+        if self.narrow {
+            self.narrow_area(ui);
+        } else {
+            self.wide_areas(ui);
+        }
+        self.image_modal(&ctx);
+        self.page_modal(&ctx);
+        self.backend_modal(&ctx);
+        self.flow_modal(&ctx);
+        self.site_modal(&ctx);
+        self.box_modal(&ctx);
+        self.layout_modal(&ctx);
+        self.island_modal(&ctx);
+        self.widget_modal(&ctx);
+        self.insert_modal(&ctx);
+        self.samples_modal(&ctx);
+        self.third_party_modal(&ctx);
+        self.remove_code_modal(&ctx);
+        self.discard_modal(&ctx);
+        self.preferences_modal(&ctx);
+        self.agents_question_modal(&ctx);
+        self.tour_offer_modal(&ctx);
+        self.export_modal(&ctx);
+        self.hand_over_modal(&ctx);
+        self.take_back_modal(&ctx);
+        self.picture_modal(&ctx);
+        self.publish_modals(&ctx);
+        self.publish_poll(&ctx);
+        self.tour_watch(&ctx);
+        self.announce_selection(&said);
+        self.keep_tab_in_dialog(&ctx);
+        self.window_escape(&ctx);
+    }
+
+    /// The desktop layout (`docs/editor.md` §4): every area that is on, side by side.
+    fn wide_areas(&mut self, ui: &mut Ui) {
         if (self.show_code && !self.simple)
             || (self.show_problems && !self.simple)
             || self.show_notes
@@ -1342,33 +1388,6 @@ impl App {
             .size_range(Area::Right.range().0..=Area::Right.range().1)
             .show(ui, |ui| self.region(ui, Region::Properties));
         egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Canvas));
-        self.image_modal(&ctx);
-        self.page_modal(&ctx);
-        self.backend_modal(&ctx);
-        self.flow_modal(&ctx);
-        self.site_modal(&ctx);
-        self.box_modal(&ctx);
-        self.layout_modal(&ctx);
-        self.island_modal(&ctx);
-        self.widget_modal(&ctx);
-        self.insert_modal(&ctx);
-        self.samples_modal(&ctx);
-        self.third_party_modal(&ctx);
-        self.remove_code_modal(&ctx);
-        self.discard_modal(&ctx);
-        self.preferences_modal(&ctx);
-        self.agents_question_modal(&ctx);
-        self.tour_offer_modal(&ctx);
-        self.export_modal(&ctx);
-        self.hand_over_modal(&ctx);
-        self.take_back_modal(&ctx);
-        self.picture_modal(&ctx);
-        self.publish_modals(&ctx);
-        self.publish_poll(&ctx);
-        self.tour_watch(&ctx);
-        self.announce_selection(&said);
-        self.keep_tab_in_dialog(&ctx);
-        self.window_escape(&ctx);
     }
 
     /// Keeps Tab inside an open dialog. The runtime moves the keyboard over the app's widgets in order and an egui modal
@@ -1627,7 +1646,7 @@ impl App {
 
     /// One area: a region for assistive technology, its heading (which F6 focuses) and its
     /// contents.
-    fn region(&mut self, ui: &mut Ui, region: Region) {
+    pub(crate) fn region(&mut self, ui: &mut Ui, region: Region) {
         let name = region.name();
         ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
             node.set_role(Role::Region);

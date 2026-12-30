@@ -4491,7 +4491,7 @@ package builds with the `web` profile and Wasm-opt is on, `data-wasm-opt="z"`.) 
 The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Five parts, in this sequence. Each one is
 complete alone. The desktop layout (720 by 480 points or more) does not change in any of them.
 
-### WC-18b1: one area at a time, and a finger that scrolls · C · brief (2026-12-30)
+### WC-18b1: one area at a time, and a finger that scrolls · C · **done** (2026-12-30)
 `docs/editor.md` §13.1, §13.2, §13.3 (tap, drag, press then drag), §13.5 and §13.6.
 1. `App::ui` draws the narrow layout when the window is less than 720 points wide or less than 480 points high: the menus, the one area that has the
    keyboard (the canvas at the start), the status line and the area bar. The sizes of the desktop areas stay as they were.
@@ -4502,6 +4502,16 @@ complete alone. The desktop layout (720 by 480 points or more) does not change i
 command that opens an area; the sizes of the controls; the round trip narrow, wide, narrow; a finger drag scrolls and changes nothing in the
 site; a long touch and a drag moves the element; a mouse drag moves it as before. **Done when:** the gate passes, and pictures of the web build at phone width are in the PR.
 
+**What was changed (WC-18b1):** `crates/ui/src/narrow.rs` has the limits, the sizes for a finger, the area bar and the one area. The rows of tabs of
+the bar and of the Publish area are one function now (`tabs.rs`). `App::ui` draws `narrow_area` or `wide_areas`; the second one is the old code, moved.
+On the canvas, a drag with a finger goes to the scroll area of egui, so the page continues to move after the finger lifts. A long touch starts what
+a drag with the mouse starts. A defect is corrected on the way: a browser sends "the pointer is gone" together with the end of a touch, so an
+element or a box that a finger moved went back to its old place. Tests: `crates/ui/tests/narrow.rs`.
+**Seen in a browser** (Chromium with touch, 375 by 667 and 844 by 390): open a sample, select, scroll, move with a long touch, edit a text with
+two taps, and all of the areas. **Not tried:** a real phone, and a phone keyboard.
+**Left:** a drop-down and a menu row are 30 points high (WC-18b3). A long touch near the edge of the page does not scroll it (WC-18b4). The rows in dialogs are
+low (WC-18b3). The two panes of the Code area stand side by side, which is narrow on a phone (WC-18b3).
+
 ### WC-18b2: text with the phone keyboard · C · brief (2026-12-30) · after WC-18b1
 `docs/editor.md` §13.4. Done and Cancel above the page while a text is open on the canvas; the edited line scrolls to the visible part;
 the web build knows the height of the phone keyboard (`visualViewport`, and `interactive-widget` in `index.html`) and the height limit of the narrow
@@ -4510,13 +4520,14 @@ keyboard cannot prove this part, so it also needs a try on a real Android phone 
 
 ### WC-18b3: dialogs and menus on a phone · C · brief (2026-12-30) · after WC-18b1
 `docs/editor.md` §13.2 and §13.5. Each dialog fits in 320 by 568 points: its contents scroll, its fields are not wider than the window, and its buttons
-stay visible. The rows of the menus are 44 points high in the narrow layout; the menu bar is craft-libs' own (`craft-ui`), so a missing setting
+stay visible. Undo and Redo are one tap away, not two. The panes of the Code area stand one above the other. The note above the web build, which
+takes 75 of the 667 points, gets a way to close it that a screen reader can use. The rows of the menus are 44 points high in the narrow layout; the menu bar is craft-libs' own (`craft-ui`), so a missing setting
 is an upstream request, not a copy. **Tests:** one kittest that opens each dialog at 320 by 568 and checks that each control is in the window or
 in a scroll area.
 
 ### WC-18b4: zoom, and handles for a finger · C · brief (2026-12-30) · after WC-18b1
 `docs/editor.md` §13.3 and §13.5. Pinch and two fingers on the canvas; Zoom in, Zoom out and Fit in the toolbar; the page scrolls in the two directions
-when it is zoomed; a size handle accepts a finger in an area of 44 points, and the nearer handle takes it. Zoom is not in the file and does not
+when it is zoomed, and also when an element is moved to its edge; a size handle accepts a finger in an area of 44 points, and the nearer handle takes it. Zoom is not in the file and does not
 change the width of the page. **Tests:** kittests with two touches; a zoomed page selects the correct element; each zoom command without a gesture.
 
 ### WC-18b5: a run on real phones · a person · after WC-18b1 to WC-18b4

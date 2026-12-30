@@ -18,7 +18,7 @@ pub struct PagesState {
     /// The question that adds or renames a page, while it is open.
     pub(crate) dialog: Option<PageDialog>,
     /// Give the list the keyboard this frame.
-    focus: bool,
+    pub(crate) focus: bool,
     /// The document and page the list last scrolled to.
     seen: Option<(u64, usize)>,
 }

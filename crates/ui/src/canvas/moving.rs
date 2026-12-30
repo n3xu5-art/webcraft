@@ -223,11 +223,12 @@ pub(super) fn drop_target(body: &[Element], items: &[Item], moving: &[usize], at
 }
 
 impl App {
-    /// Starts, follows and ends a drag of the selected flow element, with the pointer on `surface`. A drag of a drawn box is the
+    /// Starts (when a drag has `began`), follows and ends a drag of the selected flow element, with the pointer on `surface`. A drag of a drawn box is the
     /// drawing's (`drawing.rs`), not this.
-    pub(super) fn flow_drag(&mut self, ui: &Ui, page: &Page, surface: &Response, page_rect: Rect, scale: f32, acts: &mut Vec<Act>) {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn flow_drag(&mut self, ui: &Ui, page: &Page, surface: &Response, began: bool, page_rect: Rect, scale: f32, acts: &mut Vec<Act>) {
         let to_css = |p: Pos2| ((f64::from(p.x - page_rect.min.x)) / f64::from(scale), (f64::from(p.y - page_rect.min.y)) / f64::from(scale));
-        if surface.drag_started()
+        if began
             && self.canvas.gesture.is_none()
             && self.canvas.editing.is_none()
             && let Some(origin) = ui.input(|i| i.pointer.press_origin())
@@ -248,7 +249,7 @@ impl App {
                 None => tr("Dragging. Let go to drop it, Escape cancels. Without a pointer: Alt with the arrow keys.").to_owned(),
             };
         }
-        let now = ui.input(|i| i.pointer.latest_pos());
+        let now = self.canvas.pointer;
         let Some(moving) = self.canvas.moving.as_mut() else { return };
         let Some(body) = self.doc.open_page().map(|p| &p.body) else {
             self.canvas.moving = None;
@@ -315,10 +316,12 @@ impl App {
         let Some(moving) = self.canvas.moving.as_ref() else { return };
         let accent = accent(ui);
         let at = |x: f64, y: f64| page_rect.min + vec2(x as f32 * scale, y as f32 * scale);
+        // Below the pointer, or above a finger, which covers what is under it.
+        let beside = if ui.input(|i| i.any_touches()) { vec2(-20.0, -56.0) } else { vec2(12.0, 12.0) };
         if moving.locked {
             if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
                 let text = format!("{} ({})", moving.label, tr("locked"));
-                tag_chip(ui, painter, pos + vec2(12.0, 12.0), &text, Color32::from_gray(90));
+                tag_chip(ui, painter, pos + beside, &text, Color32::from_gray(90));
             }
             return;
         }
@@ -337,7 +340,7 @@ impl App {
         if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
             let text = if moving.target.is_some() { moving.label.clone() } else { format!("{} ({})", moving.label, tr("can't drop here")) };
             let colour = if moving.target.is_some() { accent } else { Color32::from_gray(90) };
-            tag_chip(ui, painter, pos + vec2(12.0, 12.0), &text, colour);
+            tag_chip(ui, painter, pos + beside, &text, colour);
         }
     }
 

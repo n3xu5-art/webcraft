@@ -20,6 +20,10 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // A new site from a sample (WC-38h1).
     ("file.new_from_sample", "command id"),
     ("webcraft-samples-dialog", "egui id"),
+    ("webcraft-area-bar", "egui id"),
+    ("webcraft-canvas-toolbar", "egui id"),
+    ("webcraft-tour-above", "egui id"),
+    ("area", "egui id: what a scroll area calls its background"),
     ("what", "a placeholder's name in a sentence"),
     // Pages that show data (WC-28c).
     ("collection/shown-to", "an egui id key"),

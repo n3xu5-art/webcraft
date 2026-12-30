@@ -266,7 +266,7 @@ recorded in `docs/feature-names.md` in the brief that first shows it.
 
 ## 13. A phone, and a finger (WC-18b)
 
-**State:** designed 2026-12-30. The web build (WC-18a1, WC-18a2) is complete, so this work can start. The parts are WC-18b1 to WC-18b5 in
+**State:** designed 2026-12-30; WC-18b1 is built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
 `docs/gaps.md`. Nova is not available for each choice, so this section gives the default for each one. §13.9 lists the choices that Nova
 may want to change.
 
@@ -361,7 +361,9 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
 
 - In the narrow layout each control is **44 points** high or more: tabs, buttons, fields, rows of a list and rows of the layer tree. The minimum of WCAG 2.2 AA is
   24 by 24 CSS px (2.5.8). 44 is the AAA value (2.5.5), and phone makers recommend 44 to 48.
-- The values come from the spacing of the style, in one place, not from each control.
+- The values come from the spacing of the style, in one place, not from each control (`crates/ui/src/narrow.rs`).
+- **Two exceptions:** a drop-down and a row of a menu come from craft-ui, which has two densities and no size for a finger. The narrow layout uses
+  the larger density: 30 points. This is more than the AA minimum. 44 points needs a change in craft-libs (WC-18b3).
 - A size handle on the canvas is drawn 8 points thick, as now. For a finger, the area that accepts the touch is 44 points. Where two of
   these areas are on the same place, the nearer handle takes the touch.
 - The size comes from the narrow layout and not from the touch, for the reason in §13.1. In a wide window with a touch screen the controls
