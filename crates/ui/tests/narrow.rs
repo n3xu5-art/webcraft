@@ -1208,9 +1208,15 @@ fn two_taps_on_a_wide_text_of_a_zoomed_page_edit_that_text() {
     let title = rect(&harness, Role::Heading, TITLE);
     let window = shown(&harness, Region::Canvas);
     assert!(title.width() > window.width());
-    let before = page(&harness);
-    two_taps(&mut harness, title.intersect(window).center());
-    assert_eq!(page(&harness).left(), before.left(), "the page stays where it was tapped");
+    // With the start of the text out of view, above the canvas and at its side.
+    let fingers = [window.center() - vec2(40.0, 0.0), window.center() + vec2(40.0, 0.0)];
+    two_fingers(&mut harness, fingers, fingers.map(|p| p - vec2(40.0, 60.0)));
+    let (before, title) = (page(&harness), rect(&harness, Role::Heading, TITLE));
+    let at = Pos2::new(window.center().x, title.bottom() - 10.0);
+    tap(&mut harness, at);
+    assert_eq!(harness.state().document().selection(), Some(&H1.to_vec()));
+    assert_eq!(page(&harness), before, "the page stays where it was tapped");
+    two_taps(&mut harness, at);
     assert!(has(&harness, Role::Button, "Done"), "{}", harness.state().status());
 }
 

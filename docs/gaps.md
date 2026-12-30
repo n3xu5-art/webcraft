@@ -4563,6 +4563,8 @@ dropped the element, and a zoom that started on a handle changed the size. All a
 ### WC-18b5: a run on real phones · a person · after WC-18b1 to WC-18b4
 A person who did not build it opens the web build on an Android phone and on an iPhone, does the tour, and writes
 down each problem in `docs/dogfood/`. This part needs a person and two phones. No emulator can do it.
+Look also at these: two taps on a slow phone (egui measures their time when it draws, so a slow phone can miss the second one), a palm that touches the
+screen while a finger moves an element, and a zoom that starts at the edge of the screen.
 
 ### WC-21: first run asks whether an AI agent may use WebCraft · any · brief (C, 2026-12-03) · issue #4
 

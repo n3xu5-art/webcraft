@@ -951,15 +951,14 @@ impl App {
         if began || (surface.clicked() && !busy) {
             surface.request_focus();
         }
+        let mut tapped = None;
         if surface.clicked()
             && self.canvas.pinch.is_none()
             && let Some(pos) = surface.interact_pointer_pos()
         {
             let under = deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone());
-            if by_finger(ui) {
-                // It shows where it was tapped. A page that moves would put something else under a second tap.
-                self.canvas.revealed = under.clone();
-            }
+            // It shows where it was tapped. A page that moves would put something else under a second tap.
+            tapped = by_finger(ui).then(|| under.clone());
             acts.push(Act::Select(under));
         }
         if surface.double_clicked()
@@ -1090,7 +1089,7 @@ impl App {
         if let Some(rubber) = rubber {
             painter.rect_stroke(rubber, 0.0, Stroke::new(1.5, accent), StrokeKind::Inside);
         }
-        self.canvas.revealed = selection.cloned();
+        self.canvas.revealed = tapped.unwrap_or_else(|| selection.cloned());
         if focused {
             painter.rect_stroke(page_rect.expand(3.0), 0.0, Stroke::new(2.0, accent), StrokeKind::Outside);
         }

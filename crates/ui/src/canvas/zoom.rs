@@ -5,7 +5,7 @@ use egui::{Pos2, Rect, Ui, Vec2, vec2};
 
 use super::{App, HANDLE, Sizing};
 use crate::tips::Tip;
-use crate::tr;
+use crate::{tf, tr};
 
 /// The smallest and the largest scale, where the page that fits isn't smaller.
 const LEAST: f32 = 0.25;
@@ -113,7 +113,7 @@ impl App {
             self.canvas.scroll_to = Some(view.offset_for(scale.unwrap_or(fit), view.point_at(middle), middle));
         }
         self.canvas.zoom = scale;
-        self.status = format!("{} {} {}", tr("The page is shown at"), (scale.unwrap_or(fit) * 100.0).round(), tr("%"));
+        self.status = tf("The page is shown at {size} %", &[("size", &(scale.unwrap_or(fit) * 100.0).round().to_string())]);
         ui.ctx().request_repaint();
     }
 

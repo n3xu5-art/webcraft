@@ -85,7 +85,7 @@ pub fn start() {
                         let _ = host.post_ready(env!("CARGO_PKG_VERSION"), false);
                     }
                     let keyboard = Keyboard::watch(cc.egui_ctx.clone());
-                    Ok(Box::new(Shell { app, state, host: shell_host, prefs, keyboard }))
+                    Ok(Box::new(Shell { app, state, host: shell_host, prefs, keyboard, touches: Touches::default() }))
                 }),
             )
             .await;

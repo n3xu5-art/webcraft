@@ -365,8 +365,8 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
   limits, because a button that becomes grey loses the keyboard.
 - Two fingers that only move the page do not zoom it. If the scale is less than 3 percent away from Fit, it is Fit.
 - A second finger does nothing while the first one moves or draws an element, or drags a handle. When one of two fingers lifts, the other one does
-  nothing until it lifts too, so the end of a zoom does not select or scroll. A browser tells egui of a press and a release for each finger. The web build
-  takes out those of the second finger (`apps/webcraft-web/src/touches.rs`).
+  nothing until it lifts too, so the end of a zoom does not select or scroll. In a browser, eframe tells egui of a press and a release for each finger. The web
+  build takes out those of the second finger (`apps/webcraft-web/src/touches.rs`).
 - When a finger moved an element or a box near the edge of the canvas, the page scrolls below it, as far as the page goes.
 - A tap on the page does not scroll it. If it did, the second tap of two could be on another element.
 
