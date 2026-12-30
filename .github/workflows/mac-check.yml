@@ -1,0 +1,46 @@
+name: Mac check
+
+# Opens the Mac download of a Release run on Apple silicon. The Release workflow starts this and reads the result
+# (packaging/macos/check-apple-silicon.sh). It is a run of its own because GitHub sometimes has no Apple silicon Mac free: after 15 minutes it gives
+# the job up and marks the whole run as failed, `continue-on-error` or not (tried 2026-12-30). Here that costs one small run, which the
+# Release run can ask for again.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The Release run that built the download"
+        type: string
+        required: true
+      sha:
+        description: "The commit it was built from"
+        type: string
+        required: true
+
+run-name: "Mac check for Release run ${{ inputs.run }}"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  open:
+    name: Open macos on macos-15
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-macos
+          path: download
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: packaging/macos/check.sh download pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: picture-macos-macos-15
+          path: pictures/*
