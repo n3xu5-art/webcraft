@@ -1,0 +1,16 @@
+# Temporary: does continue-on-error keep a run green when GitHub never finds a Mac? Not for main.
+name: Mac try
+on: { push: { branches: [nightly-second-try], paths: [.github/workflows/mac-try.yml] } }
+permissions: {}
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    runs-on: macos-15
+    continue-on-error: true
+    timeout-minutes: 2
+    steps: [{ run: uname -m }]
+  after:
+    needs: mac
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps: [{ run: 'echo "mac: ${{ needs.mac.result }}"' }]
