@@ -19,9 +19,11 @@ pub struct Sent<'a> {
     pub page: Option<&'a str>,
     /// What was typed the last time, by the names of the fields.
     pub typed: Option<&'a HashMap<String, String>>,
+    /// The name of whoever is signed in, for a form about their account.
+    pub who: Option<&'a str>,
     /// Who may make an account.
     pub sign_up: SignUp,
-    /// The address of the form of this name: `sign-in`, `sign-up` or `recover`.
+    /// The address of the form of this name, which is a part's ([`webcraft_model::ServedPart::id`]).
     pub leads: &'a (dyn Fn(&str) -> String + Sync),
 }
 
@@ -42,6 +44,19 @@ impl Sent<'_> {
         Block::Form(Form { id: id.to_owned(), action: format!("{TO}{id}"), hidden, note: note.map(str::to_owned), fields, button: button.to_owned() })
     }
 
+    /// A link to the form `to`, unless it stands on this very page.
+    fn way(&self, to: &str, words: &str) -> Option<(String, String)> {
+        let address = (self.leads)(to);
+        let here =
+            self.page.is_some_and(|p| address.split('?').next().and_then(|a| a.strip_prefix('/')).and_then(|a| a.strip_suffix(".html")) == Some(p));
+        (!here).then(|| (address, words.to_owned()))
+    }
+
+    /// The name of whoever is signed in, to read and not to change: a password manager keeps the new password under it.
+    fn whose(&self) -> Vec<Field> {
+        self.who.map(|who| Field::text("name", "Name", "username", who).fixed()).into_iter().collect()
+    }
+
     /// The links under a form: to the other things a person may have come for.
     fn links(&self, but: &str) -> Block {
         let make = match self.sign_up {
@@ -49,7 +64,7 @@ impl Sent<'_> {
             SignUp::Invite | SignUp::Closed => "Make an account with a code",
         };
         let all = [("sign-in", "Sign in"), ("sign-up", make), ("recover", "I lost my password")];
-        let mut out: Vec<_> = all.into_iter().filter(|(to, _)| *to != but).map(|(to, words)| ((self.leads)(to), words.to_owned())).collect();
+        let mut out: Vec<_> = all.into_iter().filter(|(to, _)| *to != but).filter_map(|(to, words)| self.way(to, words)).collect();
         if self.page.is_none() {
             out.push(back());
         }
@@ -60,6 +75,9 @@ impl Sent<'_> {
 fn back() -> (String, String) {
     ("/".to_owned(), "Back to the site".to_owned())
 }
+
+/// What someone is told who signs in with another provider, where a part is about a password.
+pub const ELSEWHERE: &str = "You sign in through another service, so this site has no password of yours.";
 
 const PASSWORD_HINT: &str = "At least 12 characters. A few words in a row are easy to remember.";
 const CODE_HINT: &str = "Capital or small letters, with or without the hyphens.";
@@ -94,24 +112,37 @@ pub fn recover(sent: &Sent<'_>, note: Option<&str>, wrong: &Wrong) -> Vec<Block>
 }
 
 pub fn password(sent: &Sent<'_>, note: Option<&str>, wrong: &Wrong) -> Vec<Block> {
-    let fields = vec![
+    let words = "You get a new recovery code with the new password, and every other place where you are signed in is signed out.";
+    let mut fields = sent.whose();
+    fields.extend([
         Field::password("current", "Your password now", "current-password"),
         Field::password("password", "A new password", "new-password").hint(PASSWORD_HINT),
         Field::password("again", "The new password again", "new-password"),
-    ];
-    vec![sent.form("password", note, fields, wrong, "Change it"), Block::Links(vec![back()])]
+    ]);
+    let mut links: Vec<_> = sent.way("recovery-code", "Make a new recovery code only").into_iter().collect();
+    links.extend(sent.page.is_none().then(back));
+    vec![Block::Say(words.to_owned()), sent.form("password", note, fields, wrong, "Change it"), Block::Links(links)]
 }
 
-/// What shows the recovery code of an account at `site`, once, on the way to `next`.
-pub fn code(site: &str, code: &str, next: &str) -> Vec<Block> {
+pub fn recovery_code(sent: &Sent<'_>, note: Option<&str>, wrong: &Wrong) -> Vec<Block> {
+    let words = "Lost your recovery code, or did someone see it? Make a new one. The old one stops working at once, and the new one is shown once.";
+    let mut fields = sent.whose();
+    fields.push(Field::password("current", "Your password", "current-password"));
+    let mut links: Vec<_> = sent.way("password", "Change your password").into_iter().collect();
+    links.extend(sent.page.is_none().then(back));
+    vec![Block::Say(words.to_owned()), sent.form("recovery-code", note, fields, wrong, "Make a new code"), Block::Links(links)]
+}
+
+/// What shows the recovery code of the account `name` at `site`, once, on the way to `next`.
+pub fn code(site: &str, name: &str, code: &str, next: &str) -> Vec<Block> {
     let words = "Write it down or keep it in a password manager. It is shown only now. With it you can set a new password if you forget yours; \
                  without both, the account can't be got back.";
     vec![
         Block::Code(Code {
             id: "recovery-code".to_owned(),
-            label: "Your recovery code".to_owned(),
+            label: format!("The recovery code of {name}"),
             code: code.to_owned(),
-            about: format!("Recovery code for your account at {site}:"),
+            about: format!("Recovery code of {name} at {site}:"),
             file: "recovery-code.txt".to_owned(),
         }),
         Block::Say(words.to_owned()),

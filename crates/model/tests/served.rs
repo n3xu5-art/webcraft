@@ -81,7 +81,11 @@ fn a_part_stands_once_on_a_page_and_never_among_rows() {
 fn a_page_where_people_sign_in_is_for_anyone() {
     for part in ServedPart::ALL {
         let members = site(vec![page("index", Access::SignedIn, vec![served(part)])]);
-        assert!(refused(&members).contains("whom nobody could join"), "{}", refused(&members));
+        if part.is_before_sign_in() {
+            assert!(refused(&members).contains("whom nobody could join"), "{}", refused(&members));
+        } else {
+            backend_ok(&members).expect("it is for someone who is signed in");
+        }
     }
 }
 

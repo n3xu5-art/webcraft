@@ -1,0 +1,17 @@
+{
+  "id": "recover",
+  "kind": "widget",
+  "name": "Get an account back",
+  "pattern": "form",
+  "protection": {
+    "protects": "The account, when the password is lost: a code that nobody can guess sets a new one. The server keeps only a hash of the code. A code works once, and setting the password ends every session.",
+    "doesNotProtect": "From a person who has your code: they can take the account. If you lose both the password and the code, nobody can give the account back. A person who controls the server, code or styles that the designer adds to any page of the site, or a copy of the page at another address, can read what you type and the new code.",
+    "evidence": {
+      "tests": [
+        "crates/serve/tests/local.rs",
+        "crates/export/src/served.rs"
+      ],
+      "reviewed": "2026-12-30"
+    }
+  }
+}

@@ -202,6 +202,9 @@ pub fn data_name(tag: &Tag) -> Option<&'static str> {
         Tag::MonthGrid { .. } => Some(tr("Month")),
         Tag::Served { part: ServedPart::SignIn } => Some(tr("Sign-in")),
         Tag::Served { part: ServedPart::SignUp } => Some(tr("Sign-up")),
+        Tag::Served { part: ServedPart::Recover } => Some(tr("Lost password")),
+        Tag::Served { part: ServedPart::Password } => Some(tr("New password")),
+        Tag::Served { part: ServedPart::RecoveryCode } => Some(tr("New recovery code")),
         _ => None,
     }
 }

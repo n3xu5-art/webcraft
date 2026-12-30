@@ -45,7 +45,7 @@ an account (with `--role`, repeated, one of the site's roles it is given at sign
 any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
 shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
 
-The forms can also stand on the site's own pages (WC-36a, the element `served`). `serve` draws them for each visit, and sends a mistake, a
+The forms can also stand on the site's own pages (WC-36, the element `served`). `serve` draws them for each visit, and sends a mistake, a
 closed code or the recovery code back to the same page. If a page has the sign-in part, `/_webcraft/auth/sign-in` leads there, and so does a
 page that is only for signed-in people. With no such page, `serve` shows its own plain pages, as before. A page with a part is never stored
 by a browser or a cache (`Cache-Control: no-store`).

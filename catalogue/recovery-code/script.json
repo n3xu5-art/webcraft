@@ -1,0 +1,21 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Name\"",
+    "expect role textbox",
+    "press Tab",
+    "expect focus \"Your password\"",
+    "expect role textbox",
+    "press Tab",
+    "expect focus \"Make a new code\"",
+    "expect role button",
+    "press Tab",
+    "expect focus \"Change your password\"",
+    "expect role link",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

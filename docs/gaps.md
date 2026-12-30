@@ -6255,7 +6255,7 @@ makes its record. Kittests operate each new control with the keyboard. No passwo
 
 **Tests:** a hostile name comes back as text only; a password never comes back; a page name that is not a page of the site changes nothing; the page's access rule applies to the answer; the onion profile; an old token.
 
-#### WC-36b: the recovery code
+#### WC-36b: the recovery code · **done**
 
 `recover`, `password` and `recoveryCode`. `recoveryCode` asks for the password and then shows a new code one time. A code can be used one time, also when two requests come at the same moment (one `UPDATE` that names the
 old hash). The guess limit of the name applies. **Tests:** two requests at the same time; the old code after a new one; a session that is not a local account.

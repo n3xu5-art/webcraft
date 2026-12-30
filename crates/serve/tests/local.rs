@@ -801,3 +801,135 @@ async fn a_page_with_a_part_is_kept_by_nobody_however_it_is_asked_for() {
     }
     s.running.stop().await;
 }
+
+/// The site with a page for people who are signed in, that has the parts about their account.
+fn site_with_account_page(access: Access) -> Site {
+    let mut site = site_with_parts(SignUp::Open);
+    let mut page = site.pages.last().expect("a page").clone();
+    page.slug = "account".into();
+    page.title = "Your account".into();
+    page.access = access;
+    let part = |part| Element::new(Tag::Served { part }, "Part");
+    page.body = vec![Element::new(Tag::Main, "Main").with_children(vec![part(ServedPart::Password), part(ServedPart::RecoveryCode)])];
+    site.pages.push(page);
+    site
+}
+
+#[tokio::test]
+async fn a_new_recovery_code_needs_the_password_and_ends_the_old_code() {
+    let s = launch_site("new-code", site_with_account_page(Access::SignedIn)).await;
+    let mut b = Browser::default();
+    let first = sign_up(&s, &mut b, "ada", None).await.code().expect("a code");
+    let page = request(s.addr, "GET", "/account.html", &[("Cookie", &b.cookies())], b"").await;
+    b.signin = page.sets("webcraft-signin");
+    let token = b.signin.clone().expect("a cookie");
+    let html = page.page_text();
+    assert!(html.contains("id=\"password-current\"") && html.contains("id=\"recovery-code-current\""), "{html}");
+    let ask = |password| [("t", &*token), ("page", "account"), ("current", password)];
+    let wrong = send(&s, &mut b, "recovery-code", &ask("not that password")).await;
+    let html = wrong.page_text();
+    assert!(wrong.status == 401 && html.contains("That isn't your password now.") && wrong.code().is_none(), "{html}");
+    assert!(html.contains("<title>Error: Your account</title>") && html.contains("id=\"password-current\""), "on its own page: {html}");
+
+    // Pressed twice: one code, and it is the one that works.
+    let (mut one, mut two) = (b.clone(), b.clone());
+    let pairs = ask(PASSWORD);
+    let (ra, rb) = tokio::join!(send(&s, &mut one, "recovery-code", &pairs), send(&s, &mut two, "recovery-code", &pairs));
+    let codes = [ra, rb].map(|r| {
+        assert!(r.status == 200 && r.clears("webcraft-signin"), "{}", r.page_text());
+        r.code().expect("a code")
+    });
+    assert!(codes[0] == codes[1] && codes[0] != first, "{codes:?} {first}");
+    let last = b.post(&s, "recovery-code", &[("current", PASSWORD)]).await.code();
+    // The cookie ended with the answer, so the next form has another token, and another code. (After a minute the same token gives another too:
+    // `code_now`'s own test.)
+    b.signin = None;
+    let newest = b.post(&s, "recovery-code", &[("current", PASSWORD)]).await.code().expect("a code");
+    assert_ne!(Some(&newest), last.as_ref());
+    let new = "a whole new password here";
+    let back = |code: String| {
+        let s = &s;
+        async move { Browser::default().post(s, "recover", &[("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await.status }
+    };
+    assert_eq!((back(first).await, back(codes[0].clone()).await, back(newest).await), (401, 401, 200));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn whoever_is_not_signed_in_is_shown_the_way_and_no_form() {
+    let s = launch_site("account-anyone", site_with_account_page(Access::Anyone)).await;
+    let mut b = Browser::default();
+    let html = request(s.addr, "GET", "/account.html", &[], b"").await.page_text();
+    assert!(!html.contains("type=\"password\"") && !html.contains("type='password'"), "{html}");
+    assert_eq!(html.matches("href=\"/join.html?next=%2Faccount.html\"").count(), 2, "{html}");
+    // The plain addresses lead to sign in, and then to the site's own page for it.
+    for part in ["password", "recovery-code"] {
+        let r = request(s.addr, "GET", &format!("/_webcraft/auth/local/{part}"), &[], b"").await;
+        assert_eq!((r.status, r.all("location")), (303, vec!["/join.html?next=%2Faccount.html%3Fnext%3D%252F"]), "{part}");
+        join(&s, &mut b, "").await;
+        let token = b.signin.clone().expect("a cookie");
+        let sent = [("t", &*token), ("page", "account"), ("current", PASSWORD), ("password", "another password"), ("again", "another password")];
+        let r = send(&s, &mut b, part, &sent).await;
+        assert!(r.status == 303 && r.code().is_none(), "{part}: {}", r.page_text());
+    }
+    // Signed in, the sign-in part leads there.
+    sign_up(&s, &mut b, "ada", None).await;
+    let html = join(&s, &mut b, "").await.page_text();
+    assert!(html.contains(">Change your password</a>") && html.contains("href=\"/account.html?next=%2F\""), "{html}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn guessing_the_password_in_an_open_session_is_slowed_too() {
+    let s = launch("open-session", SignUp::Open).await;
+    let mut b = Browser::default();
+    sign_up(&s, &mut b, "ada", None).await;
+    let mut said = Vec::new();
+    for n in 0..7 {
+        let part = if n % 2 == 0 { "recovery-code" } else { "password" };
+        let guess = format!("guess number {n}");
+        let r = b.post(&s, part, &[("current", &guess), ("password", "another password"), ("again", "another password")]).await;
+        said.push(r.page_text().contains("Too many wrong tries"));
+    }
+    assert!(said[..5].iter().all(|w| !w) && said[5..].iter().any(|w| *w), "{said:?}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_new_password_ends_the_code_that_whoever_knew_the_old_one_made() {
+    let s = launch_site("thief-code", site_with_account_page(Access::SignedIn)).await;
+    let mut owner = Browser::default();
+    sign_up(&s, &mut owner, "ada", None).await;
+    let mut thief = Browser::default();
+    thief.post(&s, "sign-in", &[("name", "ada"), ("password", PASSWORD)]).await;
+    let stolen = thief.post(&s, "recovery-code", &[("current", PASSWORD)]).await.code().expect("a code");
+
+    owner.signin = request(s.addr, "GET", "/account.html", &[("Cookie", &owner.cookies())], b"").await.sets("webcraft-signin");
+    let token = owner.signin.clone().expect("a cookie");
+    let new = "the owner's new password";
+    let sent = [("t", &*token), ("page", "account"), ("current", PASSWORD), ("password", new), ("again", new)];
+    // Everything that is wrong at once.
+    let bad = [("t", &*token), ("page", "account"), ("current", "not that one"), ("password", "short"), ("again", "short")];
+    let html = send(&s, &mut owner, "password", &bad).await.page_text();
+    assert!(html.contains("id=\"password-current-error\"") && html.contains("id=\"password-password-error\""), "{html}");
+    let (mut one, mut two) = (owner.clone(), owner.clone());
+    let (ra, rb) = tokio::join!(send(&s, &mut one, "password", &sent), send(&s, &mut two, "password", &sent));
+    for r in [&ra, &rb] {
+        let html = r.page_text();
+        assert_eq!(r.status, 200, "{html}");
+        assert!(
+            html.contains("<title>Your password is changed: Your account</title>") && html.contains("<p>Your password is changed.</p>"),
+            "{html}"
+        );
+        assert!(html.contains("The recovery code of ada"), "{html}");
+    }
+    let (code, again) = (ra.code().expect("a code"), rb.code());
+    assert_eq!(Some(&code), again.as_ref(), "pressed twice, one code");
+    assert_eq!(thief.me(&s).await.status, 401);
+    let back = |code: String| {
+        let s = &s;
+        async move { Browser::default().post(s, "recover", &[("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await.status }
+    };
+    assert_eq!((back(stolen).await, back(code).await), (401, 200));
+    s.running.stop().await;
+}

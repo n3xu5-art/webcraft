@@ -9,6 +9,9 @@ a minor version can change the site file or the command line, and when it does, 
 mistake, the form comes back with all the problems and with the text that the person typed. A password never comes back. Properties shows what each part protects and what it does not protect. A person who
 controls the server can read a password when a person types it. You need this version or a later version to open a site that has one of these widgets.
 
+**More for a person with an account.** Three more widgets: **Get an account back**, **Change a password** and **A new recovery code**. A person who lost the recovery code, or showed it to another person, can now make a new
+one. The form asks for the password, and the old code stops immediately. A site that uses none of these widgets has the same functions on plain pages.
+
 **Safer accounts on a site.** Many password guesses sent at the same time now count as many guesses, so the wait after five wrong guesses cannot be avoided. That wait no longer stops a recovery code. One recovery code
 cannot work two times when two requests arrive together. On a site that needs a code to make an account, the form no longer tells a person without a code which names exist. If a person presses the button two
 times, the page still shows a recovery code that works.

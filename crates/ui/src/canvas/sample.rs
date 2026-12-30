@@ -139,10 +139,14 @@ impl<'a> Fill<'a> {
         out.tag = Tag::Div;
         out.layout = Layout::Stack(Stack { direction: Direction::Column, gap: 12.0, ..Stack::default() });
         let sign_up = self.site.backend.auth.iter().find_map(|p| if let ProviderKind::Local { sign_up } = p.kind { Some(sign_up) } else { None });
-        let sent = Sent { token: "", next: "/", page: Some(""), typed: None, sign_up: sign_up.unwrap_or_default(), leads: &|_| String::new() };
+        let sent =
+            Sent { token: "", next: "/", page: Some(""), typed: None, who: None, sign_up: sign_up.unwrap_or_default(), leads: &|_| String::new() };
         let blocks = match part {
             ServedPart::SignIn => accounts::sign_in(&sent, None),
             ServedPart::SignUp => accounts::sign_up(&sent, None, &[]),
+            ServedPart::Recover => accounts::recover(&sent, None, &[]),
+            ServedPart::Password => accounts::password(&sent, None, &[]),
+            ServedPart::RecoveryCode => accounts::recovery_code(&sent, None, &[]),
         };
         for block in blocks {
             match block {

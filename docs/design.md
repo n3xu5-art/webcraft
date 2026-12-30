@@ -4657,7 +4657,7 @@ shows that something is stored, and the line about visitors' data says that only
 | `signIn` | The local form, and a link for each other provider | `form` | Passwords in a stolen database: only an Argon2id hash is kept. Guessing: after five wrong tries for a name, the next tries must wait | From a person who controls the server, from the designer's own code or styles, or from a copy of the page at a different address. A weak password in a stolen database. A person who knows your name can make you wait |
 | `signUp` | Name, password two times, and a code if the site asks for one. Then the recovery code | `form` | As above. The site asks for no email address or telephone number | As above. If you lose the password and the code, nobody can give the account back |
 | `recover` | Name, recovery code, new password. Then the new recovery code | `form` | The account when you forget the password. The server keeps only a hash of the code | From a person who has your code |
-| `password` | The password now, and the new one two times | `form` | Ends all other sessions, so a person who had the old password must sign in again | From a person who controls your device |
+| `password` | The password now, and the new one two times. Then a new recovery code | `form` | Ends all other sessions and the old recovery code: a person who had the old password could have made one | From a person who controls your device |
 | `recoveryCode` | A form that asks for the password. Then a new recovery code, one time | `form` | Makes the old code useless | From a person who has your password |
 | `sessions` | Each place where you are signed in: the day it started, the day of its last use, the provider and which one is this one. A button ends one, and a button ends all others | `list` | Lets you end a session on a lost device | It cannot say which device a session is on. The site does not record that |
 | `sealedTo` | That the form is sealed, to how many keys, until when. If the designer selects it, the fingerprints. If no key can be used, that the form is closed | `note` | What you send, on the disk and in each backup (§27.2) | From a person who controls the server when you send it |
@@ -4675,6 +4675,10 @@ shows that something is stored, and the line about visitors' data says that only
 - The limit of four hashes at one time applied to requests, not to the work. A browser that closed the connection removed the limit.
 - The roles of an invitation code are given in the same transaction as the account.
 - A new sign-in ends the session that the browser had.
+
+**A person who is signed in (WC-36b).** `password` and `recoveryCode` ask for the password, because an open session is not sufficient. A code that a person asks for comes from the key of `serve`, the token of the form and the
+minute: two presses of the button give one code, and the same browser gets a different code a minute later. A person from a different provider gets no password field here. `leads` can send a person to a page for
+signed-in people for these two parts only.
 
 The count of wrong tries is in memory only, so a restart of `serve` removes it.
 

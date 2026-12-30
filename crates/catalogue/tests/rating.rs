@@ -18,7 +18,10 @@ fn every_embedded_entry_reads_and_the_widgets_are_rated_and_placeable() {
     assert_eq!(errors(), &[] as &[String]);
     assert!(items().len() >= 32, "the element entries and the widgets: {}", items().len());
     let ids: Vec<&str> = widgets().map(|w| w.entry.id.as_str()).collect();
-    assert_eq!(ids, ["audio-playlist", "card", "contact-form", "navigation-bar", "questions", "sign-in", "sign-up"]);
+    assert_eq!(
+        ids,
+        ["audio-playlist", "card", "contact-form", "navigation-bar", "password", "questions", "recover", "recovery-code", "sign-in", "sign-up"]
+    );
     for w in widgets() {
         assert_eq!(w.fragment.len(), 1, "{}", w.entry.id);
         let record = w.record.as_ref().unwrap_or_else(|| panic!("{} has a record", w.entry.id));

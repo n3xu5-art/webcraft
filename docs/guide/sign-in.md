@@ -42,16 +42,24 @@ A site that has a sign-in provider has a plain sign-in page at `/_webcraft/auth/
 2. Choose **Sign in**. It shows the form for the accounts on this site, and one link for each other provider.
 3. Choose **Make an account** if the site keeps accounts. It makes an account. Then it shows the recovery code one time.
 
+Three more widgets are for a person who has an account on this site:
+
+- **Get an account back** sets a new password with the recovery code. Then it shows a new code.
+- **Change a password** asks for the password now and for the new one. It signs the person out in all other places, and it shows a new recovery code. The old code stops.
+- **A new recovery code** asks for the password. Then it shows a new code, and the old code stops.
+
+Put the last two on a page for signed-in people, for example "Your account". The **Sign in** widget shows links to them when a person is signed in. If you do not put these widgets on a page, the site has plain pages for them.
+
 When a person must sign in to see a page, the site sends the person to your page. After sign-in, the person goes back to the page that they asked for.
 
-The server draws these two parts. They work with no script. You can change the space, the colours and the position. You cannot change the fields or the words. The Properties
+The server draws these parts. They work with no script. You can change the space, the colours and the position. You cannot change the fields or the words. The Properties
 panel shows what each part protects and what it does not protect.
 
 WebCraft refuses these designs:
 
 - two parts of the same type on one page;
 - a part in a repeat or in a box that opens and closes, or on a page that shows one row;
-- a part on a page that is only for signed-in people;
+- **Sign in**, **Make an account** or **Get an account back** on a page that is only for signed-in people;
 - a part on a page that holds code, because the code can read the password.
 
 A person who controls the server can read a password when a person types it. These parts do not prevent that.

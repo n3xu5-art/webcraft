@@ -1301,3 +1301,39 @@ async fn a_wrong_password_on_the_site_s_page_keeps_the_links_to_the_other_provid
     }
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn someone_from_another_provider_is_asked_for_no_password_here() {
+    let idp = Idp::start().await;
+    let mut site = members();
+    let local = ProviderKind::Local { sign_up: webcraft_model::SignUp::Open };
+    site.backend.auth.push(Provider { id: "local".to_owned(), kind: local, label: "Here".to_owned() });
+    let part = |part| webcraft_model::Element::new(webcraft_model::Tag::Served { part }, "");
+    let mut account = site.pages[0].clone();
+    account.slug = "account".to_owned();
+    account.access = webcraft_model::Access::SignedIn;
+    let parts = vec![part(webcraft_model::ServedPart::Password), part(webcraft_model::ServedPart::RecoveryCode)];
+    account.body = vec![webcraft_model::Element::new(webcraft_model::Tag::Main, "").with_children(parts)];
+    site.pages.push(account);
+    let s = launch_with(site, "elsewhere", &idp, |_| {}).await;
+    let session = signed_in(&s, &idp, "alpha").await;
+    let token = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+    let cookie = format!("{session}; webcraft-signin={token}");
+    for path in ["/account.html", "/_webcraft/auth/local/password", "/_webcraft/auth/local/recovery-code"] {
+        let r = request(s.addr, "GET", path, &[("Cookie", &cookie)], b"").await;
+        let html = String::from_utf8_lossy(&r.body).into_owned();
+        assert!(r.status == 200 && html.contains("You sign in through another service") && !html.contains("type=\"password\""), "{path}: {html}");
+    }
+    let mut headers = same_origin(&cookie);
+    headers.push(("Content-Type", "application/x-www-form-urlencoded"));
+    for part in ["password", "recovery-code"] {
+        let form = format!("t={token}&current=a+password&password=another+password&again=another+password");
+        let r = request(s.addr, "POST", &format!("/_webcraft/auth/local/{part}"), &headers, form.as_bytes()).await;
+        let html = String::from_utf8_lossy(&r.body).into_owned();
+        assert!(
+            html.contains("You sign in through another service") && !html.contains("type=\"password\"") && !html.contains("recovery-code.txt"),
+            "{part}: {html}"
+        );
+    }
+    s.running.stop().await;
+}

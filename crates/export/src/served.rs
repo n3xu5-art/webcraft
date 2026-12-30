@@ -47,6 +47,8 @@ pub struct Field {
     /// Its `autocomplete`: what a password manager goes by.
     pub autocomplete: String,
     password: bool,
+    /// Shown, and not to be changed.
+    fixed: bool,
     value: String,
     /// What to do about what was typed.
     pub error: Option<String>,
@@ -61,6 +63,12 @@ impl Field {
     /// A field for a password, which starts empty each time.
     pub fn password(name: &str, label: &str, autocomplete: &str) -> Self {
         Self { name: name.into(), label: label.into(), autocomplete: autocomplete.into(), password: true, ..Self::default() }
+    }
+
+    /// Shown and not to be changed.
+    pub fn fixed(mut self) -> Self {
+        self.fixed = true;
+        self
     }
 
     pub fn hint(mut self, hint: &str) -> Self {
@@ -115,7 +123,7 @@ fn form_lines(form: &Form, out: &mut Vec<String>) {
         id
     });
     // The first field at fault, or the first of all when the fault is no one field's.
-    let first = form.fields.iter().position(|f| f.error.is_some()).or(note.as_ref().map(|_| 0));
+    let first = form.fields.iter().position(|f| f.error.is_some()).or(note.as_ref().and_then(|_| form.fields.iter().position(|f| !f.fixed)));
     for (i, field) in form.fields.iter().enumerate() {
         let id = format!("{}-{}", form.id, field.name);
         let mut about = Vec::new();
@@ -146,6 +154,9 @@ fn form_lines(form: &Form, out: &mut Vec<String>) {
                 let _ = write!(input, " value=\"{}\"", escape(&field.value));
             }
         }
+        if field.fixed {
+            input.push_str(" readonly");
+        }
         if field.error.is_some() {
             input.push_str(" aria-invalid=\"true\"");
         }
@@ -165,7 +176,7 @@ fn code_lines(code: &Code, out: &mut Vec<String>) {
     out.push("<p>".to_owned());
     out.push(format!("  <label for=\"{id}\">{}</label><br>", escape(&code.label)));
     out.push(format!(
-        "  <input id=\"{id}\" type=\"text\" value=\"{}\" autocomplete=\"off\" spellcheck=\"false\" aria-describedby=\"{id}-about\" readonly autofocus>",
+        "  <input id=\"{id}\" type=\"text\" value=\"{}\" autocomplete=\"off\" spellcheck=\"false\" aria-describedby=\"{id}-about\" data-code readonly autofocus>",
         escape(&code.code)
     ));
     out.push("</p>".to_owned());
@@ -221,7 +232,7 @@ pub const SERVED_RULES: &str = "
   margin-block-start: 4px;
 }
 
-[data-served] input[readonly] {
+[data-served] input[data-code] {
   font-family: ui-monospace, monospace;
   font-size: min(1em, 4.2vw);
 }

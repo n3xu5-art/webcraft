@@ -192,11 +192,22 @@ pub fn cookies(site: &Site) -> Vec<String> {
 fn served(part: ServedPart, typed: Option<&str>) -> Vec<Block> {
     let leads = |to: &str| format!("/_webcraft/auth/local/{to}?next=%2F");
     let all: HashMap<String, String> = typed.iter().flat_map(|t| ["name", "code"].map(|field| (field.to_owned(), (*t).to_owned()))).collect();
-    let sent = Sent { token: TOKEN, next: "/", page: Some("index"), typed: Some(&all), sign_up: SignUp::Invite, leads: &leads };
+    let sent = Sent {
+        token: TOKEN,
+        next: "/",
+        page: Some("index"),
+        typed: Some(&all),
+        who: (!part.is_before_sign_in()).then_some(typed.unwrap_or("ada")),
+        sign_up: SignUp::Invite,
+        leads: &leads,
+    };
     let wrong: Vec<_> = typed.iter().flat_map(|_| ["name", "code"].map(|field| (field, "Look at this again.".to_owned()))).collect();
     match part {
         ServedPart::SignIn => accounts::sign_in(&sent, typed.map(|_| "That name and password don't match.")),
         ServedPart::SignUp => accounts::sign_up(&sent, None, &wrong),
+        ServedPart::Recover => accounts::recover(&sent, None, &wrong),
+        ServedPart::Password => accounts::password(&sent, None, &wrong),
+        ServedPart::RecoveryCode => accounts::recovery_code(&sent, None, &wrong),
     }
 }
 

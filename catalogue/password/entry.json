@@ -1,0 +1,17 @@
+{
+  "id": "password",
+  "kind": "widget",
+  "name": "Change a password",
+  "pattern": "form",
+  "protection": {
+    "protects": "The account, from a person who knew the old password: every other place that is signed in is signed out, and the old recovery code stops, because that person could have made one. An open session is not enough: the form asks for the password now.",
+    "doesNotProtect": "From a person who controls your device, or who knows the password now and changes it before you do. A person who knows your name can type wrong passwords at the sign-in and make this form wait too. A person who controls the server, code or styles that the designer adds to any page of the site, or a copy of the page at another address, can read what you type and the new code.",
+    "evidence": {
+      "tests": [
+        "crates/serve/tests/local.rs",
+        "crates/export/src/served.rs"
+      ],
+      "reviewed": "2026-12-30"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "recovery-code",
+  "kind": "widget",
+  "name": "A new recovery code",
+  "pattern": "form",
+  "protection": {
+    "protects": "The account, from a person who saw the old recovery code: it stops working at once. An open session is not enough: the form asks for the password. The server keeps only a hash of the new code.",
+    "doesNotProtect": "From a person who has your password: change the password then. Other places that are signed in stay signed in. A person who knows your name can type wrong passwords at the sign-in and make this form wait too. The new code is shown once, and nobody can show it again. A person who controls the server, code or styles that the designer adds to any page of the site, or a copy of the page at another address, can read what you type and the new code.",
+    "evidence": {
+      "tests": [
+        "crates/serve/tests/local.rs",
+        "crates/export/src/served.rs"
+      ],
+      "reviewed": "2026-12-30"
+    }
+  }
+}

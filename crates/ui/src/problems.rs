@@ -172,11 +172,13 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
         }
         Problem::ServedIdle { part, .. } => {
-            let why = match part {
-                ServedPart::SignIn => tr("a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"),
-                ServedPart::SignUp => tr(
-                    "a sign-up part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing",
-                ),
+            let why = if *part == ServedPart::SignIn {
+                tr("a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing").to_owned()
+            } else {
+                tf(
+                    "the part {part} is about accounts that the site keeps, and it keeps none: add accounts on this site in Backend \u{203a} Sign-in before publishing",
+                    &[("part", crate::tags::data_name(&webcraft_model::Tag::Served { part: *part }).unwrap_or_default())],
+                )
             };
             format!("{title}: {why}")
         }

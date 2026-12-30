@@ -1,4 +1,4 @@
-//! The parts that `webcraft-cli serve` draws (WC-36, `docs/design.md` §48): sign-in and sign-up, with the rest of the group to come. A part is
+//! The parts that `webcraft-cli serve` draws (WC-36, `docs/design.md` §48): sign-in, sign-up and what a person does with an account the site keeps. A part is
 //! one element, [`Tag::Served`], that holds nothing: its fields and its words are fixed, so the elements of a design can neither ask for a password nor
 //! change what a part says it protects (a designer's own code and styles can: no part protects from those, and it says so). What the types can't say is judged here:
 //!
@@ -20,17 +20,26 @@ pub enum ServedPart {
     SignIn,
     /// Making one of the site's own accounts, and then the recovery code, once.
     SignUp,
+    /// Setting a new password with the recovery code, and then a new code, once.
+    Recover,
+    /// Changing the password, for someone who is signed in.
+    Password,
+    /// A new recovery code in place of the old one, for someone who is signed in.
+    RecoveryCode,
 }
 
 impl ServedPart {
     /// Every part, in the order a person is offered them.
-    pub const ALL: [ServedPart; 2] = [ServedPart::SignIn, ServedPart::SignUp];
+    pub const ALL: [ServedPart; 5] = [ServedPart::SignIn, ServedPart::SignUp, ServedPart::Recover, ServedPart::Password, ServedPart::RecoveryCode];
 
     /// The word that names it in markup, in an address and in the catalogue.
     pub fn id(self) -> &'static str {
         match self {
             ServedPart::SignIn => "sign-in",
             ServedPart::SignUp => "sign-up",
+            ServedPart::Recover => "recover",
+            ServedPart::Password => "password",
+            ServedPart::RecoveryCode => "recovery-code",
         }
     }
 
@@ -41,31 +50,31 @@ impl ServedPart {
 
     /// Whether it is for someone who isn't signed in yet.
     pub fn is_before_sign_in(self) -> bool {
-        matches!(self, ServedPart::SignIn | ServedPart::SignUp)
+        matches!(self, ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover)
     }
 
     /// Whether a person types a password or a code in it, or is shown one.
     fn has_secrets(self) -> bool {
-        matches!(self, ServedPart::SignIn | ServedPart::SignUp)
+        match self {
+            ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover | ServedPart::Password | ServedPart::RecoveryCode => true,
+        }
     }
 
-    /// Whether `site` gives it something to do.
+    /// Whether `site` gives it something to do: every part but sign-in is about an account that the site itself keeps.
     pub fn works_on(self, site: &Site) -> bool {
         let auth = &site.backend.auth;
-        match self {
-            ServedPart::SignIn => !auth.is_empty(),
-            ServedPart::SignUp => auth.iter().any(Provider::is_local),
-        }
+        if self == ServedPart::SignIn { !auth.is_empty() } else { auth.iter().any(Provider::is_local) }
     }
 
     /// Why it can't be published on a site where it doesn't work: the end of a sentence that starts with where it is.
-    pub fn needs(self) -> &'static str {
-        match self {
-            ServedPart::SignIn => "a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing",
-            ServedPart::SignUp => {
-                "a sign-up part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing"
-            }
+    pub fn needs(self) -> String {
+        if self == ServedPart::SignIn {
+            return "a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing".to_owned();
         }
+        format!(
+            "a {} part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing",
+            self.id()
+        )
     }
 }
 

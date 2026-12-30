@@ -14,26 +14,28 @@ use axum::response::Response;
 use webcraft_export::accounts::{self, Sent};
 use webcraft_export::fill::PageFill;
 use webcraft_export::served::{Block, Form, has_error, lines};
-use webcraft_model::{ServedPart, Site, served_parts};
+use webcraft_model::{Access, ServedPart, Site, served_parts};
 
 use crate::app::{AppState, own_page, respond};
-use crate::auth::{Auth, Gate, PREFIX, random_token};
+use crate::auth::{Auth, Gate, PREFIX, random_token, sign_in_address};
 use crate::local;
 use crate::render::{Target, page};
 
 /// Where the parts of the site stand.
 #[derive(Default)]
 pub struct Places {
-    /// The first page that anyone may read with each part.
+    /// The first page with each part that whoever needs the part may read: anyone, or anyone who is signed in for a part about their account.
     first: BTreeMap<ServedPart, String>,
 }
 
 impl Places {
     pub fn new(site: &Site) -> Self {
         let mut first = BTreeMap::new();
-        for page in site.pages.iter().filter(|p| p.access.is_anyone()) {
+        for page in &site.pages {
             for (_, part) in served_parts(page) {
-                first.entry(part).or_insert_with(|| page.slug.clone());
+                if page.access.is_anyone() || (page.access == Access::SignedIn && !part.is_before_sign_in()) {
+                    first.entry(part).or_insert_with(|| page.slug.clone());
+                }
             }
         }
         Self { first }
@@ -65,8 +67,8 @@ pub struct Said {
     pub status: StatusCode,
     pub title: String,
     pub blocks: Vec<Block>,
-    /// The token of the form that comes back. `None` when what was asked is done: the page then shows this and none of its other parts, which
-    /// are for someone who isn't signed in.
+    /// The token of the form that comes back. `None` when what was asked is done: the page then shows this and none of its other parts, whose forms
+    /// would need one.
     pub token: Option<Token>,
 }
 
@@ -92,7 +94,13 @@ pub async fn show(st: &AppState, slug: &str, on: &[(Vec<usize>, ServedPart)], vi
         if has_error(&said.blocks) {
             fill.title = format!("Error: {}", fill.title);
         }
-        fill.served.extend(on.iter().filter(|(_, part)| Some(*part) == said.part).map(|(path, _)| (path.clone(), said.blocks.clone())));
+        let mut blocks = said.blocks.clone();
+        if said.token.is_none() {
+            // What was done comes first, in the page's title for whoever hears the page and in the part for whoever sees it.
+            fill.title = format!("{}: {}", said.title, fill.title);
+            blocks.insert(0, Block::Say(format!("{}.", said.title)));
+        }
+        fill.served.extend(on.iter().filter(|(_, part)| Some(*part) == said.part).map(|(path, _)| (path.clone(), blocks.clone())));
     }
     let auth = st.auth.as_ref()?;
     let token = match visit.said {
@@ -123,18 +131,43 @@ async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token:
     let local = auth.local.as_ref();
     let leads = local::leads(st, &visit.next);
     let sign_up = local.map(|l| l.sign_up).unwrap_or_default();
-    let sent = Sent { token, next: &visit.next, page: Some(slug), typed: None, sign_up, leads: &leads };
-    if part.is_before_sign_in()
-        && let Ok(Some(person)) = auth.person(st, visit.headers).await
-    {
-        let who = if person.name.is_empty() { "You are signed in.".to_owned() } else { format!("You are signed in as {}.", person.name) };
-        let id = format!("{}-out", part.id());
-        let out = Form { id, action: format!("{PREFIX}sign-out"), button: "Sign out".into(), ..Form::default() };
-        return vec![Block::Say(who), Block::Links(vec![(visit.next.clone(), "Go on".into())]), Block::Form(out)];
-    }
-    match part {
-        ServedPart::SignIn => sign_in(auth, &sent, None),
-        ServedPart::SignUp => local.map(|_| accounts::sign_up(&sent, None, &[])).unwrap_or_default(),
+    let person = auth.person(st, visit.headers).await.ok().flatten();
+    let who = person.as_ref().map(|p| p.name.clone());
+    let sent = Sent { token, next: &visit.next, page: Some(slug), typed: None, who: who.as_deref(), sign_up, leads: &leads };
+    let kept = match &person {
+        Some(person) => local::keeps(st, person).await,
+        None => Ok(false),
+    };
+    match (part, person) {
+        (ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover, Some(person)) => {
+            let who = if person.name.is_empty() { "You are signed in.".to_owned() } else { format!("You are signed in as {}.", person.name) };
+            let mut links = vec![(visit.next.clone(), "Go on".to_owned())];
+            if part == ServedPart::SignIn && kept.is_ok_and(|kept| kept) {
+                links.push((leads("password"), "Change your password".to_owned()));
+                links.push((leads("recovery-code"), "Make a new recovery code".to_owned()));
+            }
+            let id = format!("{}-out", part.id());
+            let out = Form { id, action: format!("{PREFIX}sign-out"), button: "Sign out".into(), ..Form::default() };
+            let mut blocks = vec![Block::Say(who), Block::Links(links)];
+            if part == ServedPart::Recover {
+                blocks.push(Block::Say("To use a recovery code, sign out first.".to_owned()));
+            }
+            blocks.push(Block::Form(out));
+            blocks
+        }
+        (ServedPart::SignIn, None) => sign_in(auth, &sent, None),
+        (ServedPart::SignUp, None) => local.map(|_| accounts::sign_up(&sent, None, &[])).unwrap_or_default(),
+        (ServedPart::Recover, None) => local.map(|_| accounts::recover(&sent, None, &[])).unwrap_or_default(),
+        (ServedPart::Password | ServedPart::RecoveryCode, None) => {
+            let to = sign_in_address(st, &format!("/{slug}.html"));
+            vec![Block::Say("This is for people who are signed in.".to_owned()), Block::Links(vec![(to, "Sign in".to_owned())])]
+        }
+        (ServedPart::Password | ServedPart::RecoveryCode, Some(_)) => match kept {
+            Ok(true) if part == ServedPart::Password => accounts::password(&sent, None, &[]),
+            Ok(true) => accounts::recovery_code(&sent, None, &[]),
+            Ok(false) => vec![Block::Say(accounts::ELSEWHERE.to_owned())],
+            Err(_) => vec![Block::Say("This isn't available just now. Please try again in a moment.".to_owned())],
+        },
     }
 }
 

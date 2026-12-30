@@ -54,6 +54,13 @@ fn selected(harness: &Harness<'_, App>) -> Element {
     list[*last].clone()
 }
 
+/// The arrow down, from the first row of the open list to the widget `id`.
+fn down_to(harness: &mut Harness<'_, App>, id: &str) {
+    for _ in 0..webcraft_catalogue::widgets().position(|w| w.entry.id == id).expect("a widget") {
+        press(harness, Key::ArrowDown);
+    }
+}
+
 fn is_open(harness: &Harness<'_, App>) -> bool {
     has(harness, Role::Dialog, "Insert a widget")
 }
@@ -74,20 +81,25 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         .map(|n| n.accesskit_node().label().unwrap_or_default())
         .filter(|label| label.contains(" \u{2014} AS") && !label.starts_with("YouTube video"))
         .collect();
-    assert_eq!(rows.len(), 7, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
-    for (row, name, code) in [
-        (&rows[0], "Audio playlist", "AS54"),
-        (&rows[1], "Card", "AS54"),
-        (&rows[2], "Contact form", "AS54"),
-        (&rows[3], "Navigation bar", "AS54"),
-        (&rows[4], "Questions", "AS54"),
-        (&rows[5], "Sign in", "AS52-D"),
-        (&rows[6], "Make an account", "AS52-D"),
+    assert_eq!(rows.len(), webcraft_catalogue::widgets().count(), "the widgets, and below them a list for what another party provides: {rows:?}");
+    let row = |name: &str| rows.iter().find(|r| r.starts_with(&format!("{name} \u{2014} "))).unwrap_or_else(|| panic!("no {name}: {rows:?}"));
+    for (name, code) in [
+        ("Audio playlist", "AS54"),
+        ("Card", "AS54"),
+        ("Contact form", "AS54"),
+        ("Navigation bar", "AS54"),
+        ("Questions", "AS54"),
+        ("Sign in", "AS52-D"),
+        ("Make an account", "AS52-D"),
+        ("Get an account back", "AS52-D"),
+        ("Change a password", "AS52-D"),
+        ("A new recovery code", "AS52-D"),
     ] {
-        assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
+        assert!(row(name).starts_with(&format!("{name} \u{2014} {code}: ")), "{}", row(name));
     }
-    assert!(rows[3].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[3]);
-    assert!(rows[4].contains("works with no script at all"), "{}", rows[4]);
+    let nav = row("Navigation bar");
+    assert!(nav.contains("keyboard and screen reader names checked"), "the code is never alone: {nav}");
+    assert!(row("Questions").contains("works with no script at all"), "{}", row("Questions"));
     // Escape closes it and gives the keyboard back to the layer tree.
     press(&mut harness, Key::Escape);
     assert!(!is_open(&harness));
@@ -176,10 +188,7 @@ fn a_widget_that_needs_script_spells_its_letters_out() {
 fn properties_shows_the_rating_kept_for_a_word_and_changed_for_a_padding() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
-    press(&mut harness, Key::End);
-    // Above the two that a server draws.
-    press(&mut harness, Key::ArrowUp);
-    press(&mut harness, Key::ArrowUp);
+    down_to(&mut harness, "questions");
     press(&mut harness, Key::Enter);
     let path = harness.state().document().selection().cloned().expect("selected");
     harness.run();
@@ -221,10 +230,7 @@ fn problems_says_how_the_site_rates_and_what_sets_each_digit() {
     // A page of a heading rates as plain elements: the main and the heading.
     assert!(says(&harness, "This site rates AS54 because of "), "{}", tree_text(&harness));
     open_widget_dialog_by_keyboard(&mut harness);
-    press(&mut harness, Key::End);
-    // Above the two that a server draws.
-    press(&mut harness, Key::ArrowUp);
-    press(&mut harness, Key::ArrowUp);
+    down_to(&mut harness, "questions");
     press(&mut harness, Key::Enter);
     // The widget rates as the heading does, AS54, so the line still names the first part at that level.
     assert!(says(&harness, "This site rates AS54 because of "), "{}", tree_text(&harness));
