@@ -60,14 +60,25 @@ const LABEL_PX: f32 = 12.0;
 /// The edge of a drawn box: grey at 4.5:1 against the white page.
 const DRAWN_EDGE: Color32 = Color32::from_gray(118);
 
-/// Whether the handles take a touch in an area larger than they are: in the narrow layout, and where the screen has been touched.
-fn handles_for_a_finger(ui: &Ui, narrow: bool) -> bool {
-    narrow || ui.input(|i| i.has_touch_screen())
+/// Whether a finger is what works the page now: the screen has been touched, and no mouse is over the window. The handles then take a press beside
+/// them too.
+fn by_finger(ui: &Ui) -> bool {
+    ui.input(|i| i.has_touch_screen() && (i.any_touches() || i.pointer.hover_pos().is_none()))
+}
+
+/// How far inside an element of `length` a finger beside its edge takes the handle there: not so far that nothing of the element is left to press.
+fn inside(length: f32) -> f32 {
+    (length / 3.0).min(crate::narrow::TARGET / 2.0)
 }
 
 /// Where a press on the corner of the drawn box at `rect` resizes it.
 fn corner_area(rect: Rect, finger: bool) -> Rect {
-    if finger { Rect::from_center_size(rect.max, Vec2::splat(crate::narrow::TARGET)) } else { drawing::handle_rect(rect) }
+    let drawn = drawing::handle_rect(rect);
+    if !finger {
+        return drawn;
+    }
+    let outside = Vec2::splat(crate::narrow::TARGET / 2.0);
+    Rect::from_min_max(rect.max - vec2(inside(rect.width()), inside(rect.height())), rect.max + outside)
 }
 
 /// What the canvas remembers. It is dropped when another document opens.
@@ -87,6 +98,8 @@ pub(crate) struct CanvasState {
     finger: bool,
     /// The scale the person chose; `None` is as large as fits. Not in the file.
     zoom: Option<f32>,
+    /// What a finger moves has left the place where it was pressed (`scroll_at_the_edge`).
+    travelled: bool,
     /// Two fingers have been on the page since the press: when one lifts, it is no click.
     pinch: Option<zoom::Pinch>,
     /// Where the page was drawn last, and where it is to be scrolled to in this frame.
@@ -127,6 +140,7 @@ impl Default for CanvasState {
             scroll: None,
             finger: false,
             zoom: None,
+            travelled: false,
             pinch: None,
             view: None,
             scroll_to: None,
@@ -659,6 +673,7 @@ impl App {
         let fit = self.fit(ui, room);
         let busy = self.dialog_open() || craft_ui::menu::bar::is_open(&ctx) || craft_ui::menu::bar::is_focused(&ctx);
         self.zoom_by_fingers(ui, fit, busy);
+        self.scroll_at_the_edge(ui);
         let scale = self.scale(ui, room);
         let laid = self.canvas.laid.take();
         // Behind the Lay out dialog the canvas shows the page as Accept would leave it.
@@ -932,7 +947,7 @@ impl App {
         // A click or a drag on the page puts the keyboard on it, so the arrows that follow move
         // the box just pressed rather than whatever had the keyboard before.
         let corner = drawn_box.as_ref().and_then(|(path, _)| page.items.iter().find(|i| i.placed.path == *path)).map(|i| rect_of(&i.placed));
-        let began = !busy && self.drag_began(ui, &surface, corner.map(|rect| corner_area(rect, handles_for_a_finger(ui, self.narrow))));
+        let began = !busy && self.drag_began(ui, &surface, corner.map(|rect| corner_area(rect, by_finger(ui))));
         if began || (surface.clicked() && !busy) {
             surface.request_focus();
         }
@@ -940,7 +955,12 @@ impl App {
             && self.canvas.pinch.is_none()
             && let Some(pos) = surface.interact_pointer_pos()
         {
-            acts.push(Act::Select(deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())));
+            let under = deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone());
+            if by_finger(ui) {
+                // It shows where it was tapped. A page that moves would put something else under a second tap.
+                self.canvas.revealed = under.clone();
+            }
+            acts.push(Act::Select(under));
         }
         if surface.double_clicked()
             && !busy
@@ -952,10 +972,14 @@ impl App {
         }
         let mut rubber = None;
         // The page scrolls under a drag too: what the drag remembers of the screen goes with it.
-        if let (Some(gesture), Some(view)) = (self.canvas.gesture.as_mut(), self.canvas.view) {
-            let by = page_rect.min - view.page.min;
-            gesture.origin += by;
-            gesture.area += by;
+        if let Some(by) = self.canvas.view.map(|view| page_rect.min - view.page.min) {
+            if let Some(gesture) = self.canvas.gesture.as_mut() {
+                gesture.origin += by;
+                gesture.area += by;
+            }
+            if let Some(moving) = self.canvas.moving.as_mut() {
+                moving.scrolled(by);
+            }
         }
         if !busy {
             if began && let Some(origin) = ui.input(|i| i.pointer.press_origin()) {
@@ -1079,14 +1103,9 @@ impl App {
 
         // The handle.
         // For a finger it is wider to the outside only: it is as high as the page, and a finger beside it on the page scrolls.
-        let wide = if handles_for_a_finger(ui, self.narrow) {
-            (ui.clip_rect().right() - page_rect.right()).clamp(HANDLE, crate::narrow::TARGET)
-        } else {
-            HANDLE
-        };
+        let wide = if by_finger(ui) { (ui.clip_rect().right() - page_rect.right()).clamp(HANDLE, crate::narrow::TARGET) } else { HANDLE };
         let handle = Rect::from_min_size(Pos2::new(page_rect.right(), page_rect.top()), vec2(wide, page_h.max(40.0)));
         self.handle(ui, handle, scale, busy, acts);
-        self.scroll_at_the_edge(ui);
         Some(page_rect)
     }
 
@@ -1199,7 +1218,9 @@ impl App {
 
     /// The ruler above the page, with a mark and the id of each breakpoint at its width.
     fn ruler(&self, ui: &mut Ui, breakpoints: &[Breakpoint], scale: f32) {
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), RULER), Sense::hover());
+        // Over all of the page, where that is wider than what shows of it.
+        let page = if self.canvas.zoom.is_some() { self.canvas.width as f32 * scale + HANDLE } else { 0.0 };
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().max(page), RULER), Sense::hover());
         let painter = ui.painter_at(rect);
         let ink = ui.visuals().weak_text_color();
         let font = FontId::proportional(LABEL_PX);

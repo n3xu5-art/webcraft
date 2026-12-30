@@ -19,6 +19,8 @@ mod keyboard;
 mod prefs;
 #[cfg(any(target_arch = "wasm32", test))]
 mod repaint;
+#[cfg(any(target_arch = "wasm32", test))]
+mod touches;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

@@ -266,7 +266,7 @@ recorded in `docs/feature-names.md` in the brief that first shows it.
 
 ## 13. A phone, and a finger (WC-18b)
 
-**State:** designed 2026-12-30; WC-18b1, WC-18b2 and WC-18b3 are built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
+**State:** designed 2026-12-30; WC-18b1 to WC-18b4 are built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
 `docs/gaps.md`. Nova is not available for each choice, so this section gives the default for each one. §13.9 lists the choices that Nova
 may want to change.
 
@@ -361,10 +361,14 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
   which breakpoint an edit goes to.
 - The scale goes from 25 to 400 percent (`crates/ui/src/canvas/zoom.rs`). The point of the page that is between the two fingers stays between them.
   **Zoom in**, **Zoom out** and **Fit** are in the toolbar of the canvas, with the scale in percent. Fit is the scale of a page that is not zoomed. In a
-  wide window the three buttons show only while the page is zoomed.
+  wide window the three buttons show when the screen has been touched, so a window that has only a mouse does not change. They do not become grey at the
+  limits, because a button that becomes grey loses the keyboard.
+- Two fingers that only move the page do not zoom it. If the scale is less than 3 percent away from Fit, it is Fit.
 - A second finger does nothing while the first one moves or draws an element, or drags a handle. When one of two fingers lifts, the other one does
-  nothing until it lifts too, so the end of a zoom does not select or scroll.
-- When a finger holds an element near the edge of the canvas, the page scrolls below it.
+  nothing until it lifts too, so the end of a zoom does not select or scroll. A browser tells egui of a press and a release for each finger. The web build
+  takes out those of the second finger (`apps/webcraft-web/src/touches.rs`).
+- When a finger moved an element or a box near the edge of the canvas, the page scrolls below it, as far as the page goes.
+- A tap on the page does not scroll it. If it did, the second tap of two could be on another element.
 
 ### 13.4 Text and the phone keyboard
 
@@ -396,7 +400,9 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
 - A size handle on the canvas is drawn 8 points thick, as now. For a finger, the area that accepts the touch is 44 points. Where two of
   these areas are on the same place, the nearer handle takes the touch. A tap in the area (the finger moves 6 points or less) is a tap on the page.
 - A finger does not point before it touches. Thus the handles of the padding show immediately when the element is 132 points or more in the two
-  directions. In a smaller element they would cover the element.
+  directions. In a smaller element they would cover the element. Inside the element, the area of the width handle and of the corner of a drawn box is not more
+  than a third of the element, so that a finger can also press the element.
+- A mouse gets the usual handles, also on a computer that has a touch screen.
 - The handle at the right of the page is an exception. It is as high as the page, so an area on the page would take the drags that scroll. Its area becomes
   larger only to the outside. The slider and the Width field do the same work in 44 points.
 - The size comes from the narrow layout and not from the touch, for the reason in §13.1. In a wide window with a touch screen the controls

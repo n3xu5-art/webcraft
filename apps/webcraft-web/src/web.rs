@@ -12,6 +12,7 @@ use crate::browser::Browser;
 use crate::files::{Shared, WebFiles, max_site_bytes};
 use crate::keyboard::Keyboard;
 use crate::prefs::{Blocked, Local, Storage, WebStore};
+use crate::touches::Touches;
 
 const CANVAS_ID: &str = "webcraft_canvas";
 const LOADING_ID: &str = "webcraft_loading";
@@ -152,6 +153,7 @@ struct Shell {
     host: Option<Rc<Host>>,
     prefs: WebStore<Prefs, Box<dyn Storage>>,
     keyboard: Keyboard,
+    touches: Touches,
 }
 
 impl Shell {
@@ -190,6 +192,7 @@ impl<T: Storage + ?Sized> Storage for Box<T> {
 
 impl eframe::App for Shell {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.touches.one_pointer(&mut raw_input.events);
         self.app.before_input(ctx, raw_input);
     }
 

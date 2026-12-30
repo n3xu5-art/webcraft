@@ -4555,7 +4555,9 @@ when it is zoomed, and also when an element is moved to its edge; a size handle 
 change the width of the page. **Tests:** kittests with two touches; a zoomed page selects the correct element; each zoom command without a gesture.
 
 **What was changed (WC-18b4):** `crates/ui/src/canvas/zoom.rs` has the zoom, the three buttons and the scroll at the edge. `crates/ui/src/canvas/sizing.rs`
-gives each handle its area for a finger. **Tests:** seven in `crates/ui/tests/narrow.rs`. **Not tried:** a real phone.
+gives each handle its area for a finger. **Tests:** in `crates/ui/tests/narrow.rs`, and in `apps/webcraft-web/src/touches.rs` for the second finger in a browser. **Not tried:** a real phone.
+A separate review found 12 points. The most important: the page went out of view while a finger held an element at its edge, a second finger in a browser
+dropped the element, and a zoom that started on a handle changed the size. All are corrected.
 **Left:** the handle at the right of the page is not 44 points in a phone's width (§13.5 says why). Ctrl and the wheel do not zoom the page, and the View menu has no zoom.
 
 ### WC-18b5: a run on real phones · a person · after WC-18b1 to WC-18b4

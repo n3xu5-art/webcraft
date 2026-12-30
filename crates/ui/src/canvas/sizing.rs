@@ -107,6 +107,11 @@ pub(crate) struct Sizing {
 }
 
 impl Sizing {
+    /// Whether it changes the element yet, or a finger only rests on the handle.
+    pub(super) fn edits(&self) -> bool {
+        self.far
+    }
+
     /// The whole number of px the handle now stands for.
     fn value(&self) -> f64 {
         self.wanted.map_or(self.start, f64::round).clamp(0.0, MAX_PX)
@@ -372,7 +377,7 @@ impl App {
         }
         let id_base = ui.scope_id().with("webcraft-size-handle");
         // A finger doesn't hover, so the handles show for it at once, where they leave room for the element between them.
-        let finger = super::handles_for_a_finger(ui, self.narrow);
+        let finger = super::by_finger(ui);
         let roomy = finger && rect.width() >= 3.0 * TARGET && rect.height() >= 3.0 * TARGET;
         let shown = |handle: Handle, using: bool| handle == Handle::Width || near || using || roomy;
         let grips: Vec<(Handle, Rect)> = target
@@ -388,7 +393,7 @@ impl App {
                 _ => target.start(handle, p.w),
             };
             let id = id_base.with(handle.index());
-            let response = ui.interact(if finger { touch_area(handle, &grips) } else { grip }, id, Sense::drag());
+            let response = ui.interact(if finger { touch_area(handle, &grips, rect) } else { grip }, id, Sense::drag());
             ui.ctx().accesskit_node_builder(id, |node| {
                 node.set_role(Role::Slider);
                 node.set_label(handle.name());
@@ -406,7 +411,7 @@ impl App {
             if response.hovered() || response.dragged() {
                 ui.ctx().set_cursor_icon(if handle.axis().0 { CursorIcon::ResizeHorizontal } else { CursorIcon::ResizeVertical });
             }
-            if response.drag_started() && self.canvas.sizing.is_none() {
+            if response.drag_started() && self.canvas.sizing.is_none() && self.canvas.pinch.is_none() {
                 self.canvas.sizing = Some(Sizing {
                     path: target.path.clone(),
                     handle,
@@ -425,7 +430,8 @@ impl App {
                 // From where it was pressed, so that the value is where the pointer is whatever the frames in between did.
                 if let Some(now) = pointer {
                     let by = now - sizing.origin;
-                    if !sizing.far && (!finger || by.length() > TAP) {
+                    // The frame of the press may come before egui knows that it is a finger's.
+                    if !sizing.far && by.length() > if finger { TAP } else { 0.0 } {
                         sizing.far = true;
                         self.status =
                             tr("Dragging a size handle. Let go to keep it, Escape cancels. Without a pointer: H on the page, then the arrow keys.")
@@ -440,7 +446,7 @@ impl App {
                 && let Some(done) = self.canvas.sizing.take()
             {
                 self.canvas.size_laid = None;
-                if !done.far {
+                if !done.far && finger {
                     // A tap: on what is under the handle, as beside it.
                     let under = page
                         .items
@@ -450,6 +456,7 @@ impl App {
                         .find(|p| Rect::from_min_max(at(p.x, p.y), at(p.x + p.w, p.y + p.h)).contains(done.origin));
                     let under = under.map(|p| p.path.clone());
                     let twice = ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
+                    self.status = String::new();
                     acts.push(match under {
                         Some(path) if twice && self.editable_text(&path) => Act::Edit(path),
                         under => Act::Select(under),
@@ -498,10 +505,13 @@ impl App {
 const TAP: f32 = 6.0;
 
 /// Where a finger takes `handle`: [`TARGET`] in each direction round its grip, less what is nearer to the grip of another handle.
-fn touch_area(handle: Handle, grips: &[(Handle, Rect)]) -> Rect {
+fn touch_area(handle: Handle, grips: &[(Handle, Rect)], element: Rect) -> Rect {
     let Some((_, grip)) = grips.iter().find(|(h, _)| *h == handle) else { return Rect::NOTHING };
     let around = |grip: &Rect| Rect::from_center_size(grip.center(), grip.size().max(egui::Vec2::splat(TARGET)));
     let mut area = around(grip);
+    if handle == Handle::Width {
+        area.min.x = area.min.x.max(grip.center().x - super::inside(element.width()));
+    }
     for (_, other) in grips.iter().filter(|(h, _)| *h != handle) {
         if !around(other).intersects(around(grip)) {
             continue;

@@ -222,6 +222,18 @@ pub(super) fn drop_target(body: &[Element], items: &[Item], moving: &[usize], at
     (None, first_why)
 }
 
+impl Moving {
+    /// Where the pointer was pressed, where that place of the page is now.
+    pub(super) fn origin(&self) -> Pos2 {
+        self.origin
+    }
+
+    /// The page scrolled under the drag by `by`.
+    pub(super) fn scrolled(&mut self, by: egui::Vec2) {
+        self.origin += by;
+    }
+}
+
 impl App {
     /// Starts (when a drag has `began`), follows and ends a drag of the selected flow element, with the pointer on `surface`. A drag of a drawn box is the
     /// drawing's (`drawing.rs`), not this.
