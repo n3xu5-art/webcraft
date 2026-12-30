@@ -249,7 +249,8 @@ impl App {
                 None => tr("Dragging. Let go to drop it, Escape cancels. Without a pointer: Alt with the arrow keys.").to_owned(),
             };
         }
-        let now = self.canvas.pointer;
+        // Where it was let go, too: a finger that lifts has no latest position.
+        let now = ui.input(|i| i.pointer.interact_pos());
         let Some(moving) = self.canvas.moving.as_mut() else { return };
         let Some(body) = self.doc.open_page().map(|p| &p.body) else {
             self.canvas.moving = None;

@@ -129,7 +129,10 @@ pub struct App {
     pub(crate) rects: [egui::Rect; 10],
     /// The window is a phone's size, so one area shows at a time (`narrow`), and the tab its bar has scrolled to.
     pub(crate) narrow: bool,
-    pub(crate) bar_at: Option<Region>,
+    pub(crate) bar_at: Option<(Region, i32)>,
+    /// The narrow layout's bar has the keyboard, and the area that drew in the last frame.
+    pub(crate) on_bar: bool,
+    pub(crate) drawn: Option<Region>,
     show_code: bool,
     show_problems: bool,
     pub(crate) show_notes: bool,
@@ -270,6 +273,8 @@ impl App {
             rects: [egui::Rect::NOTHING; 10],
             narrow: false,
             bar_at: None,
+            on_bar: false,
+            drawn: None,
             show_code: true,
             show_problems: true,
             show_notes: false,
@@ -617,6 +622,11 @@ impl App {
             self.pending_focus = Some(Region::Canvas);
             self.focus = Some(Region::Canvas);
         }
+        if self.narrow && !shown {
+            // On a phone, what a person turns on is what they want to see.
+            self.pending_focus = Some(region);
+            self.focus = Some(region);
+        }
         self.status = format!("{}: {}", region.name(), if shown { tr("hidden") } else { tr("shown") });
         !shown
     }
@@ -846,7 +856,7 @@ impl App {
             self.simple_showed_publish = !self.show_publish;
             self.show_publish = true;
             // The areas that simple mode hides can't keep the keyboard.
-            if matches!(self.focus, Some(Region::Layers | Region::Code | Region::Problems)) {
+            if self.focus.is_some_and(|area| !self.visible(area)) {
                 self.focus = Some(Region::Canvas);
                 self.pending_focus = Some(Region::Canvas);
             }
@@ -1234,7 +1244,7 @@ impl App {
     /// and menus asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        self.narrow = crate::narrow::is_narrow(ui.max_rect().size());
+        self.choose_layout(ui);
         let said = self.status.clone();
         self.begin_frame(&ctx);
         if let Some((text, how)) = self.pasted.take() {
@@ -1321,7 +1331,10 @@ impl App {
         if self.narrow {
             self.narrow_area(ui);
         } else {
+            (self.on_bar, self.drawn) = (false, None);
             self.wide_areas(ui);
+            // Squeezed for one frame in a window that has just become a phone's (`choose_layout`): the sizes come back.
+            self.areas_set |= crate::narrow::is_narrow(ui.ctx().content_rect().size());
         }
         self.image_modal(&ctx);
         self.page_modal(&ctx);
@@ -1499,6 +1512,7 @@ impl App {
         }
         // The runtime runs the app's shortcuts; the layer tree's own run here, while it has the keyboard.
         if self.focus == Some(Region::Layers)
+            && !self.on_bar
             && let Some(keymap) = self.keymap.as_ref()
         {
             for command in layer_keys(ctx, keymap, typing) {

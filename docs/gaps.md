@@ -4506,7 +4506,9 @@ site; a long touch and a drag moves the element; a mouse drag moves it as before
 the bar and of the Publish area are one function now (`tabs.rs`). `App::ui` draws `narrow_area` or `wide_areas`; the second one is the old code, moved.
 On the canvas, a drag with a finger goes to the scroll area of egui, so the page continues to move after the finger lifts. A long touch starts what
 a drag with the mouse starts. A defect is corrected on the way: a browser sends "the pointer is gone" together with the end of a touch, so an
-element or a box that a finger moved went back to its old place. Tests: `crates/ui/tests/narrow.rs`.
+element or a box that a finger moved went back to its old place. A browser also sends no "the button is up" when the phone takes a touch away, so the
+canvas remembers that the press came from a finger. A separate review found that text in a field was lost when another area opened; this is
+corrected and has tests. Tests: `crates/ui/tests/narrow.rs`.
 **Seen in a browser** (Chromium with touch, 375 by 667 and 844 by 390): open a sample, select, scroll, move with a long touch, edit a text with
 two taps, and all of the areas. **Not tried:** a real phone, and a phone keyboard.
 **Left:** a drop-down and a menu row are 30 points high (WC-18b3). A long touch near the edge of the page does not scroll it (WC-18b4). The rows in dialogs are

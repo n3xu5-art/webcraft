@@ -2,7 +2,7 @@
 //! to the first and the last, and a click, Enter or Space opens a tab.
 
 use egui::accesskit::Role;
-use egui::{Button, EventFilter, Key, Modifiers, Ui};
+use egui::{Button, EventFilter, Key, Modifiers, Sense, Ui};
 
 use crate::tips::Tip;
 
@@ -14,7 +14,16 @@ pub(crate) struct Opened<T> {
 }
 
 /// Draws the tabs, each with its words and its hover text, `open` as the selected one. `reveal` scrolls that one into view in the scroll area around them.
-pub(crate) fn tabs<T: Copy + PartialEq>(ui: &mut Ui, name: &str, tabs: &[(T, &str, &'static str)], open: T, reveal: bool) -> Option<Opened<T>> {
+/// With `one_stop`, the Tab key stops at the open tab only, and the arrows go to the others.
+/// Returns the tab a person opened, and whether the keyboard is on the tabs.
+pub(crate) fn tabs<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    name: &str,
+    tabs: &[(T, &str, &'static str)],
+    open: T,
+    one_stop: bool,
+    reveal: bool,
+) -> (Option<Opened<T>>, bool) {
     let ctx = ui.ctx().clone();
     ui.scope(|ui| {
         ctx.accesskit_node_builder(ui.unique_id(), |node| {
@@ -29,7 +38,8 @@ pub(crate) fn tabs<T: Copy + PartialEq>(ui: &mut Ui, name: &str, tabs: &[(T, &st
                 let selected = tab == open;
                 // Square at the least, so that a short word is no narrower a target than it is a high one.
                 let least = egui::Vec2::splat(ui.spacing().interact_size.y);
-                let response = ui.add(Button::selectable(selected, words).min_size(least)).tip(tip);
+                let sense = if selected || !one_stop { Sense::click() } else { Sense::CLICK };
+                let response = ui.add(Button::selectable(selected, words).min_size(least).sense(sense)).tip(tip);
                 ctx.accesskit_node_builder(response.id, |node| {
                     node.set_role(Role::Tab);
                     node.set_selected(selected);
@@ -68,7 +78,7 @@ pub(crate) fn tabs<T: Copy + PartialEq>(ui: &mut Ui, name: &str, tabs: &[(T, &st
                     opened = Some(Opened { tab, by_keys: true });
                 }
             }
-            opened
+            (opened, focused.is_some())
         })
         .inner
     })

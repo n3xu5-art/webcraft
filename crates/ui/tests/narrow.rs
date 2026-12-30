@@ -73,7 +73,9 @@ fn touch(harness: &mut Harness<'_, App>, phase: TouchPhase, pos: Pos2) {
     let events = match phase {
         TouchPhase::Start => vec![button(true), touch],
         TouchPhase::Move => vec![Event::PointerMoved(pos), touch],
-        TouchPhase::End | TouchPhase::Cancel => vec![button(false), Event::PointerGone, touch],
+        TouchPhase::End => vec![button(false), Event::PointerGone, touch],
+        // Nothing says that the button is up: the runner sends no more than this.
+        TouchPhase::Cancel => vec![touch],
     };
     harness.input_mut().events.extend(events);
     frames(harness, 1);
@@ -219,11 +221,144 @@ fn f6_and_the_commands_that_go_to_an_area_show_it() {
     }
     press_with(&mut harness, Modifiers::SHIFT, Key::F6);
     assert_eq!(areas(&harness), [Region::Layers]);
-    run(&mut harness, "view.backend");
-    assert_eq!(areas(&harness), [Region::Backend]);
+    for (command, area) in [("view.notes", Region::Notes), ("view.backend", Region::Backend)] {
+        run(&mut harness, command);
+        assert_eq!(areas(&harness), [area], "what View turns on shows");
+    }
     run(&mut harness, "view.backend");
     assert_eq!(areas(&harness), [Region::Canvas], "hidden again: the canvas takes its place");
     assert!(!bar(&harness).iter().any(|t| t.0 == "Backend"));
+}
+
+/// The first grid of the slice site, whose Columns field is words.
+const CARDS: [usize; 2] = [1, 3];
+
+/// Types a column into the Columns field of Properties, which keeps it when the keyboard leaves it.
+fn type_a_column(harness: &mut Harness<'_, App>) {
+    harness.state_mut().document_mut().select(Some(CARDS.to_vec())).unwrap();
+    harness.run();
+    if areas(harness) != [Region::Properties] && !bar(harness).is_empty() {
+        harness.get_by_role_and_label(Role::Tab, "Properties").click_accesskit();
+        harness.run();
+        harness.run_steps(4);
+    }
+    harness.get_by_role_and_label(Role::TextInput, "Columns").focus();
+    harness.run();
+    press(harness, Key::End);
+    harness.get_by_role_and_label(Role::TextInput, "Columns").type_text(" 2fr");
+    harness.run();
+    assert_eq!(harness.state().document().revision(), 0, "not yet in the site");
+}
+
+fn columns(harness: &Harness<'_, App>) -> usize {
+    match &harness.state().document().site().pages[0].body[CARDS[0]].children[CARDS[1]].layout {
+        webcraft_model::Layout::Grid(grid) => grid.columns.len(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn what_was_typed_in_a_field_is_kept_when_another_area_opens() {
+    for way in ["tap", "F6", "command"] {
+        let mut harness = at(PHONE);
+        type_a_column(&mut harness);
+        match way {
+            "tap" => {
+                let tab = rect(&harness, Role::Tab, "Canvas").center();
+                tap(&mut harness, tab);
+            }
+            "F6" => press(&mut harness, Key::F6),
+            _ => run(&mut harness, "view.backend"),
+        }
+        harness.run_steps(2);
+        assert_ne!(areas(&harness), [Region::Properties], "{way}");
+        assert_eq!(areas(&harness).len(), 1, "{way}");
+        assert_eq!(columns(&harness), 2, "{way}");
+        assert_eq!(harness.state().document().revision(), 1, "{way}: one command");
+    }
+}
+
+#[test]
+fn what_was_typed_in_a_field_is_kept_when_the_window_changes_its_layout() {
+    let wide = vec2(1100.0, 1700.0);
+    for (from, to) in [(PHONE, wide), (wide, PHONE)] {
+        let mut harness = at(from);
+        let sizes = harness.state().area_sizes();
+        type_a_column(&mut harness);
+        harness.set_size(to);
+        harness.run();
+        harness.run_steps(2);
+        assert_eq!(columns(&harness), 2, "{from} to {to}");
+        assert_eq!(bar(&harness).is_empty(), to == wide, "{to}: its layout");
+        assert_eq!(focused_role(&harness), Some((Role::Heading, "Properties".to_owned())), "{to}: the keyboard is in the same area");
+        harness.set_size(wide);
+        harness.run();
+        assert_eq!(harness.state().area_sizes(), sizes, "{from} to {to}: the desktop's sizes stay");
+    }
+    // On its side it is the same layout: the field keeps the keyboard.
+    let mut harness = at(PHONE);
+    type_a_column(&mut harness);
+    harness.set_size(vec2(667.0, 375.0));
+    harness.run();
+    assert_eq!(focused_role(&harness), Some((Role::TextInput, "Columns".to_owned())));
+}
+
+#[test]
+fn a_text_open_on_the_page_is_kept_when_another_area_opens() {
+    let mut harness = at(PHONE);
+    edit_the_title(&mut harness);
+    let tab = rect(&harness, Role::Tab, "Properties").center();
+    tap(&mut harness, tab);
+    assert_eq!(areas(&harness), [Region::Properties]);
+    assert_eq!(title_text(&harness), format!("{TITLE}!"));
+    assert!(harness.state().is_edited());
+}
+
+/// Two taps on the title, and "!" at its end.
+fn edit_the_title(harness: &mut Harness<'_, App>) {
+    let title = rect(harness, Role::Heading, TITLE).center();
+    for _ in 0..2 {
+        touch(harness, TouchPhase::Start, title);
+        frames(harness, 2);
+        touch(harness, TouchPhase::End, title);
+        frames(harness, 3);
+    }
+    harness.run();
+    assert!(matches!(focused_role(harness), Some((Role::TextInput | Role::MultilineTextInput, _))), "{:?}", focused_role(harness));
+    press(harness, Key::End);
+    harness.event(Event::Text("!".to_owned()));
+    harness.run();
+    assert_eq!(harness.state().document().revision(), 0, "not yet in the site");
+}
+
+fn title_text(harness: &Harness<'_, App>) -> String {
+    harness.state().document().site().pages[0].body[H1[0]].children[H1[1]].text.clone().unwrap_or_default()
+}
+
+#[test]
+fn the_open_tab_is_in_view_after_a_turn() {
+    let mut harness = at(vec2(844.0, 390.0));
+    let tab = rect(&harness, Role::Tab, "Problems").center();
+    tap(&mut harness, tab);
+    harness.set_size(vec2(390.0, 844.0));
+    harness.run();
+    harness.run_steps(20);
+    let tab = rect(&harness, Role::Tab, "Problems");
+    assert!(tab.left() >= 0.0 && tab.right() <= 390.0, "{tab:?}");
+}
+
+#[test]
+fn the_bar_is_one_stop_of_the_tab_key_and_takes_no_keys_of_the_area_it_opens() {
+    let mut harness = at(PHONE);
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.get_by_role_and_label(Role::Tab, "Canvas").focus();
+    harness.run();
+    press(&mut harness, Key::ArrowLeft);
+    assert_eq!(focused_role(&harness), Some((Role::Tab, "Layers".to_owned())));
+    press(&mut harness, Key::Delete);
+    assert_eq!(harness.state().document().revision(), 0, "Delete is the tree's, and the keyboard is on the tab");
+    press(&mut harness, Key::Tab);
+    assert!(!matches!(focused_role(&harness), Some((Role::Tab, _))), "{:?}", focused_role(&harness));
 }
 
 #[test]
@@ -373,6 +508,85 @@ fn a_long_touch_then_a_drag_draws_a_box_in_a_drawing() {
     assert_eq!(boxes(&harness), 1, "at once: it scrolls");
     swipe(&mut harness, from, LONG, from + vec2(30.0, 60.0));
     assert_eq!(boxes(&harness), 2);
+}
+
+#[test]
+fn the_corner_of_a_drawn_box_resizes_it_at_once() {
+    let mut site = slice_site();
+    site.pages[0].body = vec![Element::new(Tag::Div, "Area")];
+    let mut doc = Document::new(site);
+    doc.apply(Command::Unlayout { path: vec![0], rects: Vec::new() }).unwrap();
+    doc.apply(Command::Draw { parent: vec![0], rect: Rect { x: 0.0, y: 0.0, w: 100.0, h: 80.0 } }).unwrap();
+    doc.select(Some(vec![0, 0])).unwrap();
+    let mut harness = at(PHONE);
+    harness.state_mut().open_document(doc, None);
+    harness.run();
+    let page = rect(&harness, Role::Group, "Page at 375 px");
+    let scale = page.width() / 375.0;
+    let corner = page.min + vec2(100.0, 80.0) * scale - vec2(3.0, 3.0);
+    swipe(&mut harness, corner, 2, corner + vec2(50.0, 40.0) * scale);
+    let drawn = harness.state().document().site().pages[0].body[0].children[0].drawn.clone().unwrap();
+    assert_eq!((drawn.w, drawn.h), (150.0, 120.0));
+}
+
+#[test]
+fn a_finger_that_scrolls_leaves_a_text_open_on_the_page() {
+    let mut harness = at(vec2(375.0, 560.0));
+    edit_the_title(&mut harness);
+    let top = page_top(&harness);
+    swipe(&mut harness, Pos2::new(180.0, 430.0), 2, Pos2::new(180.0, 330.0));
+    assert!(page_top(&harness) < top - 40.0, "it scrolled");
+    assert_eq!(harness.state().document().revision(), 0, "still open");
+    press(&mut harness, Key::Enter);
+    assert_eq!(title_text(&harness), format!("{TITLE}!"));
+}
+
+#[test]
+fn a_touch_the_system_takes_away_edits_nothing_then_or_later() {
+    for held in [2, LONG] {
+        let mut harness = at(vec2(375.0, 500.0));
+        harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+        harness.run();
+        let title = rect(&harness, Role::Heading, TITLE).center();
+        touch(&mut harness, TouchPhase::Start, title);
+        frames(&mut harness, held);
+        touch(&mut harness, TouchPhase::Cancel, title);
+        frames(&mut harness, LONG);
+        assert!(!harness.state().status().starts_with("Dragging. ") || held == LONG, "{}", harness.state().status());
+        let top = page_top(&harness);
+        swipe(&mut harness, title, 2, title - vec2(0.0, 100.0));
+        assert_eq!(harness.state().document().revision(), 0, "held for {held}");
+        assert!(page_top(&harness) < top - 60.0, "held for {held}: the next one scrolls");
+    }
+}
+
+#[test]
+fn a_second_finger_that_rests_starts_no_move() {
+    let mut harness = at(vec2(375.0, 500.0));
+    harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+    harness.run();
+    let title = rect(&harness, Role::Heading, TITLE).center();
+    touch(&mut harness, TouchPhase::Start, title);
+    let second = Event::Touch { device_id: TouchDeviceId(0), id: TouchId(2), phase: TouchPhase::Start, pos: title + vec2(60.0, 60.0), force: None };
+    harness.input_mut().events.push(second);
+    frames(&mut harness, LONG);
+    assert!(!harness.state().status().starts_with("Dragging"), "{}", harness.state().status());
+}
+
+#[test]
+fn a_mouse_that_drags_where_nothing_is_selected_does_not_scroll() {
+    let mut harness = at(vec2(375.0, 500.0));
+    // The window has had a touch, as a laptop with a touch screen has.
+    tap(&mut harness, Pos2::new(5.0, 495.0));
+    let (from, top) = (rect(&harness, Role::Heading, TITLE).center(), page_top(&harness));
+    harness.hover_at(from);
+    harness.drag_at(from);
+    harness.run();
+    harness.hover_at(from - vec2(0.0, 80.0));
+    harness.run();
+    harness.drop_at(from - vec2(0.0, 80.0));
+    harness.run();
+    assert_eq!(page_top(&harness), top);
 }
 
 #[test]

@@ -339,7 +339,7 @@ impl App {
             (Tab::Publish, tr("Publish"), tr("Shows the controls for putting the site on a host.")),
             (Tab::Status, tr("Status"), tr("Shows whether the live site is up and which version it is.")),
         ];
-        if let Some(opened) = crate::tabs::tabs(ui, tr("Publish views"), &views, self.publish.tab, false) {
+        if let (Some(opened), _) = crate::tabs::tabs(ui, tr("Publish views"), &views, self.publish.tab, false, false) {
             self.publish.tab = opened.tab;
         }
     }

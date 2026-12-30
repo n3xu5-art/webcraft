@@ -288,6 +288,7 @@ upright. The second limit is for a phone on its side, which is wide but only abo
 - The layout comes from the size only. It does not come from the type of device, the name of the browser or the first touch. A layout that
   changes at the first touch would move the control from below the finger.
 - The document, the selection, the undo steps and the open areas do not change when the layout changes. A person can turn the phone during an edit.
+  If a field has the keyboard when the layout changes, its text goes into the site first.
 
 ### 13.2 One area at a time
 
@@ -314,6 +315,8 @@ upright. The second limit is for a phone on its side, which is wide but only abo
 - **The area that shows is the area that has the keyboard.** The window already keeps that value for F6 (§4). The narrow layout draws
   only that area. Thus each command that moves the keyboard to an area also shows the area: F6, Enter on the canvas (Properties), a problem
   that opens the Backend area, and View › Notes.
+- **Words are not lost.** When another area opens, the area before it draws one more time without the keyboard. A field, or a text that is open on the
+  canvas, then puts its words into the site, as it does on the desktop when the keyboard leaves it.
 - **The area bar** is at the bottom, where a thumb can reach it. It has one tab for each area that the View menu shows, in the F6 sequence. If the
   tabs are wider than the screen, the bar scrolls to the side, and the tab of the open area scrolls into view.
 - **What collapses:** the left column, the right column and the bottom area. No area is removed. Each one gets the full width.
@@ -342,6 +345,8 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
 - **Press, then drag** starts after the time that egui uses for a long touch (0.8 seconds). A finger that moves before that time scrolls. A
   finger that lifts before that time taps. These rules are the same at each window size, so a finger on a laptop screen does the same as a
   finger on a phone. A mouse and a pen that acts as a mouse do not change.
+- If the phone takes the touch away (a message that slides in, or the back gesture), the action stops. An element stays in its old place, and a
+  drawn box stays where the finger left it.
 - **Each gesture has another way** (the last column). A person who cannot hold, drag or pinch can do all of the work (WCAG 2.2, 2.5.1 Pointer Gestures and
   2.5.7 Dragging Movements).
 - Zoom is a property of the view. It is not in the file, and it does not change the width of the page (§3), so it does not change

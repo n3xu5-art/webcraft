@@ -72,8 +72,8 @@ pub(crate) struct CanvasState {
     revealed: Option<ElementPath>,
     /// What egui's scroll area around the page calls its background, which a drag scrolls (`scroll_by_finger`).
     scroll: Option<Id>,
-    /// Where the pointer was last on the screen. A finger that lifts is nowhere in the frame in which its drag ends.
-    pointer: Option<Pos2>,
+    /// The press that is going on came from a finger.
+    finger: bool,
     /// The drag on the page that is going on: drawing a box, or moving or resizing one.
     gesture: Option<Gesture>,
     /// The run of arrow keys that is moving or resizing one box, so that it is one undo step.
@@ -107,7 +107,7 @@ impl Default for CanvasState {
             laid: None,
             revealed: None,
             scroll: None,
-            pointer: None,
+            finger: false,
             gesture: None,
             run: None,
             preview: None,
@@ -884,7 +884,9 @@ impl App {
         let hovered = hover.and_then(deepest);
         // A click or a drag on the page puts the keyboard on it, so the arrows that follow move
         // the box just pressed rather than whatever had the keyboard before.
-        if (surface.clicked() || surface.drag_started()) && !busy {
+        let corner = drawn_box.as_ref().and_then(|(path, _)| page.items.iter().find(|i| i.placed.path == *path)).map(|i| rect_of(&i.placed));
+        let began = !busy && self.drag_began(ui, &surface, corner.map(drawing::handle_rect));
+        if began || (surface.clicked() && !busy) {
             surface.request_focus();
         }
         if surface.clicked()
@@ -900,14 +902,12 @@ impl App {
             acts.push(Act::Edit(path));
         }
         let mut rubber = None;
-        self.canvas.pointer = ui.input(|i| i.pointer.latest_pos()).or(self.canvas.pointer);
         if !busy {
-            let began = self.drag_began(ui, &surface);
             if began && let Some(origin) = ui.input(|i| i.pointer.press_origin()) {
                 self.canvas.gesture = self.start_gesture(origin, page, &rect_of, drawn_box.as_ref());
             }
             if let Some(gesture) = self.canvas.gesture.clone() {
-                let now = self.canvas.pointer.unwrap_or(gesture.origin);
+                let now = ui.input(|i| i.pointer.interact_pos()).unwrap_or(gesture.origin);
                 let wanted = gesture.rect_at(now, scale);
                 if surface.dragged() {
                     match gesture.tool {
@@ -1028,17 +1028,33 @@ impl App {
     }
 
     /// Whether a drag on the page that edits it begins now. A mouse's begins when it moves. A finger's begins after a long touch, because a finger
-    /// that moves at once scrolls the page, as it does everywhere else on a touch screen (`docs/editor.md` §13.3).
-    fn drag_began(&self, ui: &Ui, surface: &egui::Response) -> bool {
-        if !ui.input(|i| i.any_touches()) {
+    /// that moves at once scrolls the page, as it does everywhere else on a touch screen (`docs/editor.md` §13.3). On `corner`, the handle of a
+    /// drawn box, it begins at once, as on the other handles.
+    fn drag_began(&mut self, ui: &Ui, surface: &egui::Response, corner: Option<Rect>) -> bool {
+        let (touches, fingers, down, origin) =
+            ui.input(|i| (i.any_touches(), i.multi_touch().map_or(1, |m| m.num_touches), i.pointer.any_down(), i.pointer.press_origin()));
+        self.canvas.finger = touches || (self.canvas.finger && down);
+        if !self.canvas.finger {
             return surface.drag_started();
         }
-        if surface.long_touched() {
+        if !touches {
+            // The system took the touch away (a browser's `touchcancel`), and nothing says that the press ended: it does here, and edits nothing.
+            self.canvas.moving = None;
+            self.canvas.gesture = None;
+            if surface.dragged() || surface.drag_started() {
+                ui.ctx().stop_dragging();
+            }
+            return false;
+        }
+        if surface.long_touched() && fingers == 1 {
             // egui ends the press here, as a click with the other button: it goes on, as a drag of the page.
             ui.ctx().set_dragged_id(surface.id);
             return true;
         }
         if surface.drag_started() {
+            if corner.zip(origin).is_some_and(|(corner, origin)| corner.contains(origin)) {
+                return true;
+            }
             self.scroll_by_finger(ui);
         }
         false
