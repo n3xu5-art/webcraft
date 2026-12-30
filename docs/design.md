@@ -4511,39 +4511,66 @@ so this section starts from what a stranger may try. Both work with no script.
 **Open:** HEIC, which phones keep photos in. An iPhone sends a JPEG instead, since the field asks for one; some Android phones don't, and are told what is taken. The colours of a photo made for a wide-gamut screen
 come out a little paler, since its colour profile goes with the rest. A sender sees no picture before they send it. One picture a field.
 
-### 47.3 Decided: pictures that only some people can open (WC-48c)
+### 47.3 Decided: sealed pictures (WC-48c)
 
-A photo sent to a tip line, a clinic or a union is for the people it was sent to, and not for whoever runs the server. Nova, 2026-12-28: fix the seal on pictures. It is the sealing of §27, with the same keys, the
-same rules and the same limits, for a value that isn't text.
+This section is in Simplified Technical English (ASD-STE100), as Nova asked for documents on 2026-12-30.
 
-- **A `seal` node takes a picture like any other field,** and gives it back as an output of the field's own name, of the kind `sealedPicture`. Only that fits a collection's field of the kind, and nothing else fits
-  anywhere else: a page can't show it as an image, no message, request or component carries it. The words beside it are sealed together as before, in the output `sealed`, and say of the picture only that there is one.
-- **When.** The server gets the photo in the clear, as it gets the words, since the form works with no script. In memory it is opened and written anew (§47.2), so the place, the time and the phone are gone, and then
-  sealed. **Only then is anything written to the disk.** The photo that was sent never is, nor is the one made from it.
+Some photos are for certain people only: a tip, a medical photo, a photo of an injury at work. The operator of the server must not be able to open them. This function uses the keys, the rules and the limits of §27.
 
-| Someone who | A sealed photo |
+**How it works**
+
+- A `seal` node accepts a picture. The node gives it back as an output with the same name as the field. The kind of the output is `sealedPicture`.
+- Only this output can go into a `sealedPicture` field of a collection. It cannot go into a message, a request, a component or an image.
+- The node seals the words together, in the output `sealed`. In those words, the text for the picture says only that there is a picture.
+- The form uses no script. Thus the server receives the photo in the clear. In memory, the server makes a new picture from the pixels (§47.2). This removes the location, the time and the camera data.
+- Then the server encrypts the new picture. The server writes to the disk only after that. It never writes the photo that the visitor sent, or the new picture, without encryption.
+
+**Who can see a sealed photo**
+
+| Person | Result |
 |---|---|
-| runs the server and looks in its database, its folder or its backups | can't be opened |
-| copies the disk, or breaks in after it arrived | can't be opened |
-| controls the server, or has changed its program, while it arrives | **can be seen as it arrives** |
-| may read the page that lists it, and has no key | can be saved, and not opened |
-| has one of the keys and its passphrase | can be opened, and so can every other |
+| The operator, from the database, the data folder or a backup | Cannot open it |
+| A person who copies the disk, or who breaks into the server after the photo arrives | Cannot open it |
+| A person who controls the server, or changes its program, when the photo arrives | **Can see the photo as it arrives** |
+| A person who can read the page but has no key | Can save the locked file. Cannot open it |
+| A person who has a key and its passphrase | Can open all photos that are sealed to that key |
 
-- **What is still seen** by whoever runs the server: that a photo came, with which row and roughly when, which keys open it, and its size to the next power of two from 64 KiB up. A JPEG and a PNG say themselves where
-  they end, so the bytes of zero that bring it there are after the picture and no program shows them. The address a visitor comes from is the server's to see too, unless they use Tor.
-- **Why not in the visitor's browser?** It would keep the photo from a server that is being controlled, but it takes a script, which the onion profile forbids, and the script comes from the same server: whoever
-  controls it changes the script. It would promise more and give little. Nor would the server see the pixels, so it couldn't take out where a photo was taken, which gives more people away than a server that is
-  watched. Whoever needs more encrypts the photo to the key themselves and sends it another way.
-- **The file** is an OpenPGP message in binary, `photo-<row id>.gpg`, and GnuPG writes the picture back: `gpg --output photo.jpg --decrypt photo-….gpg`. A page offers it by a hole of the field's name, as a link; a
-  link whose address is the field may have words of its own. The address is that of any picture with `.gpg` after it, `shownTo` is judged as for any, and it goes out as a file to save, never to show.
-- **The two kinds can't be mistaken.** The ending is part of a sealed picture's id, so the column of each kind refuses the other's, whether a flow, a file of rows or a faulty build writes it; and a site that changes a
-  field from one to the other starts a new data folder, as for any change of a collection. What was kept unsealed before stays unsealed in the old one.
-- **It fails closed.** With no key that works, nothing of the request is kept, as for words (§27.3). One is sealed at a time, in the place that `pictures.opening` gives.
-- **"Seal what this form sends"** seals its pictures too. A picture that a flow seals and also stores, or reads from a row and seals, is refused by name (`seal_faults`).
+**What the operator can still see**
 
-**Not done:** a sealed picture in a parcel for WebCraft Offline (§28): its file is saved from the page, carried over and opened with GnuPG. A photo's viewer is a risk of its own: anyone can seal anything to a public key,
-so a file that a hostile server puts in a photo's place is opened on the offline machine by whatever shows pictures there. Seeing who is in a photo, or knowing a camera by the grain of its pictures, is
-nothing that sealing or taking out the notes can help with, and the sample says so. A form split into services can't carry a picture from one to another, sealed or not.
+- There is a photo, and the row that it belongs to.
+- The approximate time when the photo arrived.
+- The identifiers of the keys that can open it.
+- The size, as the next power of two from 64 KiB. The server adds zero bytes after the end of the picture. JPEG and PNG files contain their own end mark, so programs ignore these bytes.
+- The network address of the visitor, unless the visitor uses Tor.
+
+**Why the browser of the visitor does not encrypt the photo**
+
+- Encryption in the browser needs a script. The onion profile does not permit scripts.
+- The script comes from the same server. A person who controls the server can change the script.
+- The server could not remove the location from a photo that it cannot read.
+- A visitor who needs more protection can encrypt the photo to the public key and send it by a different method.
+
+**The file**
+
+- The file is a binary OpenPGP message. Its name is `photo-<row id>.gpg`. GnuPG opens it: `gpg --output photo.jpg --decrypt photo-….gpg`.
+- A page shows it as a link, from a hole with the name of the field. A link element whose address is the field can have different words.
+- The address is `/_webcraft/pictures/<id>.gpg`. The server applies `shownTo` as it does for all pictures. The browser saves the file and does not show it.
+
+**Protection against errors**
+
+- The end `.gpg` is part of the identifier of a sealed picture. The database column for each kind refuses an identifier of the other kind.
+- A change of a field between `picture` and `sealedPicture` needs a new data folder, as each change of a collection does. The old folder keeps its pictures without encryption. The operator must destroy it.
+- If no key is usable, the server refuses the form and keeps nothing (§27.3).
+- `pictures.opening` also controls how many pictures the server seals at the same time.
+- "Seal what this form sends" also seals the pictures of the form.
+- `seal_faults` refuses a flow that seals a picture and also stores it. It also refuses a flow that seals a picture from a row.
+
+**Limits**
+
+- A parcel for WebCraft Offline (§28) does not carry a sealed picture. Save the file from the page and open it with GnuPG.
+- Each person who has the public key can seal a file to it. A server that an attacker controls can put a dangerous file in the place of a photo. Open the files on a computer that has no other use.
+- Sealing does not change what the photo shows. The pixels can also identify a camera. The sample tells the visitor this.
+- A form in a split site (§22) cannot send a picture to a different service.
 
 ### 47.4 Slices
 

@@ -13,9 +13,9 @@ another site says which. The blog sample uses it for its posts. A site with one 
 camera too. What is kept is a new picture made from the pixels alone, so where and when a photo was taken, and anything hidden in the file, is gone. Only those who may see a row can see its picture, and
 it is wiped with its row. `limits.toml` has the limits, all yours to change. The marketplace sample uses it for photos of what is for sale. A site with one needs this version or a later one to open.
 
-**Photos that only the people they are for can open.** A picture that a form sends can be sealed, like its words: it is locked to your keys before it is saved, so whoever runs the server, copies its disk or breaks in
-later can't open it. **Seal what this form sends** now takes the form's pictures too. The people with the key save a locked file from the page and open it with GnuPG. Someone who controls the server at the moment a photo
-arrives can still see that one, and whoever runs it sees that a photo came. The tipline sample takes a photo with a tip. A site with one needs this version or a later one to open.
+**Sealed photos.** WebCraft can now seal the pictures that a form sends. The server locks each picture to your keys before it saves the picture. The operator of the server, or a person who copies its disk, cannot
+open it. **Seal what this form sends** now includes pictures. People who have a key save the locked file from the page and open it with GnuPG. A person who controls the server when a photo arrives can still see
+that photo. The operator can see that a photo arrived. The tipline sample accepts a photo with a tip. You need this version or a later version to open a site that has a sealed picture.
 
 **WebCraft in your language.** Preferences has **Try a translation file…**: it shows the whole window in a translation you are working on, names each
 row that can't show by its line, and reads the file again when you have changed it. Nothing is saved. A finished translation goes in the

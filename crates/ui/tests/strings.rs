@@ -607,7 +607,6 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("items", "a name suggested for what is added, or a name the model gives an output (an identifier, not prose)"),
     ("total", "a name the model gives an output (an identifier, not prose)"),
     ("{value}", "the text a new Text node starts with: one named input and no words"),
-    ("sealed", "node output name"),
     ("{key}/{end}", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/{i}", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/{i}/name", "format template of tr(…) words, names and ids the person typed"),

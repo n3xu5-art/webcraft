@@ -52,9 +52,14 @@ A field of the type Picture lets people choose a picture from their device, or t
 JPEG, PNG and WebP are taken, up to 20 MiB. WebCraft keeps a new picture made from the pixels, so where and when a photo was taken isn't in it, and neither is anything hidden in the file. Only people
 who may see the row can see its picture. Whoever runs the server can see it too, unless it is sealed. A form that changes a row leaves the picture as it is unless another is chosen. To take it away, make a flow that updates the field with an empty text.
 
-**For a picture that isn't for everybody,** choose **Seal what this form sends** on the form. The picture is then locked to your keys before it is saved, and nobody without one can open it, whoever runs the server included.
-A page can't show it as an image: put a value of the row there instead, which is a link to the locked file. [Sealing](serving.md#sealing-what-visitors-send) says how to make the keys and open the file. The
-server has the picture for a moment as it arrives, so someone who controls the server at that moment can see it. Say so where you ask for one.
+### Pictures for certain people only
+
+1. Select the form.
+2. Choose **Seal what this form sends** in Properties. The server then locks each picture to your keys before it saves the picture.
+3. On the page for the people who have a key, add a value of the row. The page shows it as a link to the locked file. An image cannot show it.
+4. Tell your visitors what this protects. A person who controls the server when a picture arrives can see that picture. After that, no person can open it without a key.
+
+To make the keys and open the files, refer to [Sealing](serving.md#sealing-what-visitors-send).
 
 ## Not yet
 
