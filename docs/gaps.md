@@ -4487,9 +4487,41 @@ possible here; the unoptimised `.wasm` is about 13 MiB, under the 24 MiB the scr
 package builds with the `web` profile and Wasm-opt is on, `data-wasm-opt="z"`.) `apps/webcraft-web/test/` is a test page host
 (`serve.sh`, then `http://127.0.0.1:8772/test/?sample`); its few lines of JavaScript are the host's, not the app's, and aren't packaged.
 
-### WC-18b: narrow and touch · design first · after WC-18a2
-The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Written in
-`docs/editor.md` before a brief.
+### WC-18b: narrow and touch · **designed** (2026-12-30, `docs/editor.md` §13) · after WC-18a2 (complete)
+The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Five parts, in this sequence. Each one is
+complete alone. The desktop layout (720 by 480 points or more) does not change in any of them.
+
+### WC-18b1: one area at a time, and a finger that scrolls · C · brief (2026-12-30)
+`docs/editor.md` §13.1, §13.2, §13.3 (tap, drag, press then drag), §13.5 and §13.6.
+1. `App::ui` draws the narrow layout when the window is less than 720 points wide or less than 480 points high: the menus, the one area that has the
+   keyboard (the canvas at the start), the status line and the area bar. The sizes of the desktop areas stay as they were.
+2. The area bar is a tab list with one tab for each visible area. It scrolls to the side, and the open tab scrolls into view.
+3. In the narrow layout the controls are 44 points high, from the spacing of the style.
+4. On the canvas, a drag with a finger scrolls. A long touch, then a drag, does what a drag with the mouse does. A mouse does not change.
+**Tests:** kittests at 375 by 667, at 844 by 390 and at 720 by 480: which areas are in the accessibility tree; the bar by tap and by keyboard; F6; a
+command that opens an area; the sizes of the controls; the round trip narrow, wide, narrow; a finger drag scrolls and changes nothing in the
+site; a long touch and a drag moves the element; a mouse drag moves it as before. **Done when:** the gate passes, and pictures of the web build at phone width are in the PR.
+
+### WC-18b2: text with the phone keyboard · C · brief (2026-12-30) · after WC-18b1
+`docs/editor.md` §13.4. Done and Cancel above the page while a text is open on the canvas; the edited line scrolls to the visible part;
+the web build knows the height of the phone keyboard (`visualViewport`, and `interactive-widget` in `index.html`) and the height limit of the narrow
+layout does not use it. **Tests:** kittests for Done, Cancel and the scroll position with a height that becomes smaller. A browser without a phone
+keyboard cannot prove this part, so it also needs a try on a real Android phone and a real iPhone, or the PR says that nobody did it.
+
+### WC-18b3: dialogs and menus on a phone · C · brief (2026-12-30) · after WC-18b1
+`docs/editor.md` §13.2 and §13.5. Each dialog fits in 320 by 568 points: its contents scroll, its fields are not wider than the window, and its buttons
+stay visible. The rows of the menus are 44 points high in the narrow layout; the menu bar is craft-libs' own (`craft-ui`), so a missing setting
+is an upstream request, not a copy. **Tests:** one kittest that opens each dialog at 320 by 568 and checks that each control is in the window or
+in a scroll area.
+
+### WC-18b4: zoom, and handles for a finger · C · brief (2026-12-30) · after WC-18b1
+`docs/editor.md` §13.3 and §13.5. Pinch and two fingers on the canvas; Zoom in, Zoom out and Fit in the toolbar; the page scrolls in the two directions
+when it is zoomed; a size handle accepts a finger in an area of 44 points, and the nearer handle takes it. Zoom is not in the file and does not
+change the width of the page. **Tests:** kittests with two touches; a zoomed page selects the correct element; each zoom command without a gesture.
+
+### WC-18b5: a run on real phones · a person · after WC-18b1 to WC-18b4
+A person who did not build it opens the web build on an Android phone and on an iPhone, does the tour, and writes
+down each problem in `docs/dogfood/`. This part needs a person and two phones. No emulator can do it.
 
 ### WC-21: first run asks whether an AI agent may use WebCraft · any · brief (C, 2026-12-03) · issue #4
 

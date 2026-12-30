@@ -58,10 +58,12 @@ OPML (#203, §37.7). Comment on the issue to claim a slice; a briefed issue foll
 Sample sites from one page to a platform (`samples/`), and what a CRM still needs: changing and removing rows, rows that link to each
 other, a board, search and CSV (#217, `docs/design.md` §39.7).
 
+The editor on a phone and with a finger (WC-18b1 to WC-18b5, `docs/editor.md` §13.8).
+
 ## Needs a design first (comment, don't code yet)
 
 Live-preview editing (#3), sign-in and roles (WC-24, `docs/design.md` §20: the slices are taken by the maintainers; ideas welcome), the onion profile (#28), reading FigCraft
-documents (WC-09, waiting on the ArtCraft maintainers), a narrow and touch layout (WC-18b).
+documents (WC-09, waiting on the ArtCraft maintainers).
 
 ## Out of scope (an issue for these will be closed)
 

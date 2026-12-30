@@ -263,3 +263,154 @@ Area and command names here are ordinary words other tools also use for their ow
 (Pages, Layers, Properties, Code, Problems, Draw, Lay out, Insert), which `standards/naming.md`
 treats as fine. Any name that might belong to someone (a distinctive feature name) is checked and
 recorded in `docs/feature-names.md` in the brief that first shows it.
+
+## 13. A phone, and a finger (WC-18b)
+
+**State:** designed 2026-12-30. The web build (WC-18a1, WC-18a2) is complete, so this work can start. The parts are WC-18b1 to WC-18b5 in
+`docs/gaps.md`. Nova is not available for each choice, so this section gives the default for each one. §13.9 lists the choices that Nova
+may want to change.
+
+**The problem.** At 1280 px the window shows three columns and an area below them. At 800 px the column of the canvas becomes about 30 px wide
+(`docs/dogfood/quiet-ledger.md`, gap 4). At 375 px there is no canvas. A finger on the page moves an element, so a person cannot scroll the
+page with a finger.
+
+**The goal.** A person with a phone can open a site, look at it, select an element, change its words, layout and colours, add and remove
+elements, and save. The person does not need a keyboard, a mouse or a second hand. The desktop layout does not change.
+
+### 13.1 When the narrow layout starts
+
+The window uses the **narrow layout** when it is less than 720 points wide or less than 480 points high. The first limit is for a phone that a person holds
+upright. The second limit is for a phone on its side, which is wide but only about 390 points high.
+
+- The desktop window cannot be smaller than 720 by 480. Thus a person sees the narrow layout on a desktop only if they make the window larger with
+  zoom (Ctrl and +) or if a window manager ignores the minimum size. In the two cases the narrow layout is the better one, because all of the
+  contents stay in reach at a large zoom (WCAG 2.2, 1.4.10 Reflow).
+- The layout comes from the size only. It does not come from the type of device, the name of the browser or the first touch. A layout that
+  changes at the first touch would move the control from below the finger.
+- The document, the selection, the undo steps and the open areas do not change when the layout changes. A person can turn the phone during an edit.
+
+### 13.2 One area at a time
+
+```text
+ Desktop, 720 points or more           Phone, less than 720 points
+
++----------------------------------+   +----------------------+
+| File Edit Insert Site View Help  |   | File Edit Insert ... |  the same menus
++--------+----------------+--------+   +----------------------+
+| Pages  |                | Prop-  |   |                      |
+|        |     Canvas     | erties |   |     the one area     |
++--------+                |        |   |     that is open     |
+| Layers |                |        |   |                      |
+|        |                |        |   |     (the canvas      |
++--------+----------------+--------+   |     at the start)    |
+| Code            | Problems       |   |                      |
++-----------------+----------------+   +----------------------+
+| Selected: heading level 1, Title |   | Selected: heading ...|  the status line
++----------------------------------+   +----------------------+
+                                       |Pages|Layers|Canvas|Pr|  the area bar
+                                       +----------------------+
+```
+
+- **The area that shows is the area that has the keyboard.** The window already keeps that value for F6 (§4). The narrow layout draws
+  only that area. Thus each command that moves the keyboard to an area also shows the area: F6, Enter on the canvas (Properties), a problem
+  that opens the Backend area, and View › Notes.
+- **The area bar** is at the bottom, where a thumb can reach it. It has one tab for each area that the View menu shows, in the F6 sequence. If the
+  tabs are wider than the screen, the bar scrolls to the side, and the tab of the open area scrolls into view.
+- **What collapses:** the left column, the right column and the bottom area. No area is removed. Each one gets the full width.
+- **What stays:** the menus (the menu bar of craft-ui puts the titles that do not fit into "…"), the status line and the dialogs.
+- The sizes of the three desktop areas are kept while the narrow layout shows, and they come back with the desktop layout.
+- **The tour** (§4) puts its panel at the right. In the narrow layout it shows above the area, with the full width.
+
+Rejected: *panels that slide over the canvas*. A panel that covers the page needs a second way to close, and a screen reader must
+then know which of the two is active. *Two areas, one above the other* gives 150 points to each one when the phone keyboard is open.
+
+### 13.3 A finger on the canvas
+
+A finger and a mouse are different. A mouse has a wheel to scroll, and a finger does not. Thus a drag with a finger scrolls first.
+
+| What the person does | What occurs | Without a finger |
+|---|---|---|
+| Tap | Selects the element | Tab, Shift+Tab, or the layer tree |
+| Tap two times | Edits the text of the element | Enter |
+| Drag | Scrolls the page, with its movement after the finger lifts | The wheel or the scroll bar |
+| Press until the element shows its name, then drag | Moves the selected element, or draws a box in a drawing | Alt and the arrow keys; Edit › Move Up, Move Down, Move Out and Move In |
+| Drag a handle of the selected element | Changes its width or its padding | H and the arrow keys; Properties |
+| Drag the handle at the right of the page | Changes the width of the page | The slider and the Width field |
+| Pinch with two fingers | Zooms the page in and out | Zoom buttons in the toolbar of the canvas |
+| Drag two fingers | Moves the zoomed page in each direction | The scroll bars |
+
+- **Press, then drag** starts after the time that egui uses for a long touch (0.8 seconds). A finger that moves before that time scrolls. A
+  finger that lifts before that time taps. These rules are the same at each window size, so a finger on a laptop screen does the same as a
+  finger on a phone. A mouse and a pen that acts as a mouse do not change.
+- **Each gesture has another way** (the last column). A person who cannot hold, drag or pinch can do all of the work (WCAG 2.2, 2.5.1 Pointer Gestures and
+  2.5.7 Dragging Movements).
+- Zoom is a property of the view. It is not in the file, and it does not change the width of the page (§3), so it does not change
+  which breakpoint an edit goes to.
+
+### 13.4 Text and the phone keyboard
+
+- The text editor on the canvas (WC-23a) is a text field of egui, so the browser opens the phone keyboard for it. Enter on that keyboard completes
+  the edit.
+- A phone keyboard has no Escape key. Thus the narrow layout shows **Done** and **Cancel** above the page while a text is open.
+- The phone keyboard covers about half of the screen. The line that the person edits must scroll to the part that stays visible. On Android the
+  page can become smaller (`interactive-widget=resizes-content`). On an iPhone the app must read `visualViewport`. A tablet that becomes less
+  than 480 points high because of its keyboard must keep its layout, so the height limit of §13.1 uses the size without the keyboard.
+- Autocorrect of the phone must work in the field, and the editor must keep the text that is in composition.
+
+### 13.5 Size of the touch targets
+
+- In the narrow layout each control is **44 points** high or more: tabs, buttons, fields, rows of a list and rows of the layer tree. The minimum of WCAG 2.2 AA is
+  24 by 24 CSS px (2.5.8). 44 is the AAA value (2.5.5), and phone makers recommend 44 to 48.
+- The values come from the spacing of the style, in one place, not from each control.
+- A size handle on the canvas is drawn 8 points thick, as now. For a finger, the area that accepts the touch is 44 points. Where two of
+  these areas are on the same place, the nearer handle takes the touch.
+- The size comes from the narrow layout and not from the touch, for the reason in §13.1. In a wide window with a touch screen the controls
+  keep the desktop size (24 points or more).
+
+### 13.6 Keyboard and screen reader
+
+- The area bar is a tab list, with one tab for each area and the state "selected". Left and Right move between tabs and open the area. Home
+  and End go to the first and the last tab. Tab goes from the bar to the next control.
+- When a person opens an area from the bar with a finger or with Enter, the heading of the area gets the keyboard, as with F6. Then a screen
+  reader says the name of the new area. With Left and Right the keyboard stays on the bar, as the pattern for tabs asks.
+- An area that does not show is not in the accessibility tree.
+- F6 and Shift+F6 continue to work with a keyboard that is connected to the phone or the tablet.
+- **A limit that stays:** the web build publishes no accessibility tree (`docs/dogfood/quiet-ledger.md`, gap 8), so TalkBack and VoiceOver cannot
+  read the editor in a browser. The page says so before the editor starts. This design does not remove that limit. The tests read the same tree
+  that the desktop app publishes, so the narrow layout is ready when the web build gets its tree.
+
+### 13.7 What stays for the desktop
+
+The narrow layout does not remove a command. These areas open on a phone, but no work is planned to make them good there:
+
+- the node view and the block view of a flow, and the three columns of the Backend area;
+- the Code area with long lines (it scrolls to the side);
+- a drawing with many boxes, and Lay out.
+
+These need the desktop app at each size, because a browser cannot do them: publishing, the site folder, agents, Edit in browser, and the offline app
+(§9).
+
+### 13.8 The parts
+
+| Part | What a person gets | Size |
+|---|---|---|
+| **WC-18b1** | One area at a time, the area bar, 44-point controls, and a finger that scrolls the page | first |
+| **WC-18b2** | Text edits with the phone keyboard: Done, Cancel, and the line stays visible | second |
+| **WC-18b3** | Dialogs and menus that fit a phone | third |
+| **WC-18b4** | Zoom with two fingers and with buttons, and larger touch areas for the handles | fourth |
+| **WC-18b5** | A run on real phones, with the problems that it finds | last, needs a person |
+
+WC-18b1 is first because no other part can be used without it. Each part is complete alone, so a nightly build can include it.
+
+### 13.9 The choices
+
+These are defaults. Each one is easy to change.
+
+1. The limits of 720 points and 480 points.
+2. The area bar at the bottom, not at the top.
+3. The canvas is the first area on a phone, not Pages.
+4. A drag with a finger scrolls, and a press moves. The other possibility is that a drag on the selected element moves it immediately. That is
+   faster, but the selected element is frequently a container that fills the screen, and then the page cannot scroll.
+5. Controls of 44 points.
+6. No separate phone app. The web build is the phone version. An app for the stores needs a signature and an account (Nova's rule about names
+   applies there).
