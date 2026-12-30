@@ -1307,3 +1307,20 @@ fn a_mouse_on_a_computer_with_a_touch_screen_takes_only_the_handle_it_is_on() {
     harness.drop_at(beside - vec2(20.0, 0.0));
     harness.run();
 }
+
+/// The menu bar becomes higher some frames after the layout changes. If the editor draws none of them, a phone shows the menus cut off until it
+/// is touched.
+#[test]
+fn the_layout_is_whole_without_a_touch() {
+    let (mut harness, _log) = editor();
+    for size in [PHONE, DESKTOP, PHONE] {
+        harness.set_size(size);
+        harness.run();
+        let clips = |harness: &Harness<'_, App>| harness.output().shapes.iter().map(|s| s.clip_rect).collect::<Vec<_>>();
+        let shown = clips(&harness);
+        harness.step();
+        assert_eq!(shown, clips(&harness), "{size:?}");
+        let file = rect(&harness, Role::MenuItem, "File");
+        assert!(shown[0].contains_rect(file), "{size:?}: the bar shows {:?} of {file:?}", shown[0]);
+    }
+}

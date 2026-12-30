@@ -4560,6 +4560,10 @@ A separate review found 12 points. The most important: the page went out of view
 dropped the element, and a zoom that started on a handle changed the size. All are corrected.
 **Left:** the handle at the right of the page is not 44 points in a phone's width (§13.5 says why). Ctrl and the wheel do not zoom the page, and the View menu has no zoom.
 
+**What was changed (the page of the browser version, 2026-12-30):** the note on the page lists what the browser version can't do, and the browser asks
+before unsaved changes, or words in a field, are lost (`leaving.rs`). The menu bar was cut off on a phone until the first tap: the editor drew no other
+frame after the bar became higher (`menu_high`).
+
 ### WC-18b5: a run on real phones · a person · after WC-18b1 to WC-18b4
 A person who did not build it opens the web build on an Android phone and on an iPhone, does the tour, and writes
 down each problem in `docs/dogfood/`. This part needs a person and two phones. No emulator can do it.

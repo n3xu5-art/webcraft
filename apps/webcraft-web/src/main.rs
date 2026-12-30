@@ -16,6 +16,8 @@ mod files;
 #[cfg(any(target_arch = "wasm32", test))]
 mod keyboard;
 #[cfg(any(target_arch = "wasm32", test))]
+mod leaving;
+#[cfg(any(target_arch = "wasm32", test))]
 mod prefs;
 #[cfg(any(target_arch = "wasm32", test))]
 mod repaint;

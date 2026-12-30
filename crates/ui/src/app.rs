@@ -129,6 +129,8 @@ pub struct App {
     pub(crate) rects: [egui::Rect; 10],
     /// The window is a phone's size, so one area shows at a time (`narrow`), and the tab its bar has scrolled to.
     pub(crate) narrow: bool,
+    /// The height the menu bar had in the last frame.
+    menu_high: f32,
     pub(crate) bar_at: Option<(Region, i32)>,
     /// The size of the window without a phone's keyboard over it (`set_whole_size`), whether one is open, and whether what scrolls must move at once.
     pub(crate) whole_size: Option<egui::Vec2>,
@@ -280,6 +282,7 @@ impl App {
             pending_focus: None,
             rects: [egui::Rect::NOTHING; 10],
             narrow: false,
+            menu_high: 0.0,
             whole_size: None,
             keyboard_open: false,
             still: false,
@@ -1323,7 +1326,11 @@ impl App {
         let covered = self.narrow && self.keyboard_open;
         let bars = !(covered && crate::narrow::is_low(room));
         if !self.native_menu && bars {
-            egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
+            let high = egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui)).response.rect.height();
+            // The bar is cut to the height it had in the last frame, and no other frame comes until the person acts.
+            if std::mem::replace(&mut self.menu_high, high) != high {
+                ctx.request_repaint();
+            }
         }
         // The menu choices, run once the bar has closed its menus (a pass after the pick): the keyboard goes back from
         // the bar first, so a dialog a choice opens, or a command that moves the keyboard, takes it from there. A bar

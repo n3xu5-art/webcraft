@@ -11,6 +11,9 @@ second and then drag. While you edit a text, **Done** and **Cancel** are above t
 a finger on a touch screen now scrolls the page there too, and two fingers zoom it. If you turn
 the wheel of a mouse while you drag, the start of the drag now moves with the page.
 
+**The browser version says what it can't do.** The note above the editor lists it: open folders, add picture files, publish, run agents, and work with a screen reader. The page keeps no copy of your site. If you
+close it with unsaved changes, the browser asks first. A phone may not ask, so save the file before you leave.
+
 **Sign-in and sign-up on your own pages.** Insert has two new widgets, **Sign in** and **Make an account**. The server draws them on your page, with no script. **Make an account** shows the recovery code one time. If a person makes a
 mistake, the form comes back with all the problems and with the text that the person typed. A password never comes back. Properties shows what each part protects and what it does not protect. A person who
 controls the server can read a password when a person types it. You need this version or a later version to open a site that has one of these widgets.

@@ -34,8 +34,10 @@
   </style>
 </head>
 <body>
-  <div id="webcraft_notice" role="note"><p>The browser version of WebCraft is a preview and isn't yet usable with a screen reader. The desktop app is.
-    <a href="https://github.com/n3xu5-art/webcraft#install">How to install the desktop app</a>.</p>
+  <div id="webcraft_notice" role="note"><!-- What this version can't do. The build for a public page is refused without this id. -->
+    <p id="webcraft_limits">This browser version is a preview. It can't open folders, add picture files, publish a site, run agents or work with a
+    screen reader. <a href="https://github.com/n3xu5-art/webcraft#install">The desktop app</a> can. This page keeps no copy of your site: save the file
+    before you leave.</p>
     <!-- src/web.rs shows it when the editor runs, and closes the note for this visit. -->
     <button type="button" id="webcraft_notice_close" hidden aria-label="Close this note">Close</button></div>
   <div id="webcraft_stage">

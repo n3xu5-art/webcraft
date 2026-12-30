@@ -24,7 +24,7 @@ What the fork (`storytold/egui`, rev `6d518fc`) has today:
 
 ## What we did meanwhile
 
-WebCraft's web build is labelled a preview. `apps/webcraft-web/index.html` shows, as real page text above the canvas, "The browser version of WebCraft is a preview and isn't yet usable with a screen reader. The desktop app is." with a link to the install instructions. We do not mirror the interface into the DOM ourselves: the work belongs in the runner, where every eframe web app benefits and where the tree and the DOM can't drift apart.
+WebCraft's web build is labelled a preview. `apps/webcraft-web/index.html` says, as real page text above the canvas, that this browser version is a preview and that it can't work with a screen reader. It links to the desktop app, which can. We do not mirror the interface into the DOM ourselves: the work belongs in the runner, where every eframe web app benefits and where the tree and the DOM can't drift apart.
 
 ## Questions for the maintainers
 

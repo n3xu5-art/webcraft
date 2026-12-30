@@ -1,5 +1,6 @@
 //! The browser shell: the eframe web runner around `webcraft_ui::App`, and the host bridge's messages.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -11,6 +12,7 @@ use webcraft_ui::{App, Prefs};
 use crate::browser::Browser;
 use crate::files::{Shared, WebFiles, max_site_bytes};
 use crate::keyboard::Keyboard;
+use crate::leaving::Typing;
 use crate::prefs::{Blocked, Local, Storage, WebStore};
 use crate::touches::Touches;
 
@@ -85,7 +87,21 @@ pub fn start() {
                         let _ = host.post_ready(env!("CARGO_PKG_VERSION"), false);
                     }
                     let keyboard = Keyboard::watch(cc.egui_ctx.clone());
-                    Ok(Box::new(Shell { app, state, host: shell_host, prefs, keyboard, touches: Touches::default() }))
+                    let unsaved = Rc::new(Cell::new(false));
+                    // A page that hosts the editor asks for itself (`webcraft:dirty`).
+                    if shell_host.is_none() {
+                        ask_before_leaving(unsaved.clone());
+                    }
+                    Ok(Box::new(Shell {
+                        app,
+                        state,
+                        host: shell_host,
+                        prefs,
+                        keyboard,
+                        touches: Touches::default(),
+                        unsaved,
+                        typing: Typing::default(),
+                    }))
                 }),
             )
             .await;
@@ -122,6 +138,18 @@ fn let_the_notice_close(document: &web_sys::Document) {
     close.forget();
 }
 
+/// Has the browser ask before the page goes away with changes that aren't saved. A phone may not ask, so the note above the editor says to save.
+fn ask_before_leaving(unsaved: Rc<Cell<bool>>) {
+    let Some(window) = web_sys::window() else { return };
+    let ask = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        if unsaved.get() {
+            event.prevent_default();
+        }
+    });
+    let _ = window.add_event_listener_with_callback("beforeunload", ask.as_ref().unchecked_ref());
+    ask.forget();
+}
+
 /// Hears the host: a site to open, and the confirmation of a save. A host's file is untrusted: an oversized one is
 /// refused by its own length, before it is copied.
 fn listen(host: &Rc<Host>, state: Shared, ctx: egui::Context) {
@@ -154,6 +182,9 @@ struct Shell {
     prefs: WebStore<Prefs, Box<dyn Storage>>,
     keyboard: Keyboard,
     touches: Touches,
+    /// For the browser's question before the page goes away.
+    unsaved: Rc<Cell<bool>>,
+    typing: Typing,
 }
 
 impl Shell {
@@ -217,6 +248,9 @@ impl eframe::App for Shell {
         self.keep_prefs(&ctx);
         // The host hears of unsaved changes until it has stored the last save (`saved`); the crate sends a state only
         // when it changed.
+        let field = ctx.memory(|m| m.focused()).filter(|_| ctx.text_edit_focused());
+        let typing = ui.input(|i| self.typing.look(field, &i.events));
+        self.unsaved.set(self.app.is_edited() || typing);
         if let Some(host) = &self.host {
             host.post_dirty(self.app.is_edited() || self.state.borrow().awaiting_host());
         }
