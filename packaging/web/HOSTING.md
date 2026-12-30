@@ -33,9 +33,10 @@ connection of its own:
   runner draws everything into one `<canvas>` and doesn't publish an accessibility tree (see
   `docs/upstream/egui-web-accesskit.md`). `index.html` says so, in real page text above the canvas, on every load, and a person can close it for that visit. Keep
   that notice when you host the build, and point people who use a screen reader to the desktop app.
-- **Settings.** Preferences, recent files and the sizes of the areas are not kept between visits.
+- **Settings.** The browser keeps the sizes of the areas, the language and simple mode (`localStorage`). It keeps no recent files, and no copy of a site.
 - **Unsaved changes.** File, New and File, Open (and closing the window) ask in the editor's own dialog, as the desktop
-  does: Save (the default, which hands the site to the host or downloads it), Don't save, or Cancel. Esc is Cancel.
+  does: Save (the default, which hands the site to the host or downloads it), Don't save, or Cancel. Esc is Cancel. With no host, the browser also asks
+  before the page closes with unsaved changes, or with words in a field. A phone may close a page without a question.
 
 ## Unframed (no host)
 
@@ -100,3 +101,22 @@ WebCraft renders with wgpu: WebGPU when the browser has it, WebGL2 otherwise. `?
 
 Any path works: all URLs in `index.html` are relative, so the site runs at a domain root, under a prefix or from a
 CDN bucket. Local test: `python3 -m http.server 8772` inside the folder, then open http://localhost:8772/.
+
+## On GitHub Pages
+
+`.github/workflows/web-page.yml` can put the browser version of the newest nightly at `https://n3xu5-art.github.io/webcraft/`. **It is off.** It publishes
+only while GitHub Pages is on for the repository, and only the owner of the repository can turn Pages on. No merge and no push does.
+
+- **To turn it on:** Settings, Pages, **Source**: GitHub Actions. If the workflow **Web page** is disabled in Actions, enable it. Then Actions, **Web
+  page**, **Run workflow**. If nobody presses Run workflow, the next nightly publishes the page. After that, each nightly replaces it. The first nightly that
+  can go there is the one after December 30, 2026: a run before it ends with a notice, and publishes nothing.
+- **To take it away:** Settings, Pages, the menu beside "Your site is live at", **Unpublish site**. Then, on the same page, **Source**: Deploy from a
+  branch, with the branch **None**. The second step is necessary: without it, the next run of the Release workflow, also one that finds nothing new,
+  publishes the page again. To be sure, disable the workflow **Web page** in Actions too.
+- **What is published:** `packaging/web/page.sh` takes the web zip of the newest release. It makes sure that the Release workflow built it on `main`
+  (`gh attestation verify`) and that the page says what the browser version can't do. It also keeps the files of the release before, because a browser can
+  keep the old `index.html` for ten minutes.
+- **What GitHub sees:** GitHub records the IP address of each visitor, for security ([What is GitHub
+  Pages?](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)). The editor sends nothing.
+- **What it can't do there:** GitHub Pages doesn't use `_headers`, so a browser asks for the files again after ten minutes.
+- **A limit:** GitHub asks for less than 100 GB of traffic in a month. One first visit loads about 23 MB, before compression.

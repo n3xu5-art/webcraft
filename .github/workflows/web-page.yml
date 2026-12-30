@@ -1,0 +1,75 @@
+name: Web page
+
+# Puts the browser version of the newest release on GitHub Pages, at https://n3xu5-art.github.io/webcraft/.
+#
+# It publishes nothing while Pages is off, and only Nova turns Pages on (Settings, Pages, Source, GitHub Actions). No merge does: a push doesn't
+# start this workflow, and it never asks GitHub to turn Pages on.
+#
+#   a pull request that changes it          gets the page ready, as a test, and publishes nothing
+#   by hand, on main                        gets the page ready, and publishes it if Pages is on
+#   after each Release run on main          the same, so that the page is the newest nightly
+#
+# To take the page away: packaging/web/HOSTING.md.
+on:
+  pull_request:
+    paths: [".github/workflows/web-page.yml", "packaging/web/page.sh"]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Get the page ready
+    # A pull request's Release run publishes no release, and one that failed may not have finished with its release.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To ask if Pages is on, and who built the zip.
+      pages: read
+      attestations: read
+    outputs:
+      pages: ${{ steps.page.outputs.pages }}
+      ready: ${{ steps.page.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: page
+        run: packaging/web/page.sh page >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - if: steps.page.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: page
+
+  publish:
+    name: Publish the page
+    needs: prepare
+    if: >-
+      needs.prepare.outputs.pages == 'on' && needs.prepare.outputs.ready == 'true'
+      && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      # Pages asks who made the page.
+      id-token: write
+    # One at a time, and one that has begun ends.
+    concurrency:
+      group: web-page
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
