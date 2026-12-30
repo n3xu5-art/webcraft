@@ -668,8 +668,8 @@ async fn guesses_sent_at_once_are_counted_and_never_keep_a_recovery_code_out() {
 }
 
 #[tokio::test]
-async fn one_recovery_code_works_once_even_when_it_is_sent_twice_at_once() {
-    let s = launch("recover-twice", SignUp::Open).await;
+async fn one_recovery_code_works_once_even_when_two_people_send_it_at_once() {
+    let s = launch("recover-race", SignUp::Open).await;
     let code = sign_up(&s, &mut Browser::default(), "ada", None).await.code().expect("a code");
     let (first, second) = ("the first new password", "the second new password");
     let (mut a, mut b) = (Browser::default(), Browser::default());
@@ -688,8 +688,30 @@ async fn one_recovery_code_works_once_even_when_it_is_sent_twice_at_once() {
     s.running.stop().await;
 }
 
+/// Sends the same form three times: twice at once, and once more when both are answered. Every answer must show one code, and it must work.
+async fn thrice(s: &Server, b: &mut Browser, part: &str, pairs: &[(&str, &str)]) {
+    let (mut one, mut two) = (b.clone(), b.clone());
+    let (first, second) = tokio::join!(send(s, &mut one, part, pairs), send(s, &mut two, part, pairs));
+    let third = send(s, b, part, pairs).await;
+    let codes: Vec<_> = [&first, &second, &third].map(|r| (r.status, r.code().expect("a code"))).into();
+    assert!(codes.iter().all(|c| *c == (200, codes[0].1.clone())), "{codes:?}");
+    assert_eq!(b.me(s).await.status, 200);
+    // Another password in the same form, or the same form from a browser with another token, gets no code.
+    let mut other = pairs.to_vec();
+    other.iter_mut().filter(|(k, _)| matches!(*k, "password" | "again")).for_each(|(_, v)| *v = "not that password");
+    let r = send(s, &mut one, part, &other).await;
+    assert!(r.code().is_none() && r.status >= 400, "{}", r.page_text());
+    let mut stranger = Browser::default();
+    let plain: Vec<_> = pairs.iter().filter(|(k, _)| *k != "t" && *k != "page").copied().collect();
+    let r = stranger.post(s, part, &plain).await;
+    assert!(r.code().is_none() && r.status >= 400, "{}", r.page_text());
+    let new = "a whole new password here";
+    let r = stranger.post(s, "recover", &[("name", "ada"), ("code", &codes[0].1), ("password", new), ("again", new)]).await;
+    assert_eq!(r.status, 200, "the code that was shown works: {}", r.page_text());
+}
+
 #[tokio::test]
-async fn a_sign_up_button_pressed_twice_shows_a_code_that_works() {
+async fn a_button_pressed_twice_shows_the_code_that_was_kept() {
     for (name, kind) in [("twice-open", SignUp::Open), ("twice-invite", SignUp::Invite)] {
         let s = launch_site(name, site_with_parts(kind)).await;
         let invite = if kind == SignUp::Invite { code_for(&s, kind, None).await } else { String::new() };
@@ -697,29 +719,47 @@ async fn a_sign_up_button_pressed_twice_shows_a_code_that_works() {
         join(&s, &mut b, "").await;
         let token = b.signin.clone().expect("a cookie");
         let pairs = [("t", &*token), ("page", "join"), ("name", "ada"), ("password", PASSWORD), ("again", PASSWORD), ("code", &*invite)];
-        let (mut one, mut two) = (b.clone(), b.clone());
-        let (first, second) = tokio::join!(send(&s, &mut one, "sign-up", &pairs), send(&s, &mut two, "sign-up", &pairs));
-        assert_eq!((first.status, second.status), (200, 200), "{}{}", first.page_text(), second.page_text());
-        // The browser shows one of the two; the one that was made last works.
-        let new = "a whole new password here";
-        let mut works = 0;
-        for code in [first.code(), second.code()] {
-            let code = code.expect("a code");
-            let r = Browser::default().post(&s, "recover", &[("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await;
-            works += usize::from(r.status == 200);
-        }
-        assert_eq!(works, 1);
-        // The same form from another browser, or with another password, gets nothing.
-        let r = send(
-            &s,
-            &mut b,
-            "sign-up",
-            &[("t", &token), ("name", "ada"), ("password", "not that password"), ("again", "not that password"), ("code", &invite)],
-        )
-        .await;
-        assert!(r.status == 400 && r.code().is_none(), "{}", r.page_text());
+        thrice(&s, &mut b, "sign-up", &pairs).await;
         s.running.stop().await;
     }
+    let s = launch("twice-recover", SignUp::Open).await;
+    let code = sign_up(&s, &mut Browser::default(), "ada", None).await.code().expect("a code");
+    let mut b = Browser::default();
+    let token = b.load(&s, "recover").await;
+    let new = "another good password";
+    thrice(&s, &mut b, "recover", &[("t", &token), ("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_sign_in_with_the_old_password_never_outlives_a_recovery() {
+    let s = Arc::new(launch("behind", SignUp::Open).await);
+    let mut code = sign_up(&s, &mut Browser::default(), "ada", None).await.code().expect("a code");
+    let mut old = PASSWORD.to_owned();
+    for round in 0..4 {
+        let mut thief = Browser::default();
+        let token = thief.load(&s, "sign-in").await;
+        let tries: Vec<_> = (0..4)
+            .map(|n| {
+                let (s, mut b, token, old) = (s.clone(), thief.clone(), token.clone(), old.clone());
+                tokio::spawn(async move {
+                    // They start while the recovery hashes, so that they end just behind it.
+                    tokio::time::sleep(Duration::from_millis(10 + 15 * n)).await;
+                    send(&s, &mut b, "sign-in", &[("t", &token), ("name", "ada"), ("password", &old)]).await;
+                    b
+                })
+            })
+            .collect();
+        let new = format!("the good password {round}");
+        let back = Browser::default().post(&s, "recover", &[("name", "ada"), ("code", &code), ("password", &new), ("again", &new)]).await;
+        code = back.code().unwrap_or_else(|| panic!("a code: {}", back.page_text()));
+        for tried in tries {
+            let b = tried.await.expect("answers");
+            assert!(b.session.is_none() || b.me(&s).await.status == 401, "round {round}: a session outlived the change");
+        }
+        old = new;
+    }
+    Arc::into_inner(s).expect("every try is over").running.stop().await;
 }
 
 #[tokio::test]

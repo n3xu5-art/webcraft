@@ -217,6 +217,32 @@ pub async fn person_upsert(db: &Db, id: &str, issuer: &str, sub: &str, name: Opt
     Ok(())
 }
 
+/// Keeps a person who is new, with `roles`, in the transaction that makes their account.
+#[allow(clippy::too_many_arguments)]
+pub async fn person_new(
+    tx: &mut sqlx::SqliteConnection,
+    id: &str,
+    issuer: &str,
+    sub: &str,
+    name: &str,
+    roles: &[String],
+    provider: &str,
+    now: i64,
+) -> Result<(), DbFault> {
+    sqlx::query("INSERT INTO _webcraft_people (id, issuer, sub, name, roles, created, provider) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+        .bind(id)
+        .bind(issuer)
+        .bind(sub)
+        .bind(name)
+        .bind(serde_json::to_string(roles).map_err(|_| DbFault::Other)?)
+        .bind(now)
+        .bind(provider)
+        .execute(tx)
+        .await
+        .map_err(|e| fault(&e))?;
+    Ok(())
+}
+
 /// How many times a change of roles is tried again when another writer got in between the read and the write.
 const ROLE_TRIES: u32 = 8;
 

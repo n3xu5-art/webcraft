@@ -350,7 +350,7 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
         "min keeps those at or above it on both digits: not the parts that sign people in, whose cookie holds them at S2"
     );
     assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))), ids(&all)[..5]);
-    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 5, "nothing asked of either digit");
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 7, "nothing asked of either digit");
     let (is_error, text) = client.call("list_widgets", json!({"min": "AS55"}));
     assert!(is_error && text.contains("min is a code"), "{text}");
 

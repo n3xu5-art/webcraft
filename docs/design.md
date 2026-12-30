@@ -4669,7 +4669,11 @@ shows that something is stored, and the line about visitors' data says that only
 - Two requests with one recovery code at the same time could both succeed. The change is now one statement that names the old password and the old code, in one transaction with the end of the sessions.
 - Many guesses at the same time were all examined before the first one was counted. A try is now counted before the password is examined, and a correct password removes the count.
 - The wait after wrong tries also stopped a correct recovery code. It does not now: the code has 120 random bits.
-- If a person pushes the button two times, the browser shows the second answer. If the same form made the account in the last minute and the password is correct, that answer has a new recovery code.
+- If a person pushes the button two times, the browser shows the second answer. The recovery code of a form comes from a key that `serve` makes at start and from the token of the form (HMAC-SHA-256). Thus the second
+  answer shows the same code as the first. Only a browser that has the token, with the correct password, gets it.
+- A sign-in with the old password could finish just after a recovery and keep its session. `serve` now examines the password again after it makes the session.
+- The limit of four hashes at one time applied to requests, not to the work. A browser that closed the connection removed the limit.
+- The roles of an invitation code are given in the same transaction as the account.
 - A new sign-in ends the session that the browser had.
 
 The count of wrong tries is in memory only, so a restart of `serve` removes it.

@@ -9,7 +9,7 @@
 //! - **Guessing is slowed, never locked.** After [`FREE_TRIES`] failures for one name, each further try for it waits, from one second
 //!   doubling to [`MAX_WAIT`]; the wait is in memory only, and a good sign-in clears it. Locking would let anyone lock out anyone.
 //! - **Recovery without email:** a code of 120 random bits, shown once, kept as its SHA-256 (it can't be guessed, so it needs no slow
-//!   hash). Using it sets a new password, ends every session and gives a new code.
+//!   hash). Using it sets a new password, ends every session and gives a new code. A form sent twice shows the same code ([`Local::derive`]).
 //! - **Forms** are same-origin only, and each carries a token that must equal the short-lived sign-in cookie (§20.1's binding), so a
 //!   form posted from elsewhere, or a sign-in planted in someone else's browser, fails.
 //! - **Nothing typed is logged or echoed:** no password, code, hash, or a name that failed.
@@ -28,6 +28,7 @@ use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::Utc;
+use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use subtle::ConstantTimeEq;
@@ -35,7 +36,7 @@ use tokio::sync::Semaphore;
 use unicode_normalization::UnicodeNormalization;
 use webcraft_export::accounts::{self, Sent, Wrong};
 use webcraft_export::served::Block;
-use webcraft_model::{LOCAL_ISSUER, Provider, ProviderKind, ServedPart, SignUp};
+use webcraft_model::{Backend, LOCAL_ISSUER, Provider, ProviderKind, ServedPart, SignUp};
 
 use crate::app::AppState;
 use crate::auth::{Auth, PREFIX, redirect, safe_next};
@@ -63,8 +64,6 @@ pub const PASSWORD_MIN: usize = 12;
 pub const PASSWORD_MAX: usize = 128;
 /// How long an invite code works, in seconds.
 pub const INVITE_SECONDS: i64 = 7 * 24 * 60 * 60;
-/// How long a sign-up form that was sent is remembered, for a button that is pressed twice.
-const MADE_FOR: Duration = Duration::from_secs(60);
 /// Crockford's base32 alphabet, for codes people copy by hand.
 const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -73,13 +72,12 @@ pub struct Local {
     pub id: String,
     pub label: String,
     pub sign_up: SignUp,
-    hashing: Semaphore,
+    hashing: Arc<Semaphore>,
     /// A hash of nothing anyone knows, verified against when a name doesn't exist, so that answer takes as long as any other.
     dummy: String,
     fails: Mutex<HashMap<String, Fails>>,
-    /// The account that each sign-up form of the last minute makes, by the hash of the form's token: a button pressed twice sends the form twice,
-    /// and the browser shows the second answer.
-    made: Mutex<HashMap<String, (Instant, String)>>,
+    /// Made at start and kept nowhere: what [`Self::derive`] works from.
+    key: [u8; 32],
     /// The operator's limits (`sign_in.*`, `requests.fields`).
     limits: crate::Limits,
     pub sign_ins: AtomicU64,
@@ -157,6 +155,10 @@ pub fn normal_name(raw: &str) -> Option<String> {
 pub fn new_code() -> Result<String, LocalFault> {
     let mut bytes = [0u8; 15];
     getrandom::fill(&mut bytes).map_err(|_| LocalFault("no random bytes"))?;
+    Ok(code_of_bytes(bytes))
+}
+
+fn code_of_bytes(bytes: [u8; 15]) -> String {
     let mut bits: u128 = 0;
     for b in bytes {
         bits = (bits << 8) | u128::from(b);
@@ -170,7 +172,7 @@ pub fn new_code() -> Result<String, LocalFault> {
         let index = usize::try_from((bits >> shift) & 0x1f).unwrap_or(0);
         out.push(char::from(CROCKFORD.get(index).copied().unwrap_or(b'0')));
     }
-    Ok(out)
+    out
 }
 
 /// A typed code as it is compared: upper case, without spaces or dashes, with Crockford's look-alikes read as it reads them (`O` is
@@ -202,17 +204,18 @@ impl Local {
     pub fn new(site_auth: &[Provider], limits: &crate::Limits) -> Result<Option<Self>, LocalFault> {
         let Some(p) = site_auth.iter().find(|p| p.is_local()) else { return Ok(None) };
         let ProviderKind::Local { sign_up } = p.kind else { return Ok(None) };
-        let mut nothing = [0u8; 32];
+        let (mut nothing, mut key) = ([0u8; 32], [0u8; 32]);
         getrandom::fill(&mut nothing).map_err(|_| LocalFault("no random bytes"))?;
+        getrandom::fill(&mut key).map_err(|_| LocalFault("no random bytes"))?;
         let dummy = hash_blocking(&URL_SAFE_NO_PAD.encode(nothing))?;
         Ok(Some(Self {
             id: p.id.clone(),
             label: p.label.clone(),
             sign_up,
-            hashing: Semaphore::new(HASHING),
+            hashing: Arc::new(Semaphore::new(HASHING)),
             dummy,
             fails: Mutex::new(HashMap::new()),
-            made: Mutex::new(HashMap::new()),
+            key,
             limits: limits.clone(),
             sign_ins: AtomicU64::new(0),
             sign_ups: AtomicU64::new(0),
@@ -221,17 +224,43 @@ impl Local {
         }))
     }
 
+    /// Runs `work`, which hashes, when there is room. The room is held by the work and not by the request, whose browser may go away before it ends.
+    async fn at_work<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T, LocalFault> {
+        let room = self.hashing.clone().acquire_owned().await.map_err(|_| LocalFault("hashing stopped"))?;
+        let run = move || {
+            let _room = room;
+            work()
+        };
+        tokio::task::spawn_blocking(run).await.map_err(|_| LocalFault("hashing failed"))
+    }
+
     async fn hash(&self, password: String) -> Result<String, LocalFault> {
-        let _permit = self.hashing.acquire().await.map_err(|_| LocalFault("hashing stopped"))?;
-        tokio::task::spawn_blocking(move || hash_blocking(&password)).await.map_err(|_| LocalFault("hashing failed"))?
+        self.at_work(move || hash_blocking(&password)).await?
     }
 
     async fn verify(&self, password: String, stored: Option<String>) -> (bool, bool) {
-        let Ok(_permit) = self.hashing.acquire().await else { return (false, false) };
         let real = stored.is_some();
         let against = stored.unwrap_or_else(|| self.dummy.clone());
-        let (ok, rehash) = tokio::task::spawn_blocking(move || verify_blocking(&password, &against)).await.unwrap_or((false, false));
+        let (ok, rehash) = self.at_work(move || verify_blocking(&password, &against)).await.unwrap_or((false, false));
         (ok && real, rehash && real)
+    }
+
+    /// 32 bytes that nobody without this server's key can work out, and that are the same each time for the same `parts`. A form sent twice (a
+    /// button pressed twice) so makes one account and one code: the browser shows the second answer, and it must show what the first one kept.
+    /// `parts` hold the form's token, which is random and this browser's alone.
+    fn derive(&self, what: &str, parts: &[&str]) -> Result<[u8; 32], LocalFault> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).map_err(|_| LocalFault("the key is wrong"))?;
+        for part in std::iter::once(&what).chain(parts) {
+            mac.update(&u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+            mac.update(part.as_bytes());
+        }
+        Ok(mac.finalize().into_bytes().into())
+    }
+
+    fn derive_code(&self, what: &str, parts: &[&str]) -> Result<String, LocalFault> {
+        let mut bytes = [0u8; 15];
+        bytes.copy_from_slice(&self.derive(what, parts)?[..15]);
+        Ok(code_of_bytes(bytes))
     }
 
     /// Whether `name` may be tried now. The try is counted as a wrong one under the same lock, before the password is looked at, so that many
@@ -266,13 +295,6 @@ impl Local {
         if let Ok(mut fails) = self.fails.lock() {
             fails.remove(name);
         }
-    }
-
-    /// The `sub` of the account that the form with this token makes: this one, unless the same form was just sent with another.
-    fn making(&self, token: &str, sub: String, now: Instant) -> String {
-        let Ok(mut made) = self.made.lock() else { return sub };
-        made.retain(|_, (at, _)| now.saturating_duration_since(*at) < MADE_FOR);
-        made.entry(people::hash_token(token)).or_insert((now, sub)).1.clone()
     }
 }
 
@@ -333,8 +355,7 @@ struct NewAccount {
 }
 
 enum Made {
-    /// Made; holds the roles the code that was spent gave the account (none for an open sign-up).
-    Done(Vec<String>),
+    Done,
     Taken,
     BadCode,
 }
@@ -352,12 +373,13 @@ async fn code_is_kept(db: &Db, name: &str, code: &str, need_named: bool, now: i6
 }
 
 /// Makes an account in one transaction: a code (when the kind needs one) is taken first, so that nobody without one learns which names there
-/// are, and a name that turns out to be taken undoes that, so the code isn't spent.
-async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool, new: &NewAccount, now: i64) -> Result<Made, DbFault> {
+/// are, and a name that turns out to be taken undoes that, so the code isn't spent. The roles that the code carried, those that `site` still
+/// declares, are given in the same transaction.
+async fn account_make(db: &Db, name: &str, code: Option<&str>, local: &Local, site: &Backend, new: &NewAccount, now: i64) -> Result<Made, DbFault> {
     let mut tx = db.pool().begin().await.map_err(|e| fault(&e))?;
     let mut roles = Vec::new();
     if let Some(code) = code {
-        let sql = format!("DELETE FROM _webcraft_invites WHERE {} RETURNING roles", code_of(need_named));
+        let sql = format!("DELETE FROM _webcraft_invites WHERE {} RETURNING roles", code_of(local.sign_up == SignUp::Closed));
         let took =
             sqlx::query(sqlx::AssertSqlSafe(sql)).bind(hash_code(code)).bind(now).bind(name).fetch_optional(&mut *tx).await.map_err(|e| fault(&e))?;
         let Some(row) = took else {
@@ -381,8 +403,10 @@ async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool,
         .execute(&mut *tx)
         .await
         .map_err(|e| fault(&e))?;
+    roles.retain(|r| site.roles.contains(r));
+    people::person_new(&mut tx, &new.person, LOCAL_ISSUER, &new.sub, name, &site.roles_held(&roles), &local.id, now).await?;
     tx.commit().await.map_err(|e| fault(&e))?;
-    Ok(Made::Done(roles))
+    Ok(Made::Done)
 }
 
 /// Which sessions of a person end with a change.
@@ -505,13 +529,22 @@ impl Ask<'_> {
 
     /// Makes a session for `person` and adds its cookie to `answer`, clearing the sign-in cookie; the session that this browser had ends. With
     /// `anyway`, an answer that shows a code is given even when no session can be kept, since the code is shown once.
-    async fn start_session(&self, person: &str, name: &str, sub: &str, anyway: bool, answer: impl Future<Output = Response>) -> Response {
+    ///
+    /// `was` is the account as this request proved it. If its password was changed since, which ended every session, this one ends too: whoever
+    /// still knew the old password must not come in behind the change.
+    async fn start_session(&self, was: &Account, anyway: bool, answer: impl Future<Output = Response>) -> Response {
+        let person = &people::person_id(LOCAL_ISSUER, &was.sub);
         let now = Utc::now().timestamp();
         let session = crate::auth::random_token().ok();
         let saved = async {
             let session = session.as_deref().ok_or(DbFault::Other)?;
-            people::person_upsert(self.db, person, LOCAL_ISSUER, sub, Some(name), &self.local.id, now).await?;
-            people::session_create(self.db, &people::hash_token(session), person, &self.local.id, now).await?;
+            people::person_upsert(self.db, person, LOCAL_ISSUER, &was.sub, Some(&was.name), &self.local.id, now).await?;
+            let hash = people::hash_token(session);
+            people::session_create(self.db, &hash, person, &self.local.id, now).await?;
+            if account(self.db, &was.name).await?.is_none_or(|a| a.sub != was.sub || a.password != was.password) {
+                people::session_delete(self.db, &hash).await?;
+                return Err(DbFault::Other);
+            }
             if let Some(before) = self.auth.session_token(self.headers) {
                 people::session_delete(self.db, &people::hash_token(&before)).await?;
             }
@@ -519,7 +552,7 @@ impl Ask<'_> {
         }
         .await;
         if saved.is_err() {
-            self.st.log("local accounts: the database couldn't keep a session");
+            self.st.log("local accounts: a session couldn't be kept, or the password was changed meanwhile");
             if !anyway {
                 return busy();
             }
@@ -646,17 +679,19 @@ async fn sign_in(ask: &Ask<'_>) -> Response {
         Err(_) => return busy(),
     };
     let (ok, rehash) = local.verify(password.clone(), found.as_ref().map(|a| a.password.clone())).await;
-    let (true, Some(acct)) = (ok, found) else {
+    let (true, Some(mut acct)) = (ok, found) else {
         local.failed();
         return ask.again(StatusCode::UNAUTHORIZED, Some(NO_MATCH), &[]).await;
     };
     local.succeeded(&name);
-    if rehash && let Ok(new_hash) = local.hash(password).await {
-        let _ = change(db, &acct, Some(&new_hash), None, End::None).await;
+    if rehash
+        && let Ok(new_hash) = local.hash(password).await
+        && let Ok(true) = change(db, &acct, Some(&new_hash), None, End::None).await
+    {
+        acct.password = new_hash;
     }
     local.sign_ins.fetch_add(1, Ordering::Relaxed);
-    let person = people::person_id(LOCAL_ISSUER, &acct.sub);
-    ask.start_session(&person, &acct.name, &acct.sub, false, async { redirect(&ask.next) }).await
+    ask.start_session(&acct, false, async { redirect(&ask.next) }).await
 }
 
 async fn sign_up(ask: &Ask<'_>) -> Response {
@@ -682,63 +717,62 @@ async fn sign_up(ask: &Ask<'_>) -> Response {
         }
         return ask.again(StatusCode::BAD_REQUEST, None, &wrong).await;
     };
-    let (Ok(recovery_code), Ok(sub)) = (new_code(), crate::auth::random_token()) else { return busy() };
-    let sub = local.making(ask.get("t"), sub, Instant::now());
+    let form = [ask.get("t"), &name];
+    let (Ok(recovery_code), Ok(sub)) = (local.derive_code("sign-up", &form), local.derive("sub", &form)) else { return busy() };
+    let sub = URL_SAFE_NO_PAD.encode(sub);
+    let twice = Twice { name: &name, sub: Some(&sub), code: &recovery_code, title: "Your account is made" };
     let now = Utc::now().timestamp();
     let refuse = |field, why: &str| [(field, why.to_owned()), ("password", RETYPE.to_owned())];
     let named = local.sign_up == SignUp::Closed;
     if let Some(code) = &code {
         match code_is_kept(db, &name, code, named, now).await {
             Ok(true) => {}
-            Ok(false) => return made_before(ask, &name, password, &sub, &refuse("code", BAD_CODE)).await,
+            Ok(false) => return refuse_unless_done(ask, twice, password, None, &refuse("code", BAD_CODE)).await,
             Err(_) => return busy(),
         }
     }
     let Ok(hash) = local.hash(password.clone()).await else { return busy() };
-    let new = NewAccount { person: people::person_id(LOCAL_ISSUER, &sub), sub, password: hash, recovery_code };
-    match account_make(db, &name, code.as_deref(), named, &new, now).await {
-        Ok(Made::Done(roles)) => {
-            // The roles the code carried, those the site still declares: the person is made here so the roles can be put on them
-            // before their first request (the session that follows keeps them).
-            let wanted: Vec<String> = roles.into_iter().filter(|r| st.site.backend.roles.contains(r)).collect();
-            if !wanted.is_empty() {
-                let granted = async {
-                    people::person_upsert(db, &new.person, LOCAL_ISSUER, &new.sub, Some(&name), &local.id, now).await?;
-                    people::grant_all(db.pool(), &new.person, &wanted, &st.site.backend).await
-                };
-                if granted.await.is_err() {
-                    // The account is there, so its code is shown all the same.
-                    st.log("local accounts: the database couldn't keep a new account's roles");
-                }
-            }
-        }
-        Ok(Made::Taken) => return made_before(ask, &name, password, &new.sub, &refuse("name", "That name is taken. Choose another.")).await,
-        Ok(Made::BadCode) => return made_before(ask, &name, password, &new.sub, &refuse("code", BAD_CODE)).await,
+    let new = NewAccount { person: people::person_id(LOCAL_ISSUER, &sub), sub: sub.clone(), password: hash, recovery_code: recovery_code.clone() };
+    match account_make(db, &name, code.as_deref(), local, &st.site.backend, &new, now).await {
+        Ok(Made::Done) => {}
+        Ok(Made::Taken) => return refuse_unless_done(ask, twice, password, None, &refuse("name", "That name is taken. Choose another.")).await,
+        Ok(Made::BadCode) => return refuse_unless_done(ask, twice, password, None, &refuse("code", BAD_CODE)).await,
         Err(_) => {
             st.log("local accounts: the database couldn't keep an account");
             return busy();
         }
     }
     local.sign_ups.fetch_add(1, Ordering::Relaxed);
-    let shown = ask.done("Your account is made", accounts::code(&st.site.name, &new.recovery_code, &ask.next));
-    ask.start_session(&new.person, &name, &new.sub, true, shown).await
+    let made = Account { sub: new.sub, name: name.clone(), password: new.password, recovery: String::new() };
+    let shown = ask.done(twice.title, accounts::code(&st.site.name, &recovery_code, &ask.next));
+    ask.start_session(&made, true, shown).await
 }
 
-/// The answer to a sign-up that is refused: `wrong`, unless this very form made the account a moment ago (the button was pressed twice). The browser
-/// shows this answer and not the first, so it brings a new recovery code in place of the one that nobody saw.
-async fn made_before(ask: &Ask<'_>, name: &str, password: String, sub: &str, wrong: &Wrong) -> Response {
+/// What a form does, for when it is refused: it may be the second of two, sent by a button that was pressed twice.
+struct Twice<'a> {
+    name: &'a str,
+    /// The account it makes, when it makes one.
+    sub: Option<&'a str>,
+    /// The recovery code it gives, which is the same for both ([`Local::derive`]).
+    code: &'a str,
+    title: &'a str,
+}
+
+/// The answer to a form that is refused: `note` and `wrong`, unless the same form did its work a moment ago. The browser shows this answer and not
+/// the first, so it shows the code again; only to who has the form's token and types the password that it set.
+async fn refuse_unless_done(ask: &Ask<'_>, twice: Twice<'_>, password: String, note: Option<&str>, wrong: &Wrong) -> Response {
     let Ask { st, local, db, .. } = ask;
-    let same = account(db, name).await.ok().flatten().filter(|a| a.sub == sub);
+    let kept = normal_code(twice.code).map(|c| hash_code(&c));
+    let same =
+        account(db, twice.name).await.ok().flatten().filter(|a| kept.as_ref() == Some(&a.recovery) && twice.sub.is_none_or(|sub| sub == a.sub));
     if let Some(acct) = same
         && local.verify(password, Some(acct.password.clone())).await.0
-        && let Ok(code) = new_code()
-        && let Some(normal) = normal_code(&code)
-        && let Ok(true) = change(db, &acct, None, Some(&hash_code(&normal)), End::None).await
     {
-        let shown = ask.done("Your account is made", accounts::code(&st.site.name, &code, &ask.next));
-        return ask.start_session(&people::person_id(LOCAL_ISSUER, sub), name, sub, true, shown).await;
+        let shown = ask.done(twice.title, accounts::code(&st.site.name, twice.code, &ask.next));
+        return ask.start_session(&acct, true, shown).await;
     }
-    ask.again(StatusCode::BAD_REQUEST, None, wrong).await
+    let status = if note.is_some() { StatusCode::UNAUTHORIZED } else { StatusCode::BAD_REQUEST };
+    ask.again(status, note, wrong).await
 }
 
 async fn recover(ask: &Ask<'_>) -> Response {
@@ -760,25 +794,26 @@ async fn recover(ask: &Ask<'_>) -> Response {
     // The kept code's hash is compared in constant time; with no account, a hash of nothing is compared, so both take as long.
     let kept = found.as_ref().map_or_else(|| hash_code(""), |a| a.recovery.clone());
     let matches = bool::from(kept.as_bytes().ct_eq(hash_code(&code).as_bytes())) && found.is_some();
-    let (true, Some(acct)) = (matches, found) else {
+    let Ok(new_code) = local.derive_code("recover", &[ask.get("t"), &name, &code]) else { return busy() };
+    let twice = Twice { name: &name, sub: None, code: &new_code, title: "Your new password is set" };
+    let (true, Some(mut acct)) = (matches, found) else {
         local.failed();
-        return ask.again(StatusCode::UNAUTHORIZED, Some(no_match), &[]).await;
+        return refuse_unless_done(ask, twice, password, Some(no_match), &[]).await;
     };
-    let (Ok(hash), Ok(new_code_text)) = (local.hash(password).await, new_code()) else { return busy() };
-    let Some(new_normal) = normal_code(&new_code_text) else { return busy() };
-    match change(db, &acct, Some(&hash), Some(&hash_code(&new_normal)), End::All).await {
+    let (Ok(hash), Some(normal)) = (local.hash(password.clone()).await, normal_code(&new_code)) else { return busy() };
+    match change(db, &acct, Some(&hash), Some(&hash_code(&normal)), End::All).await {
         Ok(true) => local.succeeded(&name),
         // Another request used the code first.
-        Ok(false) => return ask.again(StatusCode::UNAUTHORIZED, Some(no_match), &[]).await,
+        Ok(false) => return refuse_unless_done(ask, twice, password, Some(no_match), &[]).await,
         Err(_) => {
             st.log("local accounts: the database couldn't keep a recovery");
             return busy();
         }
     }
-    let person = people::person_id(LOCAL_ISSUER, &acct.sub);
+    acct.password = hash;
     local.recoveries.fetch_add(1, Ordering::Relaxed);
-    let shown = ask.done("Your new password is set", accounts::code(&st.site.name, &new_code_text, &ask.next));
-    ask.start_session(&person, &acct.name, &acct.sub, true, shown).await
+    let shown = ask.done(twice.title, accounts::code(&st.site.name, &new_code, &ask.next));
+    ask.start_session(&acct, true, shown).await
 }
 
 async fn change_password(ask: &Ask<'_>) -> Response {
@@ -911,19 +946,21 @@ mod tests {
     }
 
     #[test]
-    fn a_form_sent_twice_is_one_account_for_a_minute() {
-        let local = Local::new(
-            &[Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open }, label: "Here".into() }],
-            &crate::Limits::default(),
-        )
-        .ok()
-        .flatten();
-        let Some(local) = local else { return };
-        let t = Instant::now();
-        assert_eq!(local.making("form", "one".into(), t), "one");
-        assert_eq!(local.making("form", "two".into(), t), "one");
-        assert_eq!(local.making("another", "two".into(), t), "two");
-        assert_eq!(local.making("form", "three".into(), t + MADE_FOR), "three");
-        assert_eq!(local.made.lock().map(|m| m.len()).unwrap_or_default(), 1, "and no more is kept");
+    fn what_a_form_makes_is_the_same_twice_and_nobody_else_s() {
+        let make = || {
+            let here = Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open }, label: "Here".into() };
+            Local::new(&[here], &crate::Limits::default()).ok().flatten()
+        };
+        let (Some(one), Some(other)) = (make(), make()) else { return };
+        let code = |local: &Local, what: &str, parts: &[&str]| local.derive_code(what, parts).unwrap_or_default();
+        let first = code(&one, "sign-up", &["form", "ada"]);
+        assert!(normal_code(&first).is_some(), "{first}");
+        assert_eq!(first, code(&one, "sign-up", &["form", "ada"]));
+        for (what, parts) in
+            [("recover", ["form", "ada"]), ("sign-up", ["form", "bea"]), ("sign-up", ["another", "ada"]), ("sign-up", ["forma", "da"])]
+        {
+            assert_ne!(first, code(&one, what, &parts), "{what} {parts:?}");
+        }
+        assert_ne!(first, code(&other, "sign-up", &["form", "ada"]), "another server, or this one started again");
     }
 }
