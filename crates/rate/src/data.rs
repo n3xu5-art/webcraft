@@ -208,6 +208,21 @@ fn served(part: ServedPart, typed: Option<&str>) -> Vec<Block> {
         ServedPart::Recover => accounts::recover(&sent, None, &wrong),
         ServedPart::Password => accounts::password(&sent, None, &wrong),
         ServedPart::RecoveryCode => accounts::recovery_code(&sent, None, &wrong),
+        ServedPart::Sessions => {
+            let with = Some(typed.unwrap_or("n3xu5").to_owned());
+            let place = |handle: Option<&str>, since: &str, used: &str| accounts::Place {
+                handle: handle.map(str::to_owned),
+                since: since.to_owned(),
+                used: used.to_owned(),
+                with: with.clone(),
+            };
+            let places = [
+                place(None, "December 28, 2026", "December 30, 2026"),
+                place(Some("one"), "November 3, 2026", "December 29, 2026"),
+                place(Some("two"), "October 12, 2026", "November 1, 2026"),
+            ];
+            accounts::sessions(&sent, &places, true)
+        }
     }
 }
 

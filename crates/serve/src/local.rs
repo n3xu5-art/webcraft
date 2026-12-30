@@ -21,7 +21,6 @@ use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
-use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::Response;
@@ -468,7 +467,8 @@ async fn change(db: &Db, was: &Account, password: Option<&str>, recovery: Option
 pub fn leads<'a>(st: &'a AppState, next: &'a str) -> impl Fn(&str) -> String + 'a {
     move |to| {
         let own = ServedPart::from_id(to).and_then(|part| st.data.places.address(part, next));
-        own.unwrap_or_else(|| format!("{PREFIX}local/{to}?next={}", encoded(next)))
+        let under = if to == ServedPart::Sessions.id() { "" } else { "local/" };
+        own.unwrap_or_else(|| format!("{PREFIX}{under}{to}?next={}", encoded(next)))
     }
 }
 
@@ -488,7 +488,7 @@ fn title(which: &str) -> &'static str {
     }
 }
 
-fn busy() -> Response {
+pub fn busy() -> Response {
     crate::app::error(false, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "This isn't available just now. Please try again in a moment.")
 }
 
@@ -555,7 +555,7 @@ impl Ask<'_> {
     }
 
     async fn show(&self, status: StatusCode, title: &str, blocks: Vec<Block>, token: Option<Token>) -> Response {
-        let said = Said { part: ServedPart::from_id(self.which), status, title: title.to_owned(), blocks, token };
+        let said = Said { part: ServedPart::from_id(self.which), status, title: title.to_owned(), blocks, done: token.is_none(), token };
         parts::answer(self.st, self.auth, self.headers, self.get("page"), &self.next, said).await
     }
 
@@ -584,13 +584,12 @@ impl Ask<'_> {
             let session = session.as_deref().ok_or(DbFault::Other)?;
             people::person_upsert(self.db, person, LOCAL_ISSUER, &was.sub, Some(&was.name), &self.local.id, now).await?;
             let hash = people::hash_token(session);
-            people::session_create(self.db, &hash, person, &self.local.id, now).await?;
+            let before = self.auth.session_token(self.headers).map(|t| people::hash_token(&t));
+            let most = self.local.limits.sign_in_sessions;
+            people::session_create(self.db, &hash, person, &self.local.id, before.as_deref(), most, now).await?;
             if account(self.db, &was.name).await?.is_none_or(|a| a.sub != was.sub || a.password != was.password) {
                 people::session_delete(self.db, &hash).await?;
                 return Err(DbFault::Other);
-            }
-            if let Some(before) = self.auth.session_token(self.headers) {
-                people::session_delete(self.db, &people::hash_token(&before)).await?;
             }
             Ok::<_, DbFault>(session)
         }
@@ -642,38 +641,22 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
             "recovery-code" => accounts::recovery_code(&sent, None, &[]),
             _ => accounts::password(&sent, None, &[]),
         };
-        return parts::plain(st, &Said { part: None, status: StatusCode::OK, title: title(rest).to_owned(), blocks, token: Some(token) });
+        return parts::plain(
+            st,
+            &Said { part: None, status: StatusCode::OK, title: title(rest).to_owned(), blocks, done: false, token: Some(token) },
+        );
     }
     if method != Method::POST {
         return not_found();
     }
-    if !st.limiter.allow(peer, Instant::now()) {
-        return crate::app::error(
-            false,
-            StatusCode::TOO_MANY_REQUESTS,
-            "Slow down",
-            None,
-            "Too many requests from here. Wait a moment and try again.",
-        );
-    }
-    if !auth.same_origin(&headers) {
-        return crate::auth::cross_site(false);
-    }
-    let Ok(bytes) = to_bytes(req.into_body(), crate::Limits::count(local.limits.sign_in_form_bytes)).await else {
-        return crate::app::error(false, StatusCode::PAYLOAD_TOO_LARGE, "That is too big", None, "That form is larger than it can be.");
+    let (fields, token_ok) = match parts::receive(st, auth, peer, req).await {
+        Ok(both) => both,
+        Err(answer) => return *answer,
     };
-    let fields: HashMap<String, String> = form_urlencoded::parse(&bytes)
-        .take(crate::Limits::count(local.limits.request_fields))
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect();
     let Some(db) = st.db.as_ref() else { return busy() };
     let next = safe_next(fields.get("next").map(String::as_str), &st.limits);
     let ask = Ask { st, auth, local, db, headers: &headers, which: rest, fields, next };
-    // The form's token must be this browser's sign-in cookie: a form posted from another site, or planted, has neither. An honest one that
-    // was open too long comes back to be sent again, with what was typed (WCAG 2.2.1); nothing it asked for was done.
-    let token_ok = auth
-        .signin_token(&headers)
-        .is_some_and(|cookie| bool::from(people::hash_token(&cookie).as_bytes().ct_eq(people::hash_token(ask.get("t")).as_bytes())));
+    // An honest form that was open too long comes back to be sent again, with what was typed (WCAG 2.2.1); nothing it asked for was done.
     if !token_ok {
         let note = match rest {
             "sign-up" => {
@@ -697,7 +680,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
 }
 
 /// To the sign-in, and then back to the form `which`.
-fn sign_in_first(st: &AppState, which: &str, next: &str) -> Response {
+pub fn sign_in_first(st: &AppState, which: &str, next: &str) -> Response {
     redirect(&crate::auth::sign_in_address(st, &leads(st, next)(which)))
 }
 
@@ -715,11 +698,11 @@ pub async fn keeps(st: &AppState, person: &people::Person) -> Result<bool, DbFau
 /// of that provider here.
 fn elsewhere(st: &AppState, which: &str) -> Response {
     let blocks = vec![Block::Say(accounts::ELSEWHERE.to_owned()), Block::Links(vec![("/".to_owned(), "Back to the site".to_owned())])];
-    parts::plain(st, &Said { part: None, status: StatusCode::OK, title: title(which).to_owned(), blocks, token: None })
+    parts::plain(st, &Said { part: None, status: StatusCode::OK, title: title(which).to_owned(), blocks, done: false, token: None })
 }
 
 /// The person who is signed in, whoever says who they are.
-async fn signed_in_local(st: &AppState, auth: &Auth, headers: &HeaderMap) -> Option<(people::Person, String)> {
+pub async fn signed_in_local(st: &AppState, auth: &Auth, headers: &HeaderMap) -> Option<(people::Person, String)> {
     let token = auth.session_token(headers)?;
     let person = auth.person(st, headers).await.ok().flatten()?;
     Some((person, token))

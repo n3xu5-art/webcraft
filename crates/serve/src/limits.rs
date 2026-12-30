@@ -57,6 +57,8 @@ pub struct Limits {
     pub sign_in_param_chars: Most,
     /// `sign_in.failures_remembered`: names whose failed local sign-ins are remembered; past it the oldest are forgotten.
     pub sign_in_failures_remembered: Most,
+    /// `sign_in.sessions`: the places where one person can be signed in; past it the one that was used longest ago is signed out.
+    pub sign_in_sessions: Most,
     /// `pages.bytes`: the bytes of a filled page written before it is cut short, the rest a "More" link away.
     pub page_bytes: Most,
     /// `pages.rows`: the rows one repeat or month grid reads for a request. None by default.
@@ -101,6 +103,7 @@ impl Default for Limits {
             sign_in_form_bytes: Some(8 * 1024),
             sign_in_param_chars: Some(2048),
             sign_in_failures_remembered: Some(10_000),
+            sign_in_sessions: Some(100),
             page_bytes: Some(1024 * 1024),
             page_rows: None,
             flow_steps: Some(10_000),
@@ -136,6 +139,7 @@ const FIELDS: &[Field] = &[
     ("sign_in.form_bytes", |l| &mut l.sign_in_form_bytes, "the largest local sign-in form read"),
     ("sign_in.param_chars", |l| &mut l.sign_in_param_chars, "the longest next or code a sign-in takes"),
     ("sign_in.failures_remembered", |l| &mut l.sign_in_failures_remembered, "names whose failed sign-ins are remembered"),
+    ("sign_in.sessions", |l| &mut l.sign_in_sessions, "the places where one person can be signed in"),
     ("pages.bytes", |l| &mut l.page_bytes, "bytes of a filled page before it is cut short with a More link"),
     ("pages.rows", |l| &mut l.page_rows, "rows one list or month grid reads for a request"),
     ("flows.steps", |l| &mut l.flow_steps, "nodes one flow run may run in all"),

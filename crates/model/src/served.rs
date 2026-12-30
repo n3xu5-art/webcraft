@@ -26,11 +26,14 @@ pub enum ServedPart {
     Password,
     /// A new recovery code in place of the old one, for someone who is signed in.
     RecoveryCode,
+    /// Every place where a person is signed in, and a way to sign out there.
+    Sessions,
 }
 
 impl ServedPart {
     /// Every part, in the order a person is offered them.
-    pub const ALL: [ServedPart; 5] = [ServedPart::SignIn, ServedPart::SignUp, ServedPart::Recover, ServedPart::Password, ServedPart::RecoveryCode];
+    pub const ALL: [ServedPart; 6] =
+        [ServedPart::SignIn, ServedPart::SignUp, ServedPart::Recover, ServedPart::Password, ServedPart::RecoveryCode, ServedPart::Sessions];
 
     /// The word that names it in markup, in an address and in the catalogue.
     pub fn id(self) -> &'static str {
@@ -40,6 +43,7 @@ impl ServedPart {
             ServedPart::Recover => "recover",
             ServedPart::Password => "password",
             ServedPart::RecoveryCode => "recovery-code",
+            ServedPart::Sessions => "sessions",
         }
     }
 
@@ -57,24 +61,30 @@ impl ServedPart {
     fn has_secrets(self) -> bool {
         match self {
             ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover | ServedPart::Password | ServedPart::RecoveryCode => true,
+            ServedPart::Sessions => false,
         }
     }
 
-    /// Whether `site` gives it something to do: every part but sign-in is about an account that the site itself keeps.
+    /// Whether it is about an account that the site itself keeps, and not about signing in however a person does.
+    pub fn is_of_the_site_s_accounts(self) -> bool {
+        !matches!(self, ServedPart::SignIn | ServedPart::Sessions)
+    }
+
+    /// Whether `site` gives it something to do.
     pub fn works_on(self, site: &Site) -> bool {
         let auth = &site.backend.auth;
-        if self == ServedPart::SignIn { !auth.is_empty() } else { auth.iter().any(Provider::is_local) }
+        if self.is_of_the_site_s_accounts() { auth.iter().any(Provider::is_local) } else { !auth.is_empty() }
     }
 
     /// Why it can't be published on a site where it doesn't work: the end of a sentence that starts with where it is.
     pub fn needs(self) -> String {
-        if self == ServedPart::SignIn {
-            return "a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing".to_owned();
+        let id = self.id();
+        if self.is_of_the_site_s_accounts() {
+            return format!(
+                "a {id} part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing"
+            );
         }
-        format!(
-            "a {} part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing",
-            self.id()
-        )
+        format!("a {id} part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing")
     }
 }
 

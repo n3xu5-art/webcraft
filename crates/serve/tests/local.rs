@@ -933,3 +933,139 @@ async fn a_new_password_ends_the_code_that_whoever_knew_the_old_one_made() {
     assert_eq!((back(stolen).await, back(code).await), (401, 200));
     s.running.stop().await;
 }
+
+/// The site with a page that lists where a person is signed in.
+fn site_with_sessions() -> Site {
+    let mut site = site_with_account_page(Access::SignedIn);
+    let page = site.pages.last_mut().expect("a page");
+    page.body[0].children = vec![Element::new(Tag::Served { part: ServedPart::Sessions }, "Part")];
+    site.lang = "fr".into();
+    site.time_zone = Some("America/New_York".into());
+    site
+}
+
+/// The page, as this browser gets it: its text, and what each of its forms would end.
+async fn places(s: &Server, b: &mut Browser) -> (String, Vec<String>) {
+    let r = request(s.addr, "GET", "/account.html", &[("Cookie", &b.cookies())], b"").await;
+    assert_eq!((r.status, r.all("cache-control")), (200, vec!["no-store"]));
+    b.signin = r.sets("webcraft-signin").or(b.signin.take());
+    let html = r.page_text();
+    let ends = html.split("name=\"end\" value=\"").skip(1).filter_map(|rest| rest.split('"').next()).map(str::to_owned).collect();
+    (html, ends)
+}
+
+async fn end(s: &Server, b: &Browser, t: &str, end: &str) -> Reply {
+    let headers = [("Cookie", &*b.cookies()), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")];
+    request(s.addr, "POST", "/_webcraft/auth/sessions", &headers, &form(&[("t", t), ("page", "account"), ("end", end)])).await
+}
+
+#[tokio::test]
+async fn a_person_sees_the_days_of_their_sessions_and_ends_one_or_all_the_others() {
+    let s = launch_site("sessions", site_with_sessions()).await;
+    let mut here = Browser::default();
+    sign_up(&s, &mut here, "ada", None).await;
+    let mut others = vec![Browser::default(), Browser::default(), Browser::default()];
+    for b in &mut others {
+        b.post(&s, "sign-in", &[("name", "ada"), ("password", PASSWORD)]).await;
+    }
+    let (html, ends) = places(&s, &mut here).await;
+    assert_eq!(html.matches("Signed in on").count(), 4, "{html}");
+    assert_eq!((html.matches("Here, where you are now.").count(), ends.len()), (1, 4), "three others, and all of them: {html}");
+    assert!(html.find("Here, where").expect("here") < html.find("Sign out there").expect("the others"), "this one is first: {html}");
+    // The days are in the site's language and zone.
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite:{}/site.db", s.data.display())).await.expect("opens");
+    let old = chrono::Utc::now().timestamp() - 20 * 24 * 60 * 60;
+    sqlx::query("UPDATE _webcraft_sessions SET created = ?1").bind(old).execute(&pool).await.expect("writes");
+    let day = chrono::DateTime::from_timestamp(old, 0).expect("a time").with_timezone(&chrono_tz::America::New_York);
+    let (html, ends) = places(&s, &mut here).await;
+    assert!(html.contains(&format!("Signed in on {} ", day.format("%-d"))), "{html}");
+    assert!(html.contains(&day.format("%Y").to_string()) && !html.contains(&day.format("%B").to_string()), "a French month: {html}");
+
+    // One ends, and the page says so and lists the rest.
+    let token = here.signin.clone().expect("a cookie");
+    let gone = end(&s, &here, &token, &ends[0]).await;
+    let html = gone.page_text();
+    assert!(gone.status == 200 && html.contains("<title>That place is signed out: Your account</title>"), "{html}");
+    assert!(html.contains("<p tabindex=\"-1\" autofocus>That place is signed out.</p>") && html.contains("change your password"), "{html}");
+    assert_eq!(html.matches("Signed in on").count(), 3, "{html}");
+    let left = |others: Vec<Browser>| {
+        let s = &s;
+        async move {
+            let mut n = 0;
+            for b in &others {
+                n += usize::from(b.me(s).await.status == 200);
+            }
+            n
+        }
+    };
+    assert_eq!(left(others.clone()).await, 2);
+    let again = end(&s, &here, &token, &ends[0]).await.page_text();
+    assert!(again.contains("That place was signed out already."), "{again}");
+    // Then all but this one.
+    let html = end(&s, &here, &token, "others").await.page_text();
+    assert!(html.contains("You are signed out everywhere but here.") && html.contains("You are signed in nowhere else."), "{html}");
+    assert_eq!((left(others.clone()).await, here.me(&s).await.status), (0, 200));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn nobody_ends_a_session_of_someone_else() {
+    let s = launch_site("sessions-else", site_with_sessions()).await;
+    let (mut ada, mut ada2, mut bea) = (Browser::default(), Browser::default(), Browser::default());
+    sign_up(&s, &mut ada, "ada", None).await;
+    ada2.post(&s, "sign-in", &[("name", "ada"), ("password", PASSWORD)]).await;
+    sign_up(&s, &mut bea, "bea", None).await;
+    let (_, ends) = places(&s, &mut ada).await;
+    let token = ada.signin.clone().expect("a cookie");
+    let (html, _) = places(&s, &mut bea).await;
+    assert_eq!(html.matches("Signed in on").count(), 1, "only her own: {html}");
+    // Bea with Ada's handle and even Ada's token; Bea's "others"; a token that isn't the cookie's; another site; nobody at all.
+    let mut fixed = bea.clone();
+    fixed.signin = Some(token.clone());
+    for r in [end(&s, &fixed, &token, &ends[0]).await, end(&s, &fixed, &token, "others").await] {
+        assert_eq!(r.status, 200);
+    }
+    let late = end(&s, &ada, "not-the-token", "others").await;
+    assert!(late.page_text().contains("nothing was done"), "{}", late.page_text());
+    let cross = [("Cookie", &*ada.cookies()), ("Sec-Fetch-Site", "cross-site"), ("Content-Type", "application/x-www-form-urlencoded")];
+    assert_eq!(request(s.addr, "POST", "/_webcraft/auth/sessions", &cross, &form(&[("t", &token), ("end", "others")])).await.status, 403);
+    let nobody = Browser { signin: Some(token.clone()), ..Browser::default() };
+    assert_eq!(end(&s, &nobody, &token, "others").await.status, 303);
+    assert_eq!(request(s.addr, "GET", "/_webcraft/auth/sessions", &[], b"").await.status, 303);
+    for b in [&ada, &ada2, &bea] {
+        assert_eq!(b.me(&s).await.status, 200, "everyone is still signed in");
+    }
+    // The plain page has the same list, and the session that asks can't be ended by it.
+    let plain = request(s.addr, "GET", "/_webcraft/auth/sessions", &[("Cookie", &ada.cookies())], b"").await;
+    assert!(plain.status == 200 && plain.page_text().contains("<h1>Where you are signed in</h1>"), "{}", plain.page_text());
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn past_the_operator_s_limit_the_place_used_longest_ago_is_signed_out() {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("local-most-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.limits.set_posts(0, 0);
+    options.limits.sign_in_sessions = Some(3);
+    let running = start(site(SignUp::Open), options).await.expect("starts");
+    let s = Server { addr: running.addr(), running, data, log: Arc::default() };
+    let mut all = vec![Browser::default()];
+    sign_up(&s, &mut all[0], "ada", None).await;
+    let mut bea = Browser::default();
+    sign_up(&s, &mut bea, "bea", None).await;
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite:{}/site.db", s.data.display())).await.expect("opens");
+    for _ in 0..3 {
+        // Each a minute older than the next.
+        sqlx::query("UPDATE _webcraft_sessions SET last_used = last_used - 60").execute(&pool).await.expect("writes");
+        let mut b = Browser::default();
+        b.post(&s, "sign-in", &[("name", "ada"), ("password", PASSWORD)]).await;
+        all.push(b);
+    }
+    let mut said = Vec::new();
+    for b in &all {
+        said.push(b.me(&s).await.status);
+    }
+    assert_eq!((said, bea.me(&s).await.status), (vec![401, 200, 200, 200], 200), "the oldest of hers, and nobody else's");
+    s.running.stop().await;
+}

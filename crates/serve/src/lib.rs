@@ -60,6 +60,7 @@ mod render;
 pub mod rows;
 mod schedules;
 mod sealing;
+mod sessions;
 mod status;
 mod store;
 mod value;

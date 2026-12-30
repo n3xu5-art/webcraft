@@ -223,6 +223,11 @@ impl DataPages {
         self.months.today(unix)
     }
 
+    /// A day in the site's zone and language.
+    pub fn day_in_words(&self, unix: i64) -> Option<String> {
+        self.months.day_in_words(unix)
+    }
+
     /// Whether the site's language has no month names of its own, so month headings are in English: said once at start.
     pub fn months_fell_back(&self) -> bool {
         self.months.fell_back && self.plans.values().any(|p| p.repeats.iter().any(|r| r.group.is_some()))

@@ -205,6 +205,7 @@ pub fn data_name(tag: &Tag) -> Option<&'static str> {
         Tag::Served { part: ServedPart::Recover } => Some(tr("Lost password")),
         Tag::Served { part: ServedPart::Password } => Some(tr("New password")),
         Tag::Served { part: ServedPart::RecoveryCode } => Some(tr("New recovery code")),
+        Tag::Served { part: ServedPart::Sessions } => Some(tr("Where you are signed in")),
         _ => None,
     }
 }

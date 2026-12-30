@@ -10,6 +10,7 @@ use crate::served::{Block, Code, Field, Form};
 
 /// Where the forms are sent: each to its own name under this.
 const TO: &str = "/_webcraft/auth/local/";
+const SESSIONS: &str = "/_webcraft/auth/sessions";
 
 /// What every form of a page carries, and what comes back in it.
 pub struct Sent<'a> {
@@ -41,7 +42,15 @@ impl Sent<'_> {
         for field in &mut fields {
             field.error = wrong.iter().find(|(name, _)| *name == field.name).map(|(_, why)| why.clone());
         }
-        Block::Form(Form { id: id.to_owned(), action: format!("{TO}{id}"), hidden, note: note.map(str::to_owned), fields, button: button.to_owned() })
+        Block::Form(Form {
+            id: id.to_owned(),
+            action: format!("{TO}{id}"),
+            hidden,
+            note: note.map(str::to_owned),
+            fields,
+            button: button.to_owned(),
+            of_a_list: false,
+        })
     }
 
     /// A link to the form `to`, unless it stands on this very page.
@@ -131,6 +140,59 @@ pub fn recovery_code(sent: &Sent<'_>, note: Option<&str>, wrong: &Wrong) -> Vec<
     let mut links: Vec<_> = sent.way("password", "Change your password").into_iter().collect();
     links.extend(sent.page.is_none().then(back));
     vec![Block::Say(words.to_owned()), sent.form("recovery-code", note, fields, wrong, "Make a new code"), Block::Links(links)]
+}
+
+/// A place where a person is signed in, as far as the site knows it: by its days.
+pub struct Place {
+    /// What names it in the form that signs it out: useful to this person alone. `None` for the one that asks.
+    pub handle: Option<String>,
+    /// The days, in the site's language, on which the person signed in there and last used it.
+    pub since: String,
+    pub used: String,
+    /// The provider they signed in with, on a site with more than one.
+    pub with: Option<String>,
+}
+
+/// What a form of [`sessions`] ends in place of one handle.
+pub const OTHERS: &str = "others";
+
+/// The places where a person is signed in, the one that asks first. `kept` is whether the site itself keeps their password.
+pub fn sessions(sent: &Sent<'_>, places: &[Place], kept: bool) -> Vec<Block> {
+    let form = |id: String, end: &str, button: &str| {
+        let Block::Form(form) = sent.form("sessions", None, Vec::new(), &[], button) else { return Form::default() };
+        let mut hidden = form.hidden;
+        hidden.push(("end".to_owned(), end.to_owned()));
+        Form { id, action: SESSIONS.to_owned(), hidden, ..form }
+    };
+    let what =
+        "The list shows days only, because the site doesn't keep which device, browser or network it was. One browser can be in it more than once.";
+    let then = if kept {
+        "If you don't know one of these places, sign out there, and then change your password."
+    } else {
+        "If you don't know one of these places, sign out there, and at the service that you sign in with too: from there, someone can come back."
+    };
+    let each = places
+        .iter()
+        .enumerate()
+        .map(|(n, place)| {
+            let with = place.with.as_ref().map(|with| format!(" with {with}")).unwrap_or_default();
+            let here = if place.handle.is_none() { "Here, where you are now.".to_owned() } else { format!("Place {}.", n + 1) };
+            let words = format!("{here} Signed in on {}{with}, last used on {}.", place.since, place.used);
+            let form = place.handle.as_ref().map(|handle| Form { of_a_list: true, ..form(format!("sessions-{n}"), handle, "Sign out there") });
+            (words, form)
+        })
+        .collect();
+    let mut out = vec![Block::Say(what.to_owned()), Block::Say(then.to_owned()), Block::Each(each)];
+    if places.iter().any(|p| p.handle.is_some()) {
+        out.push(Block::Form(form("sessions-others".to_owned(), OTHERS, "Sign out everywhere but here")));
+    } else {
+        out.push(Block::Say("You are signed in nowhere else.".to_owned()));
+    }
+    let links: Vec<_> = sent.page.is_none().then(back).into_iter().collect();
+    if !links.is_empty() {
+        out.push(Block::Links(links));
+    }
+    out
 }
 
 /// What shows the recovery code of the account `name` at `site`, once, on the way to `next`.

@@ -7,7 +7,7 @@ use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
 use webcraft_export::{FileFault, MarkKind, Problem};
 use webcraft_import::ImportReport;
-use webcraft_model::{Mode, ServedPart, Site};
+use webcraft_model::{Mode, Site, Tag};
 
 use crate::App;
 use crate::canvas;
@@ -172,12 +172,16 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
         }
         Problem::ServedIdle { part, .. } => {
-            let why = if *part == ServedPart::SignIn {
-                tr("a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing").to_owned()
-            } else {
+            let name = crate::tags::data_name(&Tag::Served { part: *part }).unwrap_or_default();
+            let why = if part.is_of_the_site_s_accounts() {
                 tf(
                     "the part {part} is about accounts that the site keeps, and it keeps none: add accounts on this site in Backend \u{203a} Sign-in before publishing",
-                    &[("part", crate::tags::data_name(&webcraft_model::Tag::Served { part: *part }).unwrap_or_default())],
+                    &[("part", name)],
+                )
+            } else {
+                tf(
+                    "the part {part} is for a site that people sign in to, and this one has no way to: add one in Backend \u{203a} Sign-in before publishing",
+                    &[("part", name)],
                 )
             };
             format!("{title}: {why}")

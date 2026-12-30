@@ -4685,6 +4685,9 @@ The count of wrong tries is in memory only, so a restart of `serve` removes it.
 **A session has no device name.** `serve` does not keep the network address or the name of the browser, and this design does not change that. A list that says "Firefox on Linux, Savannah" needs a record of where each
 person was. The days are sufficient to find a session that you did not start. A name that the person writes is a possible later addition.
 
+**The list asks for no password (WC-36c).** A person who fears that a device is stolen must be able to sign out there quickly, and to sign out gives nobody anything. A form names a session with a hash of the token of the form
+and of the session. `serve` looks for it only in the sessions of the person who asks. A person can be signed in at 100 places. After that, `serve` signs out the one that was used longest ago (`sign_in.sessions` in `limits.toml`).
+
 **A fingerprint can identify a person.** A public key often has a name and an address on a key server. Thus `sealedTo` shows the fingerprints only if the designer selects that. The editor gives this reason beside the box.
 
 ### 48.6 Without script, and passkeys

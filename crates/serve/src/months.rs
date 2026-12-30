@@ -88,6 +88,14 @@ impl Months {
         Some(self.format.format(at, style))
     }
 
+    /// The day that is `unix` seconds in the site's zone, as people write it in the site's language: "January 8, 2027".
+    pub fn day_in_words(&self, unix: i64) -> Option<String> {
+        let day = self.today(unix)?;
+        let date = CalendarDate::new(day.year().into(), u8::try_from(day.month()).ok()?, u8::try_from(day.day()).ok()?)?;
+        let at = craft_i18n::DateTime { date, hour: 0, minute: 0, second: 0 };
+        Some(self.format.format(at, DateStyle { date: Some(DateLength::Long), time: None }))
+    }
+
     /// The year and month a stored value of `kind` falls in, or `None` when it isn't a date of that kind.
     pub fn month_of(&self, kind: &FieldKind, value: &Value) -> Option<(i64, u8)> {
         let d = self.day_of(kind, value)?;

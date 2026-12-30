@@ -94,6 +94,7 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         ("Get an account back", "AS52-D"),
         ("Change a password", "AS52-D"),
         ("A new recovery code", "AS52-D"),
+        ("Where you are signed in", "AS52-D"),
     ] {
         assert!(row(name).starts_with(&format!("{name} \u{2014} {code}: ")), "{}", row(name));
     }

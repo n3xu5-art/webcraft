@@ -12,6 +12,9 @@ controls the server can read a password when a person types it. You need this ve
 **More for a person with an account.** Three more widgets: **Get an account back**, **Change a password** and **A new recovery code**. A person who lost the recovery code, or showed it to another person, can now make a new
 one. The form asks for the password, and the old code stops immediately. A site that uses none of these widgets has the same functions on plain pages.
 
+**Where you are signed in.** A new widget lists each place where a person is signed in, with the days, and a button to sign out there or everywhere but here. The site keeps no device, browser or network address, so
+the list does not show them.
+
 **Safer accounts on a site.** Many password guesses sent at the same time now count as many guesses, so the wait after five wrong guesses cannot be avoided. That wait no longer stops a recovery code. One recovery code
 cannot work two times when two requests arrive together. On a site that needs a code to make an account, the form no longer tells a person without a code which names exist. If a person presses the button two
 times, the page still shows a recovery code that works.

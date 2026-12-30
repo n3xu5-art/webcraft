@@ -6260,10 +6260,13 @@ makes its record. Kittests operate each new control with the keyboard. No passwo
 `recover`, `password` and `recoveryCode`. `recoveryCode` asks for the password and then shows a new code one time. A code can be used one time, also when two requests come at the same moment (one `UPDATE` that names the
 old hash). The guess limit of the name applies. **Tests:** two requests at the same time; the old code after a new one; a session that is not a local account.
 
-#### WC-36c: the list of sessions
+#### WC-36c: the list of sessions · **done**
 
 `sessions`. A form names a session by a value that is not its hash and that is useful only to the same person. One button ends one session, and one ends all others. Dates are in the language and the time zone of the
 site, as days only. **Tests:** a value of a different person's session; the session that asks; a session that ended.
+
+**Left from the reviews:** the words of the parts are in English on a site in each language, as the words of all pages that `serve` writes are. A list of sessions has a day in the language of the site in an English sentence.
+Translate these words with the site's language (WCAG 3.1.2).
 
 #### WC-36d: the sealed form
 

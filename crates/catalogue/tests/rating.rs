@@ -20,7 +20,19 @@ fn every_embedded_entry_reads_and_the_widgets_are_rated_and_placeable() {
     let ids: Vec<&str> = widgets().map(|w| w.entry.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["audio-playlist", "card", "contact-form", "navigation-bar", "password", "questions", "recover", "recovery-code", "sign-in", "sign-up"]
+        [
+            "audio-playlist",
+            "card",
+            "contact-form",
+            "navigation-bar",
+            "password",
+            "questions",
+            "recover",
+            "recovery-code",
+            "sessions",
+            "sign-in",
+            "sign-up"
+        ]
     );
     for w in widgets() {
         assert_eq!(w.fragment.len(), 1, "{}", w.entry.id);

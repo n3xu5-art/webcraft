@@ -341,7 +341,19 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     let all = client.call_json("list_widgets", json!({}));
     assert_eq!(
         ids(&all),
-        ["audio-playlist", "card", "contact-form", "navigation-bar", "password", "questions", "recover", "recovery-code", "sign-in", "sign-up"]
+        [
+            "audio-playlist",
+            "card",
+            "contact-form",
+            "navigation-bar",
+            "password",
+            "questions",
+            "recover",
+            "recovery-code",
+            "sessions",
+            "sign-in",
+            "sign-up"
+        ]
     );
     let nav = &all["widgets"][3];
     assert_eq!((nav["name"].as_str(), nav["code"].as_str()), (Some("Navigation bar"), Some("AS54")));

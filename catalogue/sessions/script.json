@@ -1,0 +1,18 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Sign out there\"",
+    "expect role button",
+    "press Tab",
+    "expect focus \"Sign out there\"",
+    "expect role button",
+    "press Tab",
+    "expect focus \"Sign out everywhere but here\"",
+    "expect role button",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

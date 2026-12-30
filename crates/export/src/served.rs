@@ -17,10 +17,14 @@ use craft_html::escape;
 pub enum Block {
     /// A paragraph.
     Say(String),
+    /// What was just done: the page opens at it, so that nobody looks for it down a long page.
+    Done(String),
     Form(Form),
     /// Links in a list: where each goes, a path on the site, and its words.
     Links(Vec<(String, String)>),
     Code(Code),
+    /// Things in a list, each in words, and a form with a button about it if there is something to do.
+    Each(Vec<(String, Option<Form>)>),
 }
 
 /// A form, posted to a path on the site.
@@ -35,6 +39,8 @@ pub struct Form {
     pub note: Option<String>,
     pub fields: Vec<Field>,
     pub button: String,
+    /// Whether its button is one of several with the same words, and the words beside it say which it is about.
+    pub of_a_list: bool,
 }
 
 /// A field of a [`Form`]. Every one must be filled in.
@@ -100,6 +106,9 @@ pub fn lines(blocks: &[Block]) -> Vec<String> {
     for block in blocks {
         match block {
             Block::Say(words) => out.push(format!("<p>{}</p>", escape(words))),
+            // A page has one autofocus, and a code that is shown once is what to go to.
+            Block::Done(words) if blocks.iter().any(|b| matches!(b, Block::Code(_))) => out.push(format!("<p>{}</p>", escape(words))),
+            Block::Done(words) => out.push(format!("<p tabindex=\"-1\" autofocus>{}</p>", escape(words))),
             Block::Form(form) => form_lines(form, &mut out),
             Block::Links(links) => {
                 out.push("<ul>".to_owned());
@@ -107,6 +116,20 @@ pub fn lines(blocks: &[Block]) -> Vec<String> {
                 out.push("</ul>".to_owned());
             }
             Block::Code(code) => code_lines(code, &mut out),
+            Block::Each(things) => {
+                out.push("<ul>".to_owned());
+                for (words, form) in things {
+                    let about = form.as_ref().map(|f| format!(" id=\"{}-about\"", escape(&f.id))).unwrap_or_default();
+                    out.push(format!("  <li><p{about}>{}</p>", escape(words)));
+                    if let Some(form) = form {
+                        let mut lines = Vec::new();
+                        form_lines(form, &mut lines);
+                        out.extend(lines.into_iter().map(|line| format!("    {line}")));
+                    }
+                    out.push("  </li>".to_owned());
+                }
+                out.push("</ul>".to_owned());
+            }
         }
     }
     out
@@ -167,7 +190,9 @@ fn form_lines(form: &Form, out: &mut Vec<String>) {
         out.push(input);
         out.push("  </p>".to_owned());
     }
-    out.push(format!("  <p><button type=\"submit\">{}</button></p>", escape(&form.button)));
+    // A button that stands for one of several things says which: its words are the same for each.
+    let about = if form.of_a_list { format!(" aria-describedby=\"{}-about\"", escape(&form.id)) } else { String::new() };
+    out.push(format!("  <p><button type=\"submit\"{about}>{}</button></p>", escape(&form.button)));
     out.push("</form>".to_owned());
 }
 
@@ -263,9 +288,15 @@ mod tests {
         let h = || HOSTILE.to_owned();
         let mut field = Field::text(HOSTILE, HOSTILE, HOSTILE, HOSTILE).hint(HOSTILE);
         field.error = Some(h());
-        let form = Form { id: h(), action: h(), hidden: vec![(h(), h())], note: Some(h()), fields: vec![field], button: h() };
+        let form = Form { id: h(), action: h(), hidden: vec![(h(), h())], note: Some(h()), fields: vec![field], button: h(), of_a_list: true };
         let code = Code { id: h(), label: h(), code: h(), about: h(), file: h() };
-        let out = html(&[Block::Say(h()), Block::Form(form), Block::Links(vec![(h(), h())]), Block::Code(code)]);
+        let out = html(&[
+            Block::Say(h()),
+            Block::Each(vec![(h(), Some(form.clone())), (h(), None)]),
+            Block::Form(form),
+            Block::Links(vec![(h(), h())]),
+            Block::Code(code),
+        ]);
         assert!(!out.contains("<script") && !out.contains("\">alert") && !out.contains("('x')"), "{out}");
     }
 

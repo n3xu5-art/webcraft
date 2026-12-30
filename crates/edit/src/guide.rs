@@ -101,6 +101,7 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::Served { part: ServedPart::Recover } => "part to get an account back",
         Tag::Served { part: ServedPart::Password } => "part to change a password",
         Tag::Served { part: ServedPart::RecoveryCode } => "part for a new recovery code",
+        Tag::Served { part: ServedPart::Sessions } => "list of where a person is signed in",
         Tag::Island { .. } => "piece of code",
         Tag::Hole { .. } => "value from the site's data",
         Tag::Total { .. } => "total",

@@ -651,6 +651,27 @@ fn rows() -> Vec<Row> {
             ],
             &["crates/serve/tests/local.rs", "crates/export/src/served.rs"],
         ),
+        served(
+            ServedPart::Sessions,
+            "Where you are signed in",
+            "list",
+            &[
+                "press Tab",
+                "expect focus \"Sign out there\"",
+                "expect role button",
+                "press Tab",
+                "expect focus \"Sign out there\"",
+                "expect role button",
+                "press Tab",
+                "expect focus \"Sign out everywhere but here\"",
+                "expect role button",
+            ],
+            [
+                "The account, from a person who has a device where you are still signed in: you can sign out there from here. The list shows days only. The site keeps no device, browser or network address for it.",
+                "It cannot say which device a place is, because the site does not know. A device that keeps your password, or that is still signed in to the other service you sign in with, can sign in here again: change the password, and sign out at that service too. A person who holds one of these devices can use this list to sign you out. A person who controls the server, or code or styles that the designer adds to any page of the site, can read the list, hide a place or sign you out.",
+            ],
+            &["crates/serve/tests/local.rs", "crates/export/src/served.rs"],
+        ),
         third_party(
             "youtube-player",
             "YouTube video, plain player",

@@ -91,7 +91,7 @@ fn a_page_where_people_sign_in_is_for_anyone() {
 
 #[test]
 fn no_code_stands_on_a_page_where_a_password_is_typed() {
-    for part in ServedPart::ALL {
+    for part in ServedPart::ALL.into_iter().filter(|p| *p != ServedPart::Sessions) {
         let island = Element::new(Tag::Island { syntax: IslandSyntax::Html, source: "<p>Hi</p>".into() }, "Code");
         let mut with_island = site(vec![page("index", Access::Anyone, vec![served(part)]), page("about", Access::Anyone, vec![island.clone()])]);
         backend_ok(&with_island).expect("code on another page is no matter");

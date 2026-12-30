@@ -147,10 +147,19 @@ impl<'a> Fill<'a> {
             ServedPart::Recover => accounts::recover(&sent, None, &[]),
             ServedPart::Password => accounts::password(&sent, None, &[]),
             ServedPart::RecoveryCode => accounts::recovery_code(&sent, None, &[]),
+            ServedPart::Sessions => {
+                let place = |handle: Option<&str>| accounts::Place {
+                    handle: handle.map(str::to_owned),
+                    since: tr("a day").to_owned(),
+                    used: tr("a day").to_owned(),
+                    with: None,
+                };
+                accounts::sessions(&sent, &[place(None), place(Some("1"))], true)
+            }
         };
         for block in blocks {
             match block {
-                Block::Say(words) => self.example_only(&mut out, Element::new(Tag::P, "").with_text(&words), at),
+                Block::Say(words) | Block::Done(words) => self.example_only(&mut out, Element::new(Tag::P, "").with_text(&words), at),
                 Block::Form(form) => {
                     for field in form.fields {
                         self.example_only(&mut out, crate::tags::field_called(&field.label), at);
@@ -160,6 +169,14 @@ impl<'a> Fill<'a> {
                 Block::Links(links) => {
                     for (_, words) in links {
                         self.example_only(&mut out, Element::new(Tag::A { href: Href::Url("/".to_owned()) }, "").with_text(&words), at);
+                    }
+                }
+                Block::Each(things) => {
+                    for (words, form) in things {
+                        self.example_only(&mut out, Element::new(Tag::P, "").with_text(&words), at);
+                        if let Some(form) = form {
+                            self.example_only(&mut out, Element::new(Tag::Submit, "").with_text(&form.button), at);
+                        }
                     }
                 }
                 Block::Code(code) => self.example_only(&mut out, crate::tags::field_called(&code.label), at),

@@ -57,7 +57,11 @@ fn every_static_target_reports_the_page_whose_parts_only_serve_draws() {
 
 #[test]
 fn a_part_with_nothing_to_do_is_a_problem_and_isn_t_published() {
-    for (auth, idle) in [(vec![], ServedPart::ALL.to_vec()), (vec![n3xu5()], ServedPart::ALL[1..].to_vec()), (vec![local()], vec![])] {
+    for (auth, idle) in [
+        (vec![], ServedPart::ALL.to_vec()),
+        (vec![n3xu5()], ServedPart::ALL.into_iter().filter(|p| p.is_of_the_site_s_accounts()).collect()),
+        (vec![local()], vec![]),
+    ] {
         let site = site(auth);
         let found: Vec<ServedPart> =
             check(&site).iter().filter_map(|p| if let Problem::ServedIdle { part, .. } = p { Some(*part) } else { None }).collect();

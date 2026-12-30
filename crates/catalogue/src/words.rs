@@ -279,6 +279,7 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Served { part: ServedPart::Recover } => tr("part to get an account back"),
         Tag::Served { part: ServedPart::Password } => tr("part to change a password"),
         Tag::Served { part: ServedPart::RecoveryCode } => tr("part for a new recovery code"),
+        Tag::Served { part: ServedPart::Sessions } => tr("list of where a person is signed in"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
         Tag::Total { .. } => tr("total"),

@@ -353,13 +353,24 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, re
         return plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address.");
     }
     match (name, id) {
+        ("sessions", "") if reads || method == Method::POST => {
+            let next = safe_next(param("next"), &st.limits);
+            crate::sessions::handle(st, auth, peer, req, &next).await
+        }
         ("sign-in", "") if reads => sign_in_page(st, auth, param("next")),
         ("start", id) if method == Method::GET => start(st, auth, id, peer, param("next")).await,
         ("callback", id) if method == Method::GET => callback(st, auth, id, peer, &query, req.headers()).await,
         ("sign-out", "") if method == Method::POST => sign_out(st, auth, peer, req.headers()).await,
-        ("sign-in", "") | ("start", _) | ("callback", _) | ("sign-out", "") => {
+        ("sign-in", "") | ("start", _) | ("callback", _) | ("sign-out", "") | ("sessions", "") => {
             let mut r = plain(StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", "This address doesn't take that kind of request.");
-            r.headers_mut().insert(header::ALLOW, HeaderValue::from_static(if name == "sign-out" { "POST" } else { "GET, HEAD" }));
+            r.headers_mut().insert(
+                header::ALLOW,
+                HeaderValue::from_static(match name {
+                    "sign-out" => "POST",
+                    "sessions" => "GET, HEAD, POST",
+                    _ => "GET, HEAD",
+                }),
+            );
             r
         }
         _ => plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address."),
@@ -515,7 +526,9 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::
         people::person_upsert(db, &person, &provider.issuer, &identity.sub, identity.name.as_deref(), &provider.id, now).await?;
         // An owner named by `--owner` who hadn't signed in yet gets every role now.
         people::owner_apply(db, &provider.id, &identity.sub, &person, &st.site.backend).await?;
-        people::session_create(db, &people::hash_token(&session), &person, &provider.id, now).await
+        let before = auth.token(headers).map(|t| people::hash_token(&t));
+        let most = st.limits.sign_in_sessions;
+        people::session_create(db, &people::hash_token(&session), &person, &provider.id, before.as_deref(), most, now).await
     };
     if saved.await.is_err() {
         st.log("sign-in: the database couldn't keep a person");

@@ -42,13 +42,15 @@ A site that has a sign-in provider has a plain sign-in page at `/_webcraft/auth/
 2. Choose **Sign in**. It shows the form for the accounts on this site, and one link for each other provider.
 3. Choose **Make an account** if the site keeps accounts. It makes an account. Then it shows the recovery code one time.
 
-Three more widgets are for a person who has an account on this site:
+More widgets are for a person who has an account:
 
 - **Get an account back** sets a new password with the recovery code. Then it shows a new code.
 - **Change a password** asks for the password now and for the new one. It signs the person out in all other places, and it shows a new recovery code. The old code stops.
 - **A new recovery code** asks for the password. Then it shows a new code, and the old code stops.
 
-Put the last two on a page for signed-in people, for example "Your account". The **Sign in** widget shows links to them when a person is signed in. If you do not put these widgets on a page, the site has plain pages for them.
+- **Where you are signed in** lists each place where the person is signed in, with the day it started and the day of its last use. A button signs the person out there. The site does not know which device a place is.
+
+Put the last three on a page for signed-in people, for example "Your account". The **Sign in** widget shows links to them when a person is signed in. If you do not put these widgets on a page, the site has plain pages for them.
 
 When a person must sign in to see a page, the site sends the person to your page. After sign-in, the person goes back to the page that they asked for.
 

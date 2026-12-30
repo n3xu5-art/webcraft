@@ -348,8 +348,19 @@ pub async fn people_counts(db: &Db) -> Result<(u64, BTreeMap<String, u64>), DbFa
 }
 
 /// Makes a session for `person`, and drops the sessions that have ended.
-pub async fn session_create(db: &Db, hash: &str, person: &str, provider: &str, now: i64) -> Result<(), DbFault> {
+///
+/// The session `before` that the same browser had ends with it, and past `most` the person's sessions that were used longest ago.
+pub async fn session_create(
+    db: &Db,
+    hash: &str,
+    person: &str,
+    provider: &str,
+    before: Option<&str>,
+    most: crate::limits::Most,
+    now: i64,
+) -> Result<(), DbFault> {
     let mut tx = db.pool().begin().await.map_err(|e| fault(&e))?;
+    sqlx::query("DELETE FROM _webcraft_sessions WHERE hash = ?1").bind(before).execute(&mut *tx).await.map_err(|e| fault(&e))?;
     sqlx::query("INSERT INTO _webcraft_sessions (hash, person, provider, created, last_used) VALUES (?1, ?2, ?3, ?4, ?4)")
         .bind(hash)
         .bind(person)
@@ -364,6 +375,18 @@ pub async fn session_create(db: &Db, hash: &str, person: &str, provider: &str, n
         .execute(&mut *tx)
         .await
         .map_err(|e| fault(&e))?;
+    if let Some(most) = most {
+        sqlx::query(
+            "DELETE FROM _webcraft_sessions WHERE person = ?1 AND hash NOT IN \
+             (SELECT hash FROM _webcraft_sessions WHERE person = ?1 ORDER BY hash = ?2 DESC, last_used DESC, created DESC LIMIT ?3)",
+        )
+        .bind(person)
+        .bind(hash)
+        .bind(i64::try_from(most).unwrap_or(i64::MAX))
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| fault(&e))?;
+    }
     tx.commit().await.map_err(|e| fault(&e))
 }
 
@@ -416,6 +439,43 @@ pub async fn sessions_end(tx: &mut sqlx::SqliteConnection, person: &str, keep: O
         .await
         .map_err(|e| fault(&e))?;
     Ok(())
+}
+
+/// A session of a person, as the list of them shows it.
+pub struct Session {
+    pub hash: String,
+    pub provider: String,
+    pub created: i64,
+    pub last_used: i64,
+}
+
+/// The most sessions that a list of them holds, whatever the operator's limit is.
+const LISTED: i64 = 1000;
+
+/// The sessions of `person` that have not ended: the one with the hash `here` first, then the one last used.
+pub async fn sessions_of(db: &Db, person: &str, here: &str, now: i64) -> Result<Vec<Session>, DbFault> {
+    let rows = sqlx::query(
+        "SELECT hash, provider, created, last_used FROM _webcraft_sessions \
+         WHERE person = ?1 AND created >= ?2 AND last_used >= ?3 ORDER BY hash = ?4 DESC, last_used DESC, created DESC, hash LIMIT ?5",
+    )
+    .bind(person)
+    .bind(now - SESSION_SECONDS)
+    .bind(now - IDLE_SECONDS)
+    .bind(here)
+    .bind(LISTED)
+    .fetch_all(db.pool())
+    .await
+    .map_err(|e| fault(&e))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(Session {
+            hash: row.try_get(0).map_err(|e| fault(&e))?,
+            provider: row.try_get(1).map_err(|e| fault(&e))?,
+            created: row.try_get(2).map_err(|e| fault(&e))?,
+            last_used: row.try_get(3).map_err(|e| fault(&e))?,
+        });
+    }
+    Ok(out)
 }
 
 /// The sessions that have not ended, by provider, on the read-only connection. Counts only.

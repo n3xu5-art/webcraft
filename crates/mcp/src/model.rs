@@ -493,10 +493,10 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "served",
                     obj(
                         json!({
-                            "part": json!({"type": "string", "enum": ["signIn", "signUp", "recover", "password", "recoveryCode"], "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once. recover: a new password with that code. password: changes the password of whoever is signed in. recoveryCode: gives them a new code in place of the old one. All but signIn need accounts of the site's own (a local provider)."}),
+                            "part": json!({"type": "string", "enum": ["signIn", "signUp", "recover", "password", "recoveryCode", "sessions"], "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once. recover: a new password with that code. password: changes the password of whoever is signed in. recoveryCode: gives them a new code in place of the old one. sessions: lists where they are signed in, by day, with a button to sign out there. All but signIn and sessions need accounts of the site's own (a local provider)."}),
                         }),
                         &["part"],
-                        "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page or one that holds code, and signIn, signUp and recover only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
+                        "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page, never on one that holds code (sessions may be), and signIn, signUp and recover only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
                     ),
                 ),
             ]),

@@ -7,10 +7,14 @@
 //! **The page a form came from** is a name in the form, so anyone can write another there. It is only ever looked up among the site's pages that
 //! have the part, and the page's own gate is asked before it is drawn.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::time::Instant;
 
+use axum::body::to_bytes;
+use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
+use subtle::ConstantTimeEq;
 use webcraft_export::accounts::{self, Sent};
 use webcraft_export::fill::PageFill;
 use webcraft_export::served::{Block, Form, has_error, lines};
@@ -19,7 +23,9 @@ use webcraft_model::{Access, ServedPart, Site, served_parts};
 use crate::app::{AppState, own_page, respond};
 use crate::auth::{Auth, Gate, PREFIX, random_token, sign_in_address};
 use crate::local;
+use crate::people::hash_token;
 use crate::render::{Target, page};
+use crate::sessions;
 
 /// Where the parts of the site stand.
 #[derive(Default)]
@@ -67,6 +73,8 @@ pub struct Said {
     pub status: StatusCode,
     pub title: String,
     pub blocks: Vec<Block>,
+    /// Whether what was asked is done, which `title` then says and the page says first.
+    pub done: bool,
     /// The token of the form that comes back. `None` when what was asked is done: the page then shows this and none of its other parts, whose forms
     /// would need one.
     pub token: Option<Token>,
@@ -95,10 +103,10 @@ pub async fn show(st: &AppState, slug: &str, on: &[(Vec<usize>, ServedPart)], vi
             fill.title = format!("Error: {}", fill.title);
         }
         let mut blocks = said.blocks.clone();
-        if said.token.is_none() {
+        if said.done {
             // What was done comes first, in the page's title for whoever hears the page and in the part for whoever sees it.
             fill.title = format!("{}: {}", said.title, fill.title);
-            blocks.insert(0, Block::Say(format!("{}.", said.title)));
+            blocks.insert(0, Block::Done(format!("{}.", said.title)));
         }
         fill.served.extend(on.iter().filter(|(_, part)| Some(*part) == said.part).map(|(path, _)| (path.clone(), blocks.clone())));
     }
@@ -126,6 +134,31 @@ pub fn sign_in(auth: &Auth, sent: &Sent<'_>, note: Option<&str>) -> Vec<Block> {
     out
 }
 
+fn not_now() -> Vec<Block> {
+    vec![Block::Say("This isn't available just now. Please try again in a moment.".to_owned())]
+}
+
+/// Reads a form that was sent: its fields, and whether its token is this browser's sign-in cookie, which a form posted from another site, or
+/// planted, doesn't have. Else the answer that refuses it.
+pub async fn receive(st: &AppState, auth: &Auth, peer: crate::rate::Peer, req: Request) -> Result<(HashMap<String, String>, bool), Box<Response>> {
+    let refuse = |status, title, why| Err(Box::new(crate::app::error(false, status, title, None, why)));
+    if !st.limiter.allow(peer, Instant::now()) {
+        return refuse(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
+    }
+    let headers = req.headers().clone();
+    if !auth.same_origin(&headers) {
+        return Err(Box::new(crate::auth::cross_site(false)));
+    }
+    let Ok(bytes) = to_bytes(req.into_body(), crate::Limits::count(st.limits.sign_in_form_bytes)).await else {
+        return refuse(StatusCode::PAYLOAD_TOO_LARGE, "That is too big", "That form is larger than it can be.");
+    };
+    let fields: HashMap<String, String> =
+        form_urlencoded::parse(&bytes).take(crate::Limits::count(st.limits.request_fields)).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let sent = fields.get("t").map_or("", String::as_str);
+    let token_ok = auth.signin_token(&headers).is_some_and(|cookie| bool::from(hash_token(&cookie).as_bytes().ct_eq(hash_token(sent).as_bytes())));
+    Ok((fields, token_ok))
+}
+
 /// What `part` shows on the page `slug` to someone who opens it.
 async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token: &str, visit: &Visit<'_>) -> Vec<Block> {
     let local = auth.local.as_ref();
@@ -142,6 +175,9 @@ async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token:
         (ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover, Some(person)) => {
             let who = if person.name.is_empty() { "You are signed in.".to_owned() } else { format!("You are signed in as {}.", person.name) };
             let mut links = vec![(visit.next.clone(), "Go on".to_owned())];
+            if part == ServedPart::SignIn {
+                links.push((leads("sessions"), "See where you are signed in".to_owned()));
+            }
             if part == ServedPart::SignIn && kept.is_ok_and(|kept| kept) {
                 links.push((leads("password"), "Change your password".to_owned()));
                 links.push((leads("recovery-code"), "Make a new recovery code".to_owned()));
@@ -158,15 +194,16 @@ async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token:
         (ServedPart::SignIn, None) => sign_in(auth, &sent, None),
         (ServedPart::SignUp, None) => local.map(|_| accounts::sign_up(&sent, None, &[])).unwrap_or_default(),
         (ServedPart::Recover, None) => local.map(|_| accounts::recover(&sent, None, &[])).unwrap_or_default(),
-        (ServedPart::Password | ServedPart::RecoveryCode, None) => {
+        (ServedPart::Password | ServedPart::RecoveryCode | ServedPart::Sessions, None) => {
             let to = sign_in_address(st, &format!("/{slug}.html"));
             vec![Block::Say("This is for people who are signed in.".to_owned()), Block::Links(vec![(to, "Sign in".to_owned())])]
         }
+        (ServedPart::Sessions, Some(person)) => sessions::blocks(st, auth, visit.headers, &person, &sent).await.unwrap_or_else(|_| not_now()),
         (ServedPart::Password | ServedPart::RecoveryCode, Some(_)) => match kept {
             Ok(true) if part == ServedPart::Password => accounts::password(&sent, None, &[]),
             Ok(true) => accounts::recovery_code(&sent, None, &[]),
             Ok(false) => vec![Block::Say(accounts::ELSEWHERE.to_owned())],
-            Err(_) => vec![Block::Say("This isn't available just now. Please try again in a moment.".to_owned())],
+            Err(_) => not_now(),
         },
     }
 }
