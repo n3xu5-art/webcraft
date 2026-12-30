@@ -15,6 +15,10 @@ one. The form asks for the password, and the old code stops immediately. A site 
 **Where you are signed in.** A new widget lists each place where a person is signed in, with the days, and a button to sign out there or everywhere but here. The site keeps no device, browser or network address, so
 the list does not show them.
 
+**A form can say who can read it.** Two new widgets, **This form is sealed** and **This form is sealed, with its keys**, tell your visitors what the lock on a form protects and what it does not protect. They say how many
+keys open what a person sends, and until when. If no key can be used, they say that the form is closed. WebCraft does not publish a page that has one of them if a form of the page sends something that is not sealed.
+The tipline sample uses the first one.
+
 **Safer accounts on a site.** Many password guesses sent at the same time now count as many guesses, so the wait after five wrong guesses cannot be avoided. That wait no longer stops a recovery code. One recovery code
 cannot work two times when two requests arrive together. On a site that needs a code to make an account, the form no longer tells a person without a code which names exist. If a person presses the button two
 times, the page still shows a recovery code that works.

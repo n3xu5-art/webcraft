@@ -29,6 +29,8 @@ fn every_embedded_entry_reads_and_the_widgets_are_rated_and_placeable() {
             "questions",
             "recover",
             "recovery-code",
+            "sealed",
+            "sealed-keys",
             "sessions",
             "sign-in",
             "sign-up"

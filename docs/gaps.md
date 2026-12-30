@@ -6268,10 +6268,11 @@ site, as days only. **Tests:** a value of a different person's session; the sess
 **Left from the reviews:** the words of the parts are in English on a site in each language, as the words of all pages that `serve` writes are. A list of sessions has a day in the language of the site in an English sentence.
 Translate these words with the site's language (WCAG 3.1.2).
 
-#### WC-36d: the sealed form
+#### WC-36d: the sealed form · **done**
 
-`sealedTo { list, fingerprints }`. It reads the state of the list from `sealing.rs` at each request. If no key can be used, it says that the form is closed and that nothing was sent. The export refuses a list that no `Seal`
-node uses. Put it in the tipline sample, in place of the words that say the same thing. **Tests:** two keys, one ended key, no usable key, a key file with a name in it (the name must not be on the page).
+`sealed` and `sealedKeys`. They read which list the forms of their page are sealed to, and the state of its keys from `sealing.rs` at each request. If no key can be used, the part says that the form is closed and that nothing
+is kept. The export refuses the part on a page where a form sends something that is not sealed. It is in the tipline sample, in place of the words that said the same thing. **Tests:** two keys, one ended key, no
+usable key, a key file with a name in it (the name is not on the page).
 
 #### WC-36e: the canary
 

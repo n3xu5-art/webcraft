@@ -39,6 +39,7 @@ pub mod markdown;
 pub mod media;
 pub mod podcast;
 mod review;
+pub mod sealed;
 pub mod served;
 pub mod sitemap;
 mod status;

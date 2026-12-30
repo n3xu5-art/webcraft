@@ -4660,7 +4660,7 @@ shows that something is stored, and the line about visitors' data says that only
 | `password` | The password now, and the new one two times. Then a new recovery code | `form` | Ends all other sessions and the old recovery code: a person who had the old password could have made one | From a person who controls your device |
 | `recoveryCode` | A form that asks for the password. Then a new recovery code, one time | `form` | Makes the old code useless | From a person who has your password |
 | `sessions` | Each place where you are signed in: the day it started, the day of its last use, the provider and which one is this one. A button ends one, and a button ends all others | `list` | Lets you end a session on a lost device | It cannot say which device a session is on. The site does not record that |
-| `sealedTo` | That the form is sealed, to how many keys, until when. If the designer selects it, the fingerprints. If no key can be used, that the form is closed | `note` | What you send, on the disk and in each backup (§27.2) | From a person who controls the server when you send it |
+| `sealed`, `sealedKeys` | That what the form sends is sealed, how many keys open it, and until when. `sealedKeys` shows the fingerprints too. If no key can be used, that the form is closed | `note` | What you send, on the disk and in each backup (§27.2) | From a person who controls the server when you send it |
 | `canary` | When the operator signed the canary, how many days ago, if that is too old, if the signature is correct, and a link to the file | `note` | Shows that the operator's key signed a recent statement | The same server says so. Get the file and the key, and examine the signature yourself |
 
 **Faults of the first forms, corrected in WC-36a** after a separate review:
@@ -4688,7 +4688,22 @@ person was. The days are sufficient to find a session that you did not start. A 
 **The list asks for no password (WC-36c).** A person who fears that a device is stolen must be able to sign out there quickly, and to sign out gives nobody anything. A form names a session with a hash of the token of the form
 and of the session. `serve` looks for it only in the sessions of the person who asks. A person can be signed in at 100 places. After that, `serve` signs out the one that was used longest ago (`sign_in.sessions` in `limits.toml`).
 
-**A fingerprint can identify a person.** A public key often has a name and an address on a key server. Thus `sealedTo` shows the fingerprints only if the designer selects that. The editor gives this reason beside the box.
+**The part finds the list itself (WC-36d).** The design had `sealedTo { list, fingerprints }`. The part now has no list to select: it looks at the forms of its page and at the flows that they start. Thus a designer cannot
+select a wrong list, and the part cannot say something that is not correct. The check and the export refuse the part on a page:
+
+- with no form;
+- with a form that no flow seals, also a search form;
+- with a form that sends a field that is not sealed (the message gives the name of the field);
+- with forms that are sealed to two different lists;
+- with a form whose flow makes a choice (`If`, `ForEach`) before it seals, or by a value that it seals: the result of the choice can show what a person sent, and one way could keep it with no key;
+- with a form whose flow keeps or sends who the person is (`person.…`) and does not seal it;
+- with a part for a password, because its form is not sealed;
+- with code (an island or page code), because code can read the words while a person writes them.
+
+`serve` reads the keys at each request. A process that does not seal to the list, on a site with services, says nothing about the number of keys. This part sets no cookie.
+
+**A fingerprint can identify a person.** A public key often has a name and an address on a key server. Thus the fingerprints are a different part, `sealedKeys`. Its line "Doesn't protect" gives this reason in the
+editor and in the catalogue. The names and addresses in a key never go on the page.
 
 ### 48.6 Without script, and passkeys
 
@@ -4700,7 +4715,7 @@ recovery code, never a replacement. A person with no script uses those two.
 - **WC-36a:** `Tag::Served`, the writer, the three sentences, `signIn` and `signUp`.
 - **WC-36b:** `recover`, `password` and `recoveryCode`.
 - **WC-36c:** `sessions`.
-- **WC-36d:** `sealedTo`, and the sealed form in the tipline sample.
+- **WC-36d:** `sealed` and `sealedKeys`, and the sealed form in the tipline sample.
 - **WC-36e:** `canary`.
 - **Later:** a passkey, a one-time code, the comparison of a fingerprint, a public key to give to people, the check of a signed file, "leave for good", and what a site asks for and keeps.
 

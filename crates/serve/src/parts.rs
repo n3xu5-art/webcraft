@@ -17,8 +17,9 @@ use axum::response::Response;
 use subtle::ConstantTimeEq;
 use webcraft_export::accounts::{self, Sent};
 use webcraft_export::fill::PageFill;
+use webcraft_export::sealed::{Key, sealed};
 use webcraft_export::served::{Block, Form, has_error, lines};
-use webcraft_model::{Access, ServedPart, Site, served_parts};
+use webcraft_model::{Access, ServedPart, Site, sealed_to, served_parts};
 
 use crate::app::{AppState, own_page, respond};
 use crate::auth::{Auth, Gate, PREFIX, random_token, sign_in_address};
@@ -110,6 +111,13 @@ pub async fn show(st: &AppState, slug: &str, on: &[(Vec<usize>, ServedPart)], vi
         }
         fill.served.extend(on.iter().filter(|(_, part)| Some(*part) == said.part).map(|(path, _)| (path.clone(), blocks.clone())));
     }
+    for (path, part) in on.iter().filter(|(_, part)| part.is_about_sealing()) {
+        fill.served.insert(path.clone(), sealing(st, slug, *part).await);
+    }
+    // Only a page with a form for signing in or an account sets a cookie.
+    if !on.iter().any(|(_, part)| part.is_about_signing_in()) {
+        return None;
+    }
     let auth = st.auth.as_ref()?;
     let token = match visit.said {
         Some(said) => said.token.clone()?,
@@ -132,6 +140,17 @@ pub fn sign_in(auth: &Auth, sent: &Sent<'_>, note: Option<&str>) -> Vec<Block> {
         out.push(Block::Links(others));
     }
     out
+}
+
+/// What the page `slug` says of the keys that its forms are sealed to.
+async fn sealing(st: &AppState, slug: &str, part: ServedPart) -> Vec<Block> {
+    let page = st.site.pages.iter().find(|p| p.slug == slug);
+    let Some(Ok(list)) = page.map(|page| sealed_to(&st.site, page)) else { return Vec::new() };
+    let keys = st.sealing.usable(list).await;
+    // A key can no longer be used at its end, so its last day is that of the second before.
+    let ends = |end: Option<i64>| end.and_then(|end| st.data.day_in_words(end.saturating_sub(1)));
+    let keys: Option<Vec<Key>> = keys.map(|keys| keys.into_iter().map(|(fingerprint, end)| Key { fingerprint, ends: ends(end) }).collect());
+    sealed(keys.as_deref(), part == ServedPart::SealedKeys)
 }
 
 fn not_now() -> Vec<Block> {
@@ -198,6 +217,8 @@ async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token:
             let to = sign_in_address(st, &format!("/{slug}.html"));
             vec![Block::Say("This is for people who are signed in.".to_owned()), Block::Links(vec![(to, "Sign in".to_owned())])]
         }
+        // Drawn before anything about signing in is asked ([`show`]).
+        (ServedPart::Sealed | ServedPart::SealedKeys, _) => sealing(st, slug, part).await,
         (ServedPart::Sessions, Some(person)) => sessions::blocks(st, auth, visit.headers, &person, &sent).await.unwrap_or_else(|_| not_now()),
         (ServedPart::Password | ServedPart::RecoveryCode, Some(_)) => match kept {
             Ok(true) if part == ServedPart::Password => accounts::password(&sent, None, &[]),

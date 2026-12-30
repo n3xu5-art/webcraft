@@ -57,7 +57,7 @@ who may see the row can see its picture. Whoever runs the server can see it too,
 1. Select the form.
 2. Choose **Seal what this form sends** in Properties. The server then locks each picture to your keys before it saves the picture.
 3. On the page for the people who have a key, add a value of the row. The page shows it as a link to the locked file. An image cannot show it.
-4. Tell your visitors what this protects. A person who controls the server when a picture arrives can see that picture. After that, no person can open it without a key.
+4. Tell your visitors what this protects: put **This form is sealed** on the page. A person who controls the server when a picture arrives can see that picture. After that, no person can open it without a key.
 
 To make the keys and open the files, refer to [Sealing](serving.md#sealing-what-visitors-send).
 

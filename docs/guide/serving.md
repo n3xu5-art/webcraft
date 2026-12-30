@@ -112,6 +112,10 @@ flow then seals everything the form sends as soon as it arrives, stores only the
 The button names the list of keys `tips`; a Seal node's settings change it. The sentence beside the button says what sealing does and
 doesn't promise, and that it is not yet post-quantum.
 
+Tell your visitors too. Insert has **This form is sealed**: put it on the page of the form. It says what the lock protects, how many keys open what a person sends, and until when. If no key can be used, it says that the
+form is closed. **This form is sealed, with its keys** also shows the fingerprint of each key. Think before you use that one: with a fingerprint, a person can often find a name and an address on a key server. WebCraft does not
+publish a page with one of them if a form of the page sends something that is not sealed.
+
 You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
 
 1. Make a key. It asks for a passphrase; choose a long one, and don't lose it.

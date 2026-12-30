@@ -192,6 +192,18 @@ impl Sealing {
         }
     }
 
+    /// The keys of the list `name` that can be used now: each one's fingerprint and when it ends, the one that ends last at the end.
+    /// `None` for a list that this process doesn't seal to.
+    pub async fn usable(self: &Arc<Self>, name: &str) -> Option<Vec<(String, Option<i64>)>> {
+        self.refreshed().await;
+        let now = (self.clock)();
+        let list = self.lists.get(name)?;
+        let held = locked(&list.held);
+        let mut keys: Vec<_> = held.keys.keys().iter().filter_map(|k| Some((k.fingerprint().to_owned(), k.standing(now).ok()?))).collect();
+        keys.sort_by_key(|(_, end)| end.unwrap_or(i64::MAX));
+        Some(keys)
+    }
+
     /// Seals `text` to the keys of the list `name` that can be used now.
     pub async fn seal(self: &Arc<Self>, name: &str, text: String) -> Result<String, SealFault> {
         self.with(name, move |keys, now| keys.seal(&text, now)).await

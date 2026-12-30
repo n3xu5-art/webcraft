@@ -350,6 +350,8 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
             "questions",
             "recover",
             "recovery-code",
+            "sealed",
+            "sealed-keys",
             "sessions",
             "sign-in",
             "sign-up"
@@ -361,10 +363,10 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10), "the day it was rated: {nav}");
     assert_eq!(
         ids(&client.call_json("list_widgets", json!({"min": "AS54"}))),
-        ["audio-playlist", "card", "contact-form", "navigation-bar", "questions"],
+        ["audio-playlist", "card", "contact-form", "navigation-bar", "questions", "sealed", "sealed-keys"],
         "min keeps those at or above it on both digits: not the parts that sign people in, whose cookie holds them at S2"
     );
-    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))).len(), 5);
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))).len(), 7);
     assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), ids(&all).len(), "nothing asked of either digit");
     let (is_error, text) = client.call("list_widgets", json!({"min": "AS55"}));
     assert!(is_error && text.contains("min is a code"), "{text}");

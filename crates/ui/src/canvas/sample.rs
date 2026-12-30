@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use webcraft_edit::ElementPath;
 use webcraft_export::accounts::{self, Sent};
+use webcraft_export::sealed::{Key, sealed};
 use webcraft_export::served::Block;
 use webcraft_model::{
     Collection, Direction, Element, Field, FieldKind, Grid, Href, Layout, Length, Page, ProviderKind, ServedPart, Site, Stack, Tag, Track, followed,
@@ -155,6 +156,10 @@ impl<'a> Fill<'a> {
                     with: None,
                 };
                 accounts::sessions(&sent, &[place(None), place(Some("1"))], true)
+            }
+            ServedPart::Sealed | ServedPart::SealedKeys => {
+                let key = Key { fingerprint: "0123456789ABCDEF0123456789ABCDEF01234567".to_owned(), ends: None };
+                sealed(Some(&[key.clone(), key]), part == ServedPart::SealedKeys)
             }
         };
         for block in blocks {

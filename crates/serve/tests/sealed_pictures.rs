@@ -165,6 +165,7 @@ async fn a_photo_is_readable_nowhere_but_with_a_key() {
 
     // The same look finds one that isn't sealed, so it can fail.
     let plain = tipline(|site| {
+        no_part(site);
         // An image shows it, where a sealed one is a link to a file.
         let hole = json!({"type": "hole", "value": {"name": "photo", "needed": true}});
         let image = json!({"type": "img", "value": {"src": "hole:photo", "alt": {"type": "decorative"}}});
@@ -201,18 +202,24 @@ async fn with_no_key_left_a_photo_is_refused_and_nothing_of_it_is_kept() {
     s.running.stop().await;
 }
 
+/// Takes away the part that says that the form is sealed: a page that also sends something else isn't served with it.
+fn no_part(site: &mut Value) {
+    site["pages"][1]["body"][1]["children"][0]["children"].as_array_mut().expect("the page").retain(|el| el["tag"]["type"] != "served");
+}
+
 /// The tipline with a form more, which changes a tip, and a field more that keeps a photo as it is.
 fn changing() -> Site {
     tipline(|site| {
         let text = site["pages"][1].to_string();
         let page: Value = serde_json::from_str(&text).expect("JSON");
-        let mut form = page.pointer("/body/1/children/0/children/2").expect("the tip form").clone();
+        let mut form = page.pointer("/body/1/children/0/children/3").expect("the tip form").clone();
         assert_eq!(form["name"], "Tip form");
         form["tag"]["value"] = json!({"action": "/change", "flow": "change"});
         let mut row = form["children"][1]["children"][0].clone();
         row["tag"]["value"] = json!({"kind": "text", "name": "row"});
         form["children"].as_array_mut().expect("controls").push(row);
         site["pages"][1]["body"].as_array_mut().expect("the page").push(form);
+        no_part(site);
         let backend = &mut site["backend"];
         backend["collections"][0]["fields"].as_array_mut().expect("fields").push(json!({"name": "plain", "kind": {"type": "picture"}}));
         let mut seal = backend["flows"][0]["nodes"][0].clone();

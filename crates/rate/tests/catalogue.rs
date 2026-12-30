@@ -672,6 +672,30 @@ fn rows() -> Vec<Row> {
             ],
             &["crates/serve/tests/local.rs", "crates/export/src/served.rs"],
         ),
+        served(
+            ServedPart::Sealed,
+            "This form is sealed",
+            "note",
+            // The form that it is about.
+            &["press Tab", "expect focus \"Your message\"", "expect role textbox", "press Tab", "expect focus \"Send\"", "expect role button"],
+            [
+                "What you send, if someone copies the disk of the server or a backup of it: it is locked to the keys before it is saved.",
+                "From a person who controls the server when you send it. That a message was sent, when, and about how big it is. What a key opens, if someone takes the key: old messages too. It says nothing about a person who has the key and shows the message to others.",
+            ],
+            &["crates/serve/tests/sealing.rs", "crates/export/src/sealed.rs"],
+        ),
+        served(
+            ServedPart::SealedKeys,
+            "This form is sealed, with its keys",
+            "note",
+            // The form that it is about.
+            &["press Tab", "expect focus \"Your message\"", "expect role textbox", "press Tab", "expect focus \"Send\"", "expect role button"],
+            [
+                "What you send, if someone copies the disk of the server or a backup of it: it is locked to the keys before it is saved. You can compare the fingerprint of each key with one that its owner gave you in a different way.",
+                "From a person who controls the server when you send it. That a message was sent, when, and about how big it is. What a key opens, if someone takes the key: old messages too. It says nothing about a person who has the key and shows the message to others. The owner of a key: with a fingerprint, a person can often find a name and an address on a key server.",
+            ],
+            &["crates/serve/tests/sealing.rs", "crates/export/src/sealed.rs"],
+        ),
         third_party(
             "youtube-player",
             "YouTube video, plain player",
@@ -808,7 +832,11 @@ fn every_part_that_serve_draws_says_what_it_protects_and_its_tests_are_there() {
         let said = row.protection.unwrap_or_else(|| panic!("{} doesn't say what it protects", part.id()));
         assert!(!said.protects.is_empty() && !said.does_not_protect.is_empty() && !said.evidence.tests.is_empty(), "{}", part.id());
         for test in &said.evidence.tests {
-            assert!(std::fs::read_to_string(root.join(test)).is_ok_and(|t| t.contains("test]")), "{}: {test} holds no test", part.id());
+            assert!(
+                std::fs::read_to_string(root.join(test)).is_ok_and(|t| t.contains("test]") || t.contains("::test(")),
+                "{}: {test} holds no test",
+                part.id()
+            );
         }
     }
 }

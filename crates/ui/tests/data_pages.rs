@@ -380,6 +380,9 @@ fn a_sign_in_part_shows_its_fields_and_says_what_it_protects() {
     assert_eq!(problems.iter().filter(|p| matches!(p, webcraft_export::Problem::ServedIdle { .. })).count(), ServedPart::ALL.len());
     site.backend.auth = vec![Provider { id: "local".into(), label: "Here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open } }];
     harness = open(site);
+    // The page has no form that a part could call sealed.
+    let problems = webcraft_export::check(harness.state().document().site());
+    assert_eq!(problems.iter().filter(|p| matches!(p, webcraft_export::Problem::ServedIdle { .. })).count(), 2);
     show(&mut harness, 0, Some(vec![0, 0]));
     for words in ["Recovery code", "Your password now", "Your password"] {
         assert_eq!(places(&harness, words).len(), 1, "{words}");

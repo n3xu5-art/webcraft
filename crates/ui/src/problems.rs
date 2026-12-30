@@ -7,7 +7,7 @@ use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
 use webcraft_export::{FileFault, MarkKind, Problem};
 use webcraft_import::ImportReport;
-use webcraft_model::{Mode, Site, Tag};
+use webcraft_model::{Idle, Mode, Site, Tag};
 
 use crate::App;
 use crate::canvas;
@@ -171,18 +171,40 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::SignOutNoProvider { .. } => {
             format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
         }
-        Problem::ServedIdle { part, .. } => {
-            let name = crate::tags::data_name(&Tag::Served { part: *part }).unwrap_or_default();
-            let why = if part.is_of_the_site_s_accounts() {
-                tf(
+        Problem::ServedIdle { part, why, .. } => {
+            let part = &[("part", crate::tags::data_name(&Tag::Served { part: *part }).unwrap_or_default())];
+            let why = match why {
+                Idle::NoAccounts => tf(
                     "the part {part} is about accounts that the site keeps, and it keeps none: add accounts on this site in Backend \u{203a} Sign-in before publishing",
-                    &[("part", name)],
-                )
-            } else {
-                tf(
+                    part,
+                ),
+                Idle::NoSignIn => tf(
                     "the part {part} is for a site that people sign in to, and this one has no way to: add one in Backend \u{203a} Sign-in before publishing",
-                    &[("part", name)],
-                )
+                    part,
+                ),
+                Idle::NoForm => tf("the part {part} is about a form of its page, and the page has none: put it on the page of the form", part),
+                Idle::NotSealed => tf(
+                    "the part {part} says that everything is sealed, and a form of the page isn't: seal what it sends in Backend, or take the part away",
+                    part,
+                ),
+                Idle::LeftOut(field) => tf(
+                    "the part {part} says that everything is sealed, and a form of the page also sends \"{field}\", which isn't: seal it too, or take the part away",
+                    &[part[0], ("field", field)],
+                ),
+                Idle::Chooses => tf(
+                    "the part {part} says that everything is sealed, and the flow of a form chooses before it seals, or by what it seals, which can show what was sent: seal first, or take the part away",
+                    part,
+                ),
+                Idle::KeepsWho => tf(
+                    "the part {part} says that everything is sealed, and the flow of a form keeps or sends who the person is: seal that too, or take the part away",
+                    part,
+                ),
+                Idle::BesideAccount => {
+                    tf("the part {part} stands beside a part for a password, whose form isn't sealed: put them on a page each", part)
+                }
+                Idle::ManyLists => {
+                    tf("the forms on the page of the part {part} are sealed to different lists of keys: put them on a page each", part)
+                }
             };
             format!("{title}: {why}")
         }

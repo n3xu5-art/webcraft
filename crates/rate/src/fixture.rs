@@ -123,6 +123,7 @@ pub fn site_of(fragment: &[Element]) -> Result<Site, FixtureError> {
     }];
     if crate::data::shows_data(&site) {
         crate::data::add_sample(&mut site);
+        crate::data::add_sealed_form(&mut site);
     }
     Ok(site)
 }

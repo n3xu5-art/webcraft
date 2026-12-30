@@ -4,7 +4,7 @@
 use webcraft_model::file::{file_version, from_json, to_json};
 use webcraft_model::{
     Access, Backend, Collection, Element, Field, FieldKind, Href, IslandSyntax, Page, PageCode, Provider, ProviderKind, ServedPart, SignUp, Site,
-    Tag, backend_ok, content_ok, may_have_text, page_has_data, served_fault, served_parts, unsealing,
+    Tag, backend_ok, content_ok, may_have_text, page_has_data, sealed_to, served_fault, served_parts, unsealing,
 };
 
 fn el(tag: Tag) -> Element {
@@ -147,4 +147,89 @@ fn on_a_site_that_seals_only_the_designer_moves_a_part() {
     let ledger = from_json(include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft")).expect("opens");
     assert!(unsealing(&ledger, &with(&ledger)).is_some(), "a part takes what people type, as a form does");
     assert!(unsealing(&with(&ledger), &ledger).is_some());
+}
+
+/// The tipline sample after `change` to its file.
+fn tipline(change: impl FnOnce(&mut serde_json::Value)) -> Site {
+    let mut file = serde_json::from_str(include_str!("../../../samples/tipline/tipline.webcraft")).expect("json");
+    change(&mut file);
+    from_json(&file.to_string()).expect("opens")
+}
+
+/// What the page of the tip form says of who can read it, or why it can't.
+fn tips_to(site: &Site) -> Result<&str, String> {
+    let page = site.pages.iter().find(|p| p.slug == "send").expect("the page");
+    sealed_to(site, page).map_err(|why| why.said_of(ServedPart::Sealed))
+}
+
+#[test]
+fn a_page_says_it_is_sealed_only_when_everything_its_forms_send_is() {
+    let site = tipline(|_| {});
+    assert_eq!(tips_to(&site), Ok("tips"));
+    served_fault(&site).expect("the sample has the part");
+    let refused = |says: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let site = tipline(|file| change(file));
+        let why = tips_to(&site).expect_err(says);
+        assert!(why.contains(says), "{why}");
+        let whole = served_fault(&site).expect_err(says).to_string();
+        assert!(whole.contains(says), "{whole}");
+    };
+    // The way to reach the sender is no longer sealed with the words.
+    refused("sends \"contact\"", &|file| {
+        let seal = &mut file["site"]["backend"]["flows"][0]["nodes"][0];
+        seal["inputs"].as_object_mut().expect("inputs").remove("contact");
+    });
+    refused("a form of the page isn't sealed", &|file| {
+        let pages = file["site"]["pages"].as_array_mut().expect("pages");
+        let send = pages.iter_mut().find(|p| p["slug"] == "send").expect("the page");
+        let other = serde_json::json!({"tag": {"type": "form", "value": {"action": "/search"}}});
+        let main = &mut send["body"][1]["children"][0]["children"];
+        let mut form = main[3].clone();
+        form["tag"] = other["tag"].clone();
+        main.as_array_mut().expect("the page").push(form);
+    });
+    let flow = |file: &mut serde_json::Value, change: &dyn Fn(&mut Vec<serde_json::Value>)| {
+        change(file["site"]["backend"]["flows"][0]["nodes"].as_array_mut().expect("nodes"));
+    };
+    let test = |then: &str| {
+        serde_json::json!({"id": "which", "kind": {"type": "if", "op": "eq"},
+            "inputs": {"left": {"node": "trigger", "output": "contact"}, "right": "x"}, "next": {"then": then, "else": "answer"}})
+    };
+    // A way to be kept with no seal, and a way that tells what was sent.
+    refused("chooses what to do before it seals", &|file| {
+        file["site"]["backend"]["flows"][0]["start"] = "which".into();
+        flow(file, &|nodes| nodes.push(test("seal")));
+    });
+    refused("chooses what to do before it seals", &|file| {
+        flow(file, &|nodes| {
+            nodes[1]["next"]["next"] = "which".into();
+            nodes.push(test("tell"));
+        });
+    });
+    // Who sent it, in the clear beside the sealed words.
+    refused("keeps or sends who the person is", &|file| {
+        file["site"]["backend"]["flows"][0]["access"] = serde_json::json!({"type": "signedIn"});
+        flow(file, &|nodes| nodes[2]["inputs"]["message"] = serde_json::json!({"node": "trigger", "output": "person.name"}));
+    });
+    refused("sealed to different lists", &|file| {
+        flow(file, &|nodes| {
+            let mut second = nodes[0].clone();
+            second["id"] = "again".into();
+            second["kind"]["to"] = "others".into();
+            second["next"] = serde_json::json!({"next": "store"});
+            nodes[0]["next"]["next"] = "again".into();
+            nodes.push(second);
+        });
+    });
+    refused("a part for a password", &|file| {
+        let pages = file["site"]["pages"].as_array_mut().expect("pages");
+        let send = pages.iter_mut().find(|p| p["slug"] == "send").expect("the page");
+        let main = send["body"][1]["children"][0]["children"].as_array_mut().expect("the page");
+        let mut part = main[2].clone();
+        part["tag"]["value"]["part"] = "signIn".into();
+        main.push(part);
+    });
+    let mut empty = site;
+    empty.pages.iter_mut().find(|p| p.slug == "send").expect("the page").body[1].children.clear();
+    assert!(tips_to(&empty).expect_err("no form").contains("the page has no form"));
 }

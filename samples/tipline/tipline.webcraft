@@ -1208,6 +1208,32 @@
                   },
                   {
                     "tag": {
+                      "type": "served",
+                      "value": {
+                        "part": "sealed"
+                      }
+                    },
+                    "name": "This form is sealed",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
                       "type": "form",
                       "value": {
                         "action": "/tip",
@@ -1492,7 +1518,7 @@
                           "type": "p"
                         },
                         "name": "Who reads this",
-                        "text": "Two people at the paper hold the keys. Whoever runs this server can't open what is saved on it. They can see that a tip came, when, whether a photo came with it, and roughly how big the photo is. Someone who had taken over the server could see both as they arrive.",
+                        "text": "Two people at the paper hold the keys.",
                         "layout": {
                           "type": "flow"
                         },

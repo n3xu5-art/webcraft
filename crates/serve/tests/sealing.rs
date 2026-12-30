@@ -55,13 +55,19 @@ impl Fx {
 }
 
 async fn http(addr: SocketAddr, raw: &str) -> (u16, String) {
+    let (status, _, body) = answer(addr, raw).await;
+    (status, body)
+}
+
+/// The status, the rest of the head in small letters, and the body.
+async fn answer(addr: SocketAddr, raw: &str) -> (u16, String, String) {
     let mut stream = TcpStream::connect(addr).await.expect("connects");
     stream.write_all(raw.as_bytes()).await.expect("sends");
     let mut got = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut got)).await.expect("in time").expect("answers");
     let text = String::from_utf8_lossy(&got).into_owned();
     let (head, body) = text.split_once("\r\n\r\n").expect("a whole head");
-    (head.split(' ').nth(1).and_then(|s| s.parse().ok()).expect("a status"), body.to_owned())
+    (head.split(' ').nth(1).and_then(|s| s.parse().ok()).expect("a status"), head.to_ascii_lowercase(), body.to_owned())
 }
 
 fn folder(name: &str) -> PathBuf {
@@ -455,4 +461,62 @@ async fn the_sealed_tips_are_read_for_a_parcel_from_the_service_that_keeps_them(
             .expect_err("refused");
         assert!(refused.to_string().contains("isn't sealed"), "{refused}");
     }
+}
+
+/// What the tip form's page says, with the part that shows the keys on it.
+async fn page_says(s: &Fx) -> String {
+    let (status, head, page) = answer(s.addr, "GET /tipline.html HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200, "{page}");
+    assert!(!head.contains("set-cookie"), "nothing here needs one: {head}");
+    assert!(!page.contains("test.invalid"), "a key's address is on the page: {page}");
+    page
+}
+
+/// The ledger with `part` before the form of its tipline.
+fn telling(part: webcraft_model::ServedPart) -> Site {
+    let mut site = ledger(true);
+    let page = site.pages.iter_mut().find(|p| p.slug == "tipline").expect("the page");
+    page.body[1].children.insert(0, webcraft_model::Element::new(webcraft_model::Tag::Served { part }, "Keys"));
+    site
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_says_who_can_open_a_tip_and_that_the_form_is_closed_when_nobody_could() {
+    let ending = include_str!("../../seal/tests/keys/ending.asc");
+    let good = include_str!("../../seal/tests/keys/good.asc");
+    let data = folder("says");
+    put_keys(&data, &format!("{good}{ending}"));
+    let s = try_start(telling(webcraft_model::ServedPart::SealedKeys), &data, NOW).await.expect("starts");
+    let page = page_says(&s).await;
+    assert!(s.log().contains("can be opened with the key") && !s.log().contains("test.invalid"), "{}", s.log());
+    assert!(page.contains("There are 2 keys") && page.contains("Key 2: ") && page.contains("They can see that something was sent"), "{page}");
+    // One has ended.
+    s.set_clock(NOW + 21 * DAY);
+    let page = page_says(&s).await;
+    assert!(page.contains("One key opens it.") && !page.contains("Key 2: "), "{page}");
+    // Only the ended one is left.
+    put_keys(&data, ending);
+    s.set_clock(NOW + 21 * DAY + 61);
+    let page = page_says(&s).await;
+    assert!(page.contains("This form is closed at the moment") && !page.contains("locked before") && !page.contains("Key 1: "), "{page}");
+    assert_eq!(s.tip("message=one").await.0, 503, "and it is");
+    s.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_shows_no_fingerprint_unless_the_designer_chose_so_and_no_cookie_is_set() {
+    let data = folder("quiet");
+    put_keys(&data, include_str!("../../seal/tests/keys/ending.asc"));
+    let s = try_start(telling(webcraft_model::ServedPart::Sealed), &data, NOW).await.expect("starts");
+    let page = page_says(&s).await;
+    // It ends as 2027 starts (UTC), so 2026 has its last day.
+    assert!(page.contains("One key opens it.") && page.contains("The key can be used until ") && !page.contains("Key 1: "), "{page}");
+    assert!(page.contains("2026.</p>") && !page.contains("2027.</p>"), "{page}");
+    // A file that was damaged while the site runs leaves the keys as they were: the form is open, and the page says so.
+    put_keys(&data, "not a key");
+    s.set_clock(NOW + 61);
+    let page = page_says(&s).await;
+    assert!(page.contains("One key opens it."), "{page}");
+    assert_eq!(s.tip("message=one").await.0, 200);
+    s.running.stop().await;
 }

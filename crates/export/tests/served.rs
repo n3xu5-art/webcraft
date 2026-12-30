@@ -9,7 +9,7 @@ use webcraft_model::{Access, Backend, Element, Page, Provider, ProviderKind, Ser
 fn site(auth: Vec<Provider>) -> Site {
     let mut site = from_json(include_str!("../../../docs/examples/wc28a/blog.webcraft")).expect("the example");
     site.backend = Backend::default();
-    let parts = ServedPart::ALL.map(|part| Element::new(Tag::Served { part }, "Part"));
+    let parts = ServedPart::ALL.into_iter().filter(|p| p.is_about_signing_in()).map(|part| Element::new(Tag::Served { part }, "Part"));
     let mut children = vec![Element::new(Tag::Heading(1), "").with_text("Members")];
     children.extend(parts);
     site.pages = vec![Page {
@@ -58,7 +58,7 @@ fn every_static_target_reports_the_page_whose_parts_only_serve_draws() {
 #[test]
 fn a_part_with_nothing_to_do_is_a_problem_and_isn_t_published() {
     for (auth, idle) in [
-        (vec![], ServedPart::ALL.to_vec()),
+        (vec![], ServedPart::ALL.into_iter().filter(|p| p.is_about_signing_in()).collect()),
         (vec![n3xu5()], ServedPart::ALL.into_iter().filter(|p| p.is_of_the_site_s_accounts()).collect()),
         (vec![local()], vec![]),
     ] {
@@ -71,4 +71,12 @@ fn a_part_with_nothing_to_do_is_a_problem_and_isn_t_published() {
             Err(why) => assert!(!idle.is_empty() && why.to_string().contains("before publishing"), "{why}"),
         }
     }
+}
+
+#[test]
+fn a_file_for_a_static_host_never_says_that_a_form_is_sealed() {
+    let site = from_json(include_str!("../../../samples/tipline/tipline.webcraft")).expect("the sample");
+    let out = export(&site).expect("exports");
+    let html = &out.iter().find(|p| p.contents.contains("data-served=\"sealed\"")).expect("the page of the form").contents;
+    assert!(!html.contains("locked before"), "{html}");
 }

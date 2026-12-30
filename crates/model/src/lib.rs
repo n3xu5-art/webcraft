@@ -93,7 +93,7 @@ pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, R
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_ok, tip_id_ok, unsealing};
-pub use served::{ServedPart, served_fault, served_ok, served_parts};
+pub use served::{Idle, ServedPart, sealed_to, served_fault, served_ok, served_parts};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 

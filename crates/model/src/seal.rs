@@ -7,7 +7,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::backend::{BackendError, TRIGGER};
+use crate::backend::{BackendError, Port, TRIGGER};
+use crate::served::Idle;
 use crate::{Access, Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Profile, Site, Tag, Trigger, ValueSource, output_kind};
 
 /// The first line of a sealed value, and the last.
@@ -126,6 +127,46 @@ fn roots(flow: &Flow, node: &Node) -> BTreeSet<Root> {
     out
 }
 
+/// The list of keys that `flow` seals to, and the names of what is sent to it that it seals; or why a page can't say that everything is sealed.
+///
+/// This asks more than [`seal_faults`], because the page makes a promise (`docs/design.md` §48.5). Every send must reach a `Seal` before the flow
+/// takes one way or another, or a send could be kept with no key. Nothing may choose by what is sealed, since which way was taken tells what was
+/// sent. And nothing may keep who sent it.
+pub(crate) fn sealed_by(flow: &Flow) -> Result<(&str, BTreeSet<String>), Idle> {
+    let mut to = None;
+    let mut sealed = BTreeSet::new();
+    for node in &flow.nodes {
+        let NodeKind::Seal { to: list, .. } = &node.kind else { continue };
+        if to.is_some_and(|other| other != list) {
+            return Err(Idle::ManyLists);
+        }
+        to = Some(list.as_str());
+        sealed.extend(roots(flow, node).into_iter().filter(|(from, _)| from == TRIGGER));
+    }
+    let to = to.ok_or(Idle::NotSealed)?;
+    let mut at = flow.start.as_deref();
+    let mut seen = BTreeSet::new();
+    loop {
+        let node = at.filter(|id| seen.insert(*id)).and_then(|id| flow.node(id)).ok_or(Idle::NotSealed)?;
+        match &node.kind {
+            NodeKind::Seal { .. } => break,
+            NodeKind::If { .. } | NodeKind::ForEach => return Err(Idle::Chooses),
+            _ => at = node.next.get(&Port::Next).map(String::as_str),
+        }
+    }
+    for node in &flow.nodes {
+        let from = roots(flow, node);
+        if matches!(node.kind, NodeKind::If { .. } | NodeKind::ForEach) && !from.is_disjoint(&sealed) {
+            return Err(Idle::Chooses);
+        }
+        let keeps = !matches!(node.kind, NodeKind::Seal { .. }) && !only_looks(&node.kind);
+        if keeps && from.iter().any(|(from, name)| from == TRIGGER && name.starts_with(PERSON)) {
+            return Err(Idle::KeepsWho);
+        }
+    }
+    Ok((to, sealed.into_iter().map(|(_, name)| name).collect()))
+}
+
 /// Whether a node only looks at what is wired to it, and keeps and shows nothing of it.
 fn only_looks(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::Validate { .. } | NodeKind::If { .. } | NodeKind::ForEach | NodeKind::Value { .. } | NodeKind::Text { .. })
@@ -188,7 +229,8 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
 }
 
 /// How the values begin that are the session's or the server's, not the request's: who is asking (`person.id`), and when (`time.now`).
-const OWN: [&str; 2] = ["person.", "time."];
+const OWN: [&str; 2] = [PERSON, "time."];
+const PERSON: &str = "person.";
 
 /// No flow gives away what it seals; the first that does is returned. Run by export and `serve`, not by [`crate::backend_ok`]: see
 /// [`seal_faults`].

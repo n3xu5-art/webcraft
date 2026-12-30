@@ -757,7 +757,7 @@ fn script_tree(f: &Facts<'_>) -> Outcome {
 }
 
 fn live_region(f: &Facts<'_>) -> Outcome {
-    // The patterns an element follows (a link, a button, a heading, a table, a list, a landmark) change nothing away from focus.
+    // The patterns an element follows (a link, a button, a heading, a table, a list, a note, a landmark) change nothing away from focus.
     // A disclosure's change is its own expanded state, on the control that has focus (WAI-ARIA APG, Disclosure), and an
     // article is document structure that operates nothing: neither asks for a live region (reviewer, WC-17b).
     match f.entry.pattern.as_deref() {
@@ -770,6 +770,7 @@ fn live_region(f: &Facts<'_>) -> Outcome {
                 "table",
                 "list",
                 "listitem",
+                "note",
                 "landmark",
                 "figure",
                 "img",

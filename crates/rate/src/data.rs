@@ -18,10 +18,11 @@ use craft_i18n::{DateFormat, NameLength, Weekday};
 use webcraft_export::OutFile;
 use webcraft_export::accounts::{self, Sent};
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
+use webcraft_export::sealed::{Key, sealed};
 use webcraft_export::served::Block;
 use webcraft_model::{
-    Access, Collection, Element, Field, FieldKind, InputKind, Page, Provider, ProviderKind, ServedPart, SignUp, Site, Tag, page_has_data,
-    served_parts,
+    Access, Collection, Element, Field, FieldKind, Flow, Input, InputKind, Node, NodeKind, Page, Port, Provider, ProviderKind, ServedPart, SignUp,
+    Site, Tag, Trigger, page_has_data, served_parts,
 };
 
 use crate::fixture::FixtureError;
@@ -52,6 +53,48 @@ fn id(n: usize) -> String {
 /// Whether `site`'s fixture page shows data.
 pub fn shows_data(site: &Site) -> bool {
     site.pages.first().is_some_and(page_has_data)
+}
+
+/// Adds a form whose one field is sealed as it arrives, for the parts that say so: they are published only on a page with one. It isn't in the
+/// entry's fragment, which is what Insert places.
+pub fn add_sealed_form(site: &mut Site) {
+    if !site.pages.first().is_some_and(|p| served_parts(p).iter().any(|(_, part)| part.is_about_sealing())) {
+        return;
+    }
+    let mut field = Element::new(Tag::Label { control: None }, "Message label").with_text("Your message");
+    field.children.push(Element::new(
+        Tag::Textarea { name: "message".to_owned(), required: true, placeholder: None, id: None, value: None, from: None },
+        "Message",
+    ));
+    let send = Element::new(Tag::Submit, "Send").with_text("Send");
+    let form = Tag::Form { action: "/send".to_owned(), flow: Some("send".to_owned()) };
+    let form = Element::new(form, "Sealed form").with_children(vec![field, send]);
+    if let Some(page) = site.pages.first_mut() {
+        page.body.push(form);
+    }
+    let message = Field::new("message", FieldKind::LongText { max: 10_000 }).required();
+    let wire = |node: &str, output: &str| Input::Wire { node: node.to_owned(), output: output.to_owned() };
+    let node = |id: &str, kind, inputs: (&str, Input), next: &[&str]| Node {
+        id: id.to_owned(),
+        kind,
+        inputs: [(inputs.0.to_owned(), inputs.1)].into(),
+        next: next.iter().map(|n| (Port::Next, (*n).to_owned())).collect(),
+    };
+    site.backend.collections.push(Collection {
+        name: "messages".to_owned(),
+        fields: vec![Field::new("sealed", FieldKind::Sealed).required()],
+        shown_to: None,
+    });
+    site.backend.flows.push(Flow {
+        id: "send".to_owned(),
+        trigger: Trigger::Form,
+        start: Some("seal".to_owned()),
+        nodes: vec![
+            node("seal", NodeKind::Seal { to: "keys".to_owned(), fields: vec![message] }, ("message", wire("trigger", "message")), &["store"]),
+            node("store", NodeKind::Store { collection: "messages".to_owned() }, ("sealed", wire("seal", "sealed")), &[]),
+        ],
+        access: Access::Anyone,
+    });
 }
 
 /// Adds what a fixture site whose page shows data is shown with: accounts of its own for a part that `serve` draws (WC-36), and the sample
@@ -184,7 +227,7 @@ const TOKEN: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
 
 /// The cookies `serve` would set with the page of `site`.
 pub fn cookies(site: &Site) -> Vec<String> {
-    let any = site.pages.iter().any(|p| !served_parts(p).is_empty());
+    let any = site.pages.iter().any(|p| served_parts(p).iter().any(|(_, part)| part.is_about_signing_in()));
     any.then(|| format!("webcraft-signin={TOKEN}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax")).into_iter().collect()
 }
 
@@ -222,6 +265,11 @@ fn served(part: ServedPart, typed: Option<&str>) -> Vec<Block> {
                 place(Some("two"), "October 12, 2026", "November 1, 2026"),
             ];
             accounts::sessions(&sent, &places, true)
+        }
+        ServedPart::Sealed | ServedPart::SealedKeys => {
+            let key = |fingerprint: &str| Key { fingerprint: fingerprint.to_owned(), ends: Some(typed.unwrap_or("December 1, 2028").to_owned()) };
+            let keys = [key("0123456789ABCDEF0123456789ABCDEF01234567"), key("89ABCDEF0123456789ABCDEF0123456789ABCDEF")];
+            sealed(Some(&keys), part == ServedPart::SealedKeys)
         }
     }
 }

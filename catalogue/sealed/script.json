@@ -1,0 +1,15 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Your message\"",
+    "expect role textbox",
+    "press Tab",
+    "expect focus \"Send\"",
+    "expect role button",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

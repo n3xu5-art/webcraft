@@ -10,7 +10,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::backend::BackendError;
-use crate::{Element, Page, Provider, ReviewMark, Site, Tag};
+use crate::seal::sealed_by;
+use crate::{Element, Page, Provider, ReviewMark, Site, Tag, form_fields};
 
 /// What a [`Tag::Served`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -28,12 +29,24 @@ pub enum ServedPart {
     RecoveryCode,
     /// Every place where a person is signed in, and a way to sign out there.
     Sessions,
+    /// What a form of the same page sends is sealed, and what that protects.
+    Sealed,
+    /// [`ServedPart::Sealed`], with the fingerprint of each key.
+    SealedKeys,
 }
 
 impl ServedPart {
     /// Every part, in the order a person is offered them.
-    pub const ALL: [ServedPart; 6] =
-        [ServedPart::SignIn, ServedPart::SignUp, ServedPart::Recover, ServedPart::Password, ServedPart::RecoveryCode, ServedPart::Sessions];
+    pub const ALL: [ServedPart; 8] = [
+        ServedPart::SignIn,
+        ServedPart::SignUp,
+        ServedPart::Recover,
+        ServedPart::Password,
+        ServedPart::RecoveryCode,
+        ServedPart::Sessions,
+        ServedPart::Sealed,
+        ServedPart::SealedKeys,
+    ];
 
     /// The word that names it in markup, in an address and in the catalogue.
     pub fn id(self) -> &'static str {
@@ -44,6 +57,8 @@ impl ServedPart {
             ServedPart::Password => "password",
             ServedPart::RecoveryCode => "recovery-code",
             ServedPart::Sessions => "sessions",
+            ServedPart::Sealed => "sealed",
+            ServedPart::SealedKeys => "sealed-keys",
         }
     }
 
@@ -61,31 +76,120 @@ impl ServedPart {
     fn has_secrets(self) -> bool {
         match self {
             ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover | ServedPart::Password | ServedPart::RecoveryCode => true,
-            ServedPart::Sessions => false,
+            ServedPart::Sessions | ServedPart::Sealed | ServedPart::SealedKeys => false,
         }
+    }
+
+    /// Whether it says that what a form sends is sealed.
+    pub fn is_about_sealing(self) -> bool {
+        matches!(self, ServedPart::Sealed | ServedPart::SealedKeys)
+    }
+
+    /// Whether it is about who a person is: signing in, or their account.
+    pub fn is_about_signing_in(self) -> bool {
+        !self.is_about_sealing()
     }
 
     /// Whether it is about an account that the site itself keeps, and not about signing in however a person does.
     pub fn is_of_the_site_s_accounts(self) -> bool {
-        !matches!(self, ServedPart::SignIn | ServedPart::Sessions)
+        self.is_about_signing_in() && !matches!(self, ServedPart::SignIn | ServedPart::Sessions)
     }
 
-    /// Whether `site` gives it something to do.
-    pub fn works_on(self, site: &Site) -> bool {
+    /// Why it has nothing to do, or would say what isn't true, on this page of `site`; `None` when it is right there.
+    pub fn idle(self, site: &Site, page: &Page) -> Option<Idle> {
         let auth = &site.backend.auth;
-        if self.is_of_the_site_s_accounts() { auth.iter().any(Provider::is_local) } else { !auth.is_empty() }
-    }
-
-    /// Why it can't be published on a site where it doesn't work: the end of a sentence that starts with where it is.
-    pub fn needs(self) -> String {
-        let id = self.id();
-        if self.is_of_the_site_s_accounts() {
-            return format!(
-                "a {id} part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing"
-            );
+        if self.is_about_sealing() {
+            return sealed_to(site, page).err();
         }
-        format!("a {id} part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing")
+        if self.is_of_the_site_s_accounts() {
+            return (!auth.iter().any(Provider::is_local)).then_some(Idle::NoAccounts);
+        }
+        auth.is_empty().then_some(Idle::NoSignIn)
     }
+}
+
+/// Why a part can't be published where it stands ([`ServedPart::idle`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Idle {
+    /// The site has no way to sign in.
+    NoSignIn,
+    /// The site keeps no accounts of its own.
+    NoAccounts,
+    /// The page has no form.
+    NoForm,
+    /// A form of the page goes to no flow that seals.
+    NotSealed,
+    /// A form of the page sends this too, and nothing seals it.
+    LeftOut(String),
+    /// The flow of a form takes one way or another before it seals, or by what it seals.
+    Chooses,
+    /// The flow of a form keeps or sends who the person is, beside what it seals.
+    KeepsWho,
+    /// The page has a part for a password, whose form isn't sealed.
+    BesideAccount,
+    /// The forms of the page are sealed to more than one list of keys.
+    ManyLists,
+}
+
+impl Idle {
+    /// The sentence about `part` that says so, after the words for where it is.
+    pub fn said_of(&self, part: ServedPart) -> String {
+        let id = part.id();
+        let why = match self {
+            Idle::NoSignIn => "the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing".to_owned(),
+            Idle::NoAccounts => {
+                "the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing".to_owned()
+            }
+            Idle::NoForm => "the page has no form: put the part on the page of the form that it is about".to_owned(),
+            Idle::NotSealed => "a form of the page isn't sealed: seal what it sends in Backend, or take the part away".to_owned(),
+            Idle::LeftOut(field) => {
+                format!(
+                    "a form of the page sends {field:?}, which isn't sealed: seal it too, or take the part away, since it says that everything is"
+                )
+            }
+            Idle::Chooses => {
+                "the flow of a form of the page chooses what to do before it seals, or by what it seals, which can show what was sent: seal first, and choose by nothing \
+                 that is sealed, or take the part away"
+                    .to_owned()
+            }
+            Idle::KeepsWho => {
+                "the flow of a form of the page keeps or sends who the person is, unsealed: seal that too, or take the part away, since it says that nothing else \
+                 is kept"
+                    .to_owned()
+            }
+            Idle::BesideAccount => "the page also has a part for a password, whose form isn't sealed: put them on a page each".to_owned(),
+            Idle::ManyLists => "the forms of the page are sealed to different lists of keys: put them on a page each".to_owned(),
+        };
+        format!("a {id} part, and {why}")
+    }
+}
+
+/// The list of keys that everything the forms of `page` send is sealed to, or why the page can't say so. A form in a question for the client isn't
+/// published, so it isn't looked at.
+pub fn sealed_to<'a>(site: &'a Site, page: &'a Page) -> Result<&'a str, Idle> {
+    if parts(page).any(|(_, part, _)| part.has_secrets()) {
+        return Err(Idle::BesideAccount);
+    }
+    let mut todo: Vec<&Element> = page.body.iter().collect();
+    let mut list = None;
+    while let Some(el) = todo.pop() {
+        if matches!(el.review, Some(ReviewMark::Ask { .. })) {
+            continue;
+        }
+        todo.extend(&el.children);
+        let Tag::Form { flow, .. } = &el.tag else { continue };
+        let flow = flow.as_ref().and_then(|id| site.backend.flow(id)).ok_or(Idle::NotSealed)?;
+        let (to, sealed) = sealed_by(flow)?;
+        if list.is_some_and(|other| other != to) {
+            return Err(Idle::ManyLists);
+        }
+        list = Some(to);
+        let sent = form_fields(el).map_err(|_| Idle::NotSealed)?;
+        if let Some(out) = sent.iter().find(|f| !sealed.contains(&f.name)) {
+            return Err(Idle::LeftOut(out.name.clone()));
+        }
+    }
+    list.ok_or(Idle::NoForm)
 }
 
 /// What stands round an element, as far as a part cares.
@@ -159,8 +263,8 @@ pub fn served_ok(site: &Site) -> Result<(), BackendError> {
             if part.is_before_sign_in() && !page.access.is_anyone() {
                 return fail("is on a page for signed-in people only, whom nobody could join: let anyone see the page");
             }
-            if part.has_secrets() && has_code(page) {
-                return fail("is on a page that also holds code, which could read a password as it is typed: put it on a page without any");
+            if (part.has_secrets() || part.is_about_sealing()) && has_code(page) {
+                return fail("is on a page that also holds code, which could read what is typed there: put it on a page without any");
             }
             seen.push(part);
         }
@@ -172,8 +276,8 @@ pub fn served_ok(site: &Site) -> Result<(), BackendError> {
 /// it, and the editor reports it as a problem.
 pub fn served_fault(site: &Site) -> Result<(), BackendError> {
     for page in &site.pages {
-        if let Some((_, part, _)) = parts(page).find(|(_, part, _)| !part.works_on(site)) {
-            return Err(BackendError { place: format!("page {:?}", page.slug), why: format!("the page has {}", part.needs()) });
+        if let Some((part, why)) = parts(page).find_map(|(_, part, round)| part.idle(site, page).filter(|_| !round.asked).map(|why| (part, why))) {
+            return Err(BackendError { place: format!("page {:?}", page.slug), why: format!("the page has {}", why.said_of(part)) });
         }
     }
     Ok(())
