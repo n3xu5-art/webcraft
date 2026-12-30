@@ -90,6 +90,8 @@ pub struct Local {
 struct Fails {
     count: u32,
     until: Option<Instant>,
+    /// How long that wait is.
+    wait: Duration,
     last: Instant,
 }
 
@@ -276,19 +278,26 @@ impl Local {
                 fails.remove(&oldest);
             }
         }
-        let entry = fails.entry(name.to_owned()).or_insert(Fails { count: 0, until: None, last: now });
+        let entry = fails.entry(name.to_owned()).or_insert(Fails { count: 0, until: None, wait: Duration::ZERO, last: now });
         entry.count = entry.count.saturating_add(1);
         entry.last = now;
         if entry.count >= FREE_TRIES {
             let doubling = (entry.count - FREE_TRIES).min(20);
             let wait = Duration::from_secs(1u64 << doubling).min(MAX_WAIT);
-            entry.until = Some(now + wait);
+            (entry.until, entry.wait) = (Some(now + wait), wait);
         }
         true
     }
 
-    fn failed(&self) {
+    /// The try for `name` was wrong. Its wait starts now, when that is known, and not when the try came: a busy server takes a while to say so.
+    fn failed(&self, name: &str, now: Instant) {
         self.failures.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut fails) = self.fails.lock()
+            && let Some(entry) = fails.get_mut(name)
+            && entry.until.is_some()
+        {
+            entry.until = Some(now + entry.wait);
+        }
     }
 
     fn succeeded(&self, name: &str) {
@@ -680,7 +689,7 @@ async fn sign_in(ask: &Ask<'_>) -> Response {
     };
     let (ok, rehash) = local.verify(password.clone(), found.as_ref().map(|a| a.password.clone())).await;
     let (true, Some(mut acct)) = (ok, found) else {
-        local.failed();
+        local.failed(&name, Instant::now());
         return ask.again(StatusCode::UNAUTHORIZED, Some(NO_MATCH), &[]).await;
     };
     local.succeeded(&name);
@@ -783,7 +792,7 @@ async fn recover(ask: &Ask<'_>) -> Response {
         Err(why) => return ask.again(StatusCode::BAD_REQUEST, None, &[why]).await,
     };
     let (Some(name), Some(code)) = (normal_name(ask.get("name")), normal_code(ask.get("code"))) else {
-        local.failed();
+        local.failures.fetch_add(1, Ordering::Relaxed);
         return ask.again(StatusCode::UNAUTHORIZED, Some(no_match), &[]).await;
     };
     // Never made to wait: nobody guesses 120 random bits, and whoever keeps a name waiting with wrong passwords must not close this way too.
@@ -797,7 +806,7 @@ async fn recover(ask: &Ask<'_>) -> Response {
     let Ok(new_code) = local.derive_code("recover", &[ask.get("t"), &name, &code]) else { return busy() };
     let twice = Twice { name: &name, sub: None, code: &new_code, title: "Your new password is set" };
     let (true, Some(mut acct)) = (matches, found) else {
-        local.failed();
+        local.failures.fetch_add(1, Ordering::Relaxed);
         return refuse_unless_done(ask, twice, password, Some(no_match), &[]).await;
     };
     let (Ok(hash), Some(normal)) = (local.hash(password.clone()).await, normal_code(&new_code)) else { return busy() };
@@ -836,7 +845,7 @@ async fn change_password(ask: &Ask<'_>) -> Response {
     let (ok, _) = local.verify(normal_password(ask.get("current")), Some(acct.password.clone())).await;
     let not_now = [("current", "That isn't your password now.".to_owned())];
     if !ok {
-        local.failed();
+        local.failed(&acct.name, Instant::now());
         return ask.again(StatusCode::UNAUTHORIZED, None, &not_now).await;
     }
     local.succeeded(&acct.name);
@@ -940,6 +949,10 @@ mod tests {
             assert!(local.may_try("ada", t), "{wait:?}");
         }
         assert_eq!(MAX_WAIT, Duration::from_secs(900));
+        // The answer took ten minutes: the wait is still a whole one.
+        t += Duration::from_secs(600);
+        local.failed("ada", t);
+        assert!(!local.may_try("ada", t + Duration::from_secs(899)) && local.may_try("ada", t + MAX_WAIT));
         assert!(local.may_try("bob", t), "another name isn't slowed");
         local.succeeded("ada");
         assert!(local.may_try("ada", t));
