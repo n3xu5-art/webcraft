@@ -25,7 +25,7 @@ use crate::canary::Clock;
 use crate::messages::{self, Push};
 use crate::pictures::{Desk, Pictures};
 use crate::sealing::Sealing;
-use crate::store::{Db, DbFault, Tx};
+use crate::store::{Db, DbFault, Tx, names_picture};
 use crate::value::{Refusal, Value, expect, fits, to_json};
 use webcraft_seal::{self as seal, SealFault};
 
@@ -430,7 +430,7 @@ impl<'a> Run<'a> {
                 let mut values = BTreeMap::new();
                 for f in table.fields.iter().filter(|f| node.inputs.contains_key(&f.name)) {
                     // No browser can show in a form the file that a row already has, so a picture field left alone leaves the picture alone.
-                    if matches!(f.kind, FieldKind::Picture { .. }) && self.input(node, &f.name).is_none() {
+                    if names_picture(&f.kind) && self.input(node, &f.name).is_none() {
                         continue;
                     }
                     match self.input(node, &f.name).filter(|v| f.required || *v != Value::Text(String::new())) {

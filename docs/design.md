@@ -4476,7 +4476,7 @@ so this section starts from what a stranger may try. Both work with no script.
 
 - **A picture is a field's kind,** `{"type": "picture", "side": 1600}`, sent by an `input` of the kind `picture` (a file field) and shown by an image whose source is the row's (`hole:photo`). `side` is the most
   pixels its longer side is kept with, if the designer sets one; when one flow puts a picture in several fields, the least of theirs. A form with such a field is sent as `multipart/form-data`, the one way
-  a browser sends a file without a script. It goes from a form into a row and nowhere else: no request, message, JSON answer, list, `seal` or component carries one, and nothing is found, ordered or compared by one.
+  a browser sends a file without a script. It goes from a form into a row, or into a `seal` node first (§47.3), and nowhere else: no request, message, JSON answer, list or component carries one, and nothing is found, ordered or compared by one.
 - **What is kept is never the file that was sent.** `serve` reads the picture to its pixels and writes a new file from them, and only that is kept. So a file that isn't a picture is refused whatever it is called, a
   page or program hidden in one is gone, and so is everything a camera adds: the place, the time, the phone. The way up that a camera notes is applied first. The file's name is never read.
 - **JPEG, PNG and WebP,** which are what browsers send, by the readers in the lockfile, all in Rust. A JPEG with more than a hundred scans, or sixteen where it doesn't go from coarse to fine, is refused before it is opened: a small file can hold a million, each of which costs
@@ -4524,6 +4524,7 @@ Some photos are for certain people only: a tip, a medical photo, a photo of an i
 - The node seals the words together, in the output `sealed`. In those words, the text for the picture says only that there is a picture.
 - The form uses no script. Thus the server receives the photo in the clear. In memory, the server makes a new picture from the pixels (§47.2). This removes the location, the time and the camera data.
 - Then the server encrypts the new picture. The server writes to the disk only after that. It never writes the photo that the visitor sent, or the new picture, without encryption.
+- If a visitor changes a row and selects no photo, the row keeps its sealed photo.
 
 **Who can see a sealed photo**
 
@@ -4532,6 +4533,8 @@ Some photos are for certain people only: a tip, a medical photo, a photo of an i
 | The operator, from the database, the data folder or a backup | Cannot open it |
 | A person who copies the disk, or who breaks into the server after the photo arrives | Cannot open it |
 | A person who controls the server, or changes its program, when the photo arrives | **Can see the photo as it arrives** |
+| A person who can read a reverse proxy in front of the server, or the files of that proxy | **Can see the photo, if the proxy keeps or reads the request** |
+| A person who can read the memory, the swap space or a crash dump of the server | **Can see the photo, if it is still there** |
 | A person who can read the page but has no key | Can save the locked file. Cannot open it |
 | A person who has a key and its passphrase | Can open all photos that are sealed to that key |
 
@@ -4561,12 +4564,16 @@ Some photos are for certain people only: a tip, a medical photo, a photo of an i
 - The end `.gpg` is part of the identifier of a sealed picture. The database column for each kind refuses an identifier of the other kind.
 - A change of a field between `picture` and `sealedPicture` needs a new data folder, as each change of a collection does. The old folder keeps its pictures without encryption. The operator must destroy it.
 - If no key is usable, the server refuses the form and keeps nothing (§27.3).
-- `pictures.opening` also controls how many pictures the server seals at the same time.
+- The server seals at most `pictures.opening` pictures at the same time. These places are separate from the places for opening pictures. Thus large photos on one form do not stop another form that seals.
 - "Seal what this form sends" also seals the pictures of the form.
 - `seal_faults` refuses a flow that seals a picture and also stores it. It also refuses a flow that seals a picture from a row.
 
 **Limits**
 
+- A reverse proxy in front of the server can write the photo to its own disk before the server gets it. nginx does this by default for a request that is larger than its buffer (8 or 16 KiB). The guide tells the operator which setting stops this. The onion profile uses no reverse proxy.
+- The server holds the photo in memory for a short time. The server does not erase that memory. The operator must encrypt the swap space and stop crash dumps.
+- The seal does not show who sealed a file. It also does not show that a photo and the words in the same row belong together. A person who controls the database can move a photo to a different row.
+- A photo is much larger than words. A person who monitors the connection of the visitor can match it to a new tip more easily. Tor does not prevent this.
 - A parcel for WebCraft Offline (§28) does not carry a sealed picture. Save the file from the page and open it with GnuPG.
 - Each person who has the public key can seal a file to it. A server that an attacker controls can put a dangerous file in the place of a photo. Open the files on a computer that has no other use.
 - Sealing does not change what the photo shows. The pixels can also identify a camera. The sample tells the visitor this.

@@ -169,10 +169,14 @@ pub(crate) fn seal_form(site: &mut Site, id: &str, to: &str) -> Result<String, E
         let mut wires = Vec::new();
         let pictures = pictures.remove(&node).unwrap_or_default();
         for (at, sent) in &pictures {
-            let name = fresh(&format!("sealed_{at}"), |n| c.fields.iter().any(|f| f.name == n));
-            // As required as it was: a form that must have a picture still does.
-            let required = c.field(at).is_some_and(|f| f.required);
-            c.fields.push(Field { required, ..Field::new(&name, FieldKind::SealedPicture) });
+            let mut name = format!("sealed_{at}");
+            // Another store of the flow into this collection made it already.
+            if c.field(&name).is_none_or(|f| f.kind != FieldKind::SealedPicture) {
+                name = fresh(&name, |n| c.fields.iter().any(|f| f.name == n));
+                // As required as it was: a form that must have a picture still does.
+                let required = c.field(at).is_some_and(|f| f.required);
+                c.fields.push(Field { required, ..Field::new(&name, FieldKind::SealedPicture) });
+            }
             wires.push((name, Input::wire(&seal, sent)));
         }
         // Where only pictures were kept, the words aren't.

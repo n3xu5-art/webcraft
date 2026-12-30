@@ -71,12 +71,14 @@ pub enum Wrong {
 pub struct Desk {
     arriving: Option<Arc<Semaphore>>,
     opening: Option<Arc<Semaphore>>,
+    /// As many as are opened, and apart from them: sealing is quick and waits inside a flow, whose time is short, and opening can take seconds.
+    sealing: Option<Arc<Semaphore>>,
 }
 
 impl Desk {
     pub fn new(limits: &Limits) -> Self {
         let of = |most: crate::limits::Most| most.map(|_| Arc::new(Semaphore::new(Limits::count(most).min(Semaphore::MAX_PERMITS))));
-        Self { arriving: of(limits.pictures_arriving), opening: of(limits.pictures_opening) }
+        Self { arriving: of(limits.pictures_arriving), opening: of(limits.pictures_opening), sealing: of(limits.pictures_opening) }
     }
 
     /// A place among those whose pictures are on their way, `None` within when there is no limit, and `Err` when there is none left.
@@ -84,18 +86,18 @@ impl Desk {
         self.arriving.clone().map(|s| s.try_acquire_owned().map_err(|_| ())).transpose()
     }
 
-    /// A place among those whose pictures are opened or sealed, waited for; `None` when there is no limit.
-    async fn open(&self) -> Option<OwnedSemaphorePermit> {
-        self.opening.clone()?.acquire_owned().await.ok()
-    }
-
     /// `picture` sealed to the keys of the list `to`, under the id it will be kept by.
     pub async fn seal(&self, sealing: &Arc<Sealing>, to: &str, picture: &Picture) -> Result<(String, Picture), SealFault> {
-        let _place = self.open().await;
-        let bytes = sealing.seal_file(to, picture.bytes.clone()).await?;
+        let place = place(&self.sealing).await;
+        let bytes = sealing.seal_file(to, picture.bytes.clone(), place).await?;
         let id = new_id().map_err(|_| SealFault::Failed)? + SEALED;
         Ok((id, Picture { bytes, ..Picture::default() }))
     }
+}
+
+/// A place of `of`, waited for; `None` when there is no limit.
+async fn place(of: &Option<Arc<Semaphore>>) -> Option<OwnedSemaphorePermit> {
+    of.clone()?.acquire_owned().await.ok()
 }
 
 /// The body, `None` when it is larger than `most` or says that it is. What is too large is still read, up to four times `most`, and let go: a
@@ -128,7 +130,7 @@ pub async fn take(
     let (mut values, mut pictures) = (BTreeMap::new(), Pictures::new());
     let pixels = limits.picture_pixels.unwrap_or(u64::MAX);
     for (field, bytes) in files {
-        let place = desk.open().await;
+        let place = place(&desk.opening).await;
         // On a thread of its own, since it takes a while; one that panics read no picture. The place is given back when the work is done, even
         // if nobody waits for it any more.
         let work = tokio::task::spawn_blocking(move || {
@@ -383,4 +385,27 @@ fn answer(db: &Db, id: &str, (png, size): (bool, u64), for_anyone: bool, method:
     // No other site may show it as its own, or learn from trying who is signed in here.
     h.insert(header::HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
     r
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    /// Opening a large photo takes seconds, and a flow that seals has few: with every place to open one taken, a photo is sealed all the same.
+    #[tokio::test]
+    async fn sealing_doesnt_wait_for_pictures_that_are_being_opened() {
+        let dir = std::env::temp_dir().join(format!("webcraft-desk-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("seal")).expect("makes the folder");
+        std::fs::write(dir.join("seal/tips.pub.asc"), include_str!("../../seal/tests/keys/good.asc")).expect("writes the key");
+        let sealing = Sealing::start(dir.clone(), ["tips".to_owned()], Arc::new(|| 1_796_990_400), Arc::new(|_: &str| {})).expect("starts");
+        let _ = std::fs::remove_dir_all(&dir);
+        let desk = Desk::new(&Limits::default());
+        let _busy = place(&desk.opening).await.expect("the one place");
+        let picture = Picture { bytes: vec![7; 300], ..Picture::default() };
+        let sealed = tokio::time::timeout(std::time::Duration::from_secs(20), desk.seal(&Arc::new(sealing), "tips", &picture)).await;
+        let (id, kept) = sealed.expect("in time").expect("sealed");
+        assert!(id_fits(&FieldKind::SealedPicture, &id) && !id_fits(&FieldKind::Picture { side: None }, &id));
+        assert!(kept.bytes.len() > webcraft_seal::FILE_STEP);
+    }
 }

@@ -163,6 +163,7 @@ gpg --output photo.jpg --decrypt photo-0123456789abcdef0123456789abcdef.gpg
 - The server removes the location, the time and the camera data before it seals a picture.
 - The operator of the server can see that a picture arrived, the approximate time and the approximate size. The operator cannot open the picture.
 - The server has the picture in memory for a moment when it arrives. A person who controls the server at that moment can see it.
+- The seal does not show who sent a picture, or that a picture and a message belong together. A person who controls the server can move a picture to a different message.
 - WebCraft Offline does not open pictures yet. If you made your keys with it, use `gpg --import` with the file of the secret key on the offline computer.
 - Each person who has your public key can seal a file to it. The file can be dangerous. Open pictures on a computer that has no other use.
 
@@ -186,7 +187,19 @@ large quantum computer, if one is ever built. There is no post-quantum key yet t
 accepts today's keys and says so: in the log when it starts, and as `post_quantum: false` in the status. When that changes, this page will say
 which key to make. Until then, a key that ends after two years (as above) limits how much one key protects.
 
-On the server, encrypt swap and turn off crash dumps, since a message is in memory for a moment. A data folder that held messages from before
+**If a reverse proxy is in front of the server.** The proxy gets each message and picture before the server seals it. Many proxies write a large request to a
+temporary file on the disk. That file is not sealed, and a person can find it again after the proxy deletes it. nginx does this by default. To stop it, put these lines in the `location` of the site:
+
+```nginx
+proxy_http_version 1.1;
+proxy_request_buffering off;
+```
+
+- For a different proxy, find the setting for request buffering in its manual.
+- Do not use a proxy service of another company (a CDN) for this form. That company can read what the visitor sends.
+- The onion profile uses no reverse proxy.
+
+**On the server, encrypt the swap space and stop crash dumps.** Each message and picture is in memory, not sealed, for a moment. The system can copy that memory to the disk. A data folder that held messages from before
 you sealed them still holds them: start a new one.
 
 ## Pages that show data

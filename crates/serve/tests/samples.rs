@@ -937,7 +937,7 @@ async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
     for cookie in ["", &passer] {
         assert_eq!(s.get(&at, cookie).await.status, 404);
     }
-    assert_eq!(s.get(at.trim_end_matches(".gpg"), &reader).await.status, 404);
+    assert_eq!(s.request("HEAD", &at, &[("Cookie", &passer)], b"").await.status, 404);
     // One that comes without a photo has no link to one.
     assert_eq!(s.post("/tip", "", &tip).await.status, 200);
     assert_eq!(s.get("/desk.html", &reader).await.text().matches("Sealed picture").count(), 1);

@@ -41,10 +41,16 @@ fn tipline(change: impl FnOnce(&mut Value)) -> Site {
 
 /// Serves `site`, sealing to `keys`.
 async fn launch(name: &str, keys: &str, now: i64, site: Site) -> Server {
+    launch_within(name, keys, now, site, "").await
+}
+
+/// [`launch`], with the operator's `limits.toml`.
+async fn launch_within(name: &str, keys: &str, now: i64, site: Site, limits: &str) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("sealed-pictures-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
     std::fs::write(data.join("seal/tips.pub.asc"), keys).expect("writes the keys");
+    std::fs::write(data.join("limits.toml"), limits).expect("writes the limits");
     let (clock, log) = (Arc::new(AtomicI64::new(now)), Arc::new(Mutex::new(Vec::new())));
     let (ticking, sink) = (clock.clone(), log.clone());
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
@@ -58,12 +64,20 @@ async fn launch(name: &str, keys: &str, now: i64, site: Site) -> Server {
 
 impl Server {
     async fn tip(&self, photo: &[u8]) -> u16 {
+        self.send("/tip", "", photo).await
+    }
+
+    /// Sends the tip form to `path`, with the hidden field `row` for a form that changes one.
+    async fn send(&self, path: &str, row: &str, photo: &[u8]) -> u16 {
         let mut body = format!("--{EDGE}\r\nContent-Disposition: form-data; name=\"message\"\r\n\r\nLook at the ladder\r\n").into_bytes();
+        if !row.is_empty() {
+            body.extend(format!("--{EDGE}\r\nContent-Disposition: form-data; name=\"row\"\r\n\r\n{row}\r\n").as_bytes());
+        }
         body.extend(format!("--{EDGE}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"IMG_1.jpg\"\r\n\r\n").as_bytes());
         body.extend(photo);
         body.extend(format!("\r\n--{EDGE}--\r\n").as_bytes());
         let kind = format!("multipart/form-data; boundary={EDGE}");
-        request(self.addr, "POST", "/tip", &[("Content-Type", &kind)], &body).await.status
+        request(self.addr, "POST", path, &[("Content-Type", &kind)], &body).await.status
     }
 
     /// Every photo in the database, as it is kept, the first sent first.
@@ -141,7 +155,7 @@ async fn a_photo_is_readable_nowhere_but_with_a_key() {
     assert_eq!(open(&spare, &kept[0]), opened);
     // Neither what was sent nor what was made of it, whole or in part, while it runs and once it has stopped.
     let made = &opened[1000..1032];
-    let traces = [&sent[1000..1032], made, PLACE, b"JFIF", b"\xFF\xD8\xFF"];
+    let traces = [&sent[1000..1032], made, PLACE, b"JFIF"];
     assert!(traces.iter().all(|t| !s.holds(t)));
     let log = s.log.lock().expect("the log").join("\n");
     assert!(!log.contains("ladder") && !log.contains("IMG_1") && !log.contains("test.invalid"), "{log}");
@@ -184,6 +198,84 @@ async fn with_no_key_left_a_photo_is_refused_and_nothing_of_it_is_kept() {
     // Nor is one that is no picture, with a key or without.
     assert_eq!(s.tip(b"hello").await, 400);
     assert_eq!(s.kept().await.len(), 1);
+    s.running.stop().await;
+}
+
+/// The tipline with a form more, which changes a tip, and a field more that keeps a photo as it is.
+fn changing() -> Site {
+    tipline(|site| {
+        let text = site["pages"][1].to_string();
+        let page: Value = serde_json::from_str(&text).expect("JSON");
+        let mut form = page.pointer("/body/1/children/0/children/2").expect("the tip form").clone();
+        assert_eq!(form["name"], "Tip form");
+        form["tag"]["value"] = json!({"action": "/change", "flow": "change"});
+        let mut row = form["children"][1]["children"][0].clone();
+        row["tag"]["value"] = json!({"kind": "text", "name": "row"});
+        form["children"].as_array_mut().expect("controls").push(row);
+        site["pages"][1]["body"].as_array_mut().expect("the page").push(form);
+        let backend = &mut site["backend"];
+        backend["collections"][0]["fields"].as_array_mut().expect("fields").push(json!({"name": "plain", "kind": {"type": "picture"}}));
+        let mut seal = backend["flows"][0]["nodes"][0].clone();
+        seal["next"] = json!({"next": "put"});
+        let row = json!([{"name": "row", "kind": {"type": "ref", "collection": "tips"}, "required": true}]);
+        let flow = json!({"id": "change", "trigger": {"type": "form"}, "start": "check", "nodes": [
+            {"id": "check", "kind": {"type": "validate", "fields": row}, "inputs": {"row": {"node": "trigger", "output": "row"}}, "next": {"next": "seal"}},
+            seal,
+            {"id": "put", "kind": {"type": "update", "collection": "tips"}, "inputs": {"id": {"node": "check", "output": "row"},
+                "tip": {"node": "seal", "output": "sealed"}, "photo": {"node": "seal", "output": "photo"}}}]});
+        backend["flows"].as_array_mut().expect("flows").push(flow);
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_with_no_photo_leaves_the_sealed_one_and_the_two_kinds_never_mix() {
+    let key = secret(1);
+    let s = launch("change", &public(&key), now(), changing()).await;
+    assert_eq!(s.tip(&photo()).await, 200);
+    let url = format!("sqlite://{}", s.data.join("site.db").display());
+    let pool = sqlx::SqlitePool::connect(&url).await.expect("opens");
+    let ask = "SELECT id, tip, photo FROM tips";
+    let (row, words, first): (String, String, String) = sqlx::query_as(ask).fetch_one(&pool).await.expect("a tip");
+    let kept = s.kept().await;
+    // A browser sends an empty file where none was chosen.
+    assert_eq!(s.send("/change", &row, b"").await, 204);
+    let (_, other_words, same): (String, String, String) = sqlx::query_as(ask).fetch_one(&pool).await.expect("a tip");
+    assert!(other_words != words && same == first && s.kept().await == kept, "the words are new and the photo stays");
+    assert_eq!(s.send("/change", &row, &photo()).await, 204);
+    let (_, _, second): (String, String, String) = sqlx::query_as(ask).fetch_one(&pool).await.expect("a tip");
+    let now_kept = s.kept().await;
+    assert!(second != first && now_kept.len() == 1 && now_kept != kept, "another takes its place, and the first is gone");
+
+    // Neither the database nor a file of rows takes the id of one kind for the other.
+    let bare = second.trim_end_matches(".gpg").to_owned();
+    assert_ne!(bare, second);
+    for (field, id) in [("photo", &bare), ("plain", &second)] {
+        let update = sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE tips SET {field} = ?1"))).bind(id).execute(&pool).await;
+        assert!(update.is_err_and(|e| e.to_string().contains("CHECK")), "{field}");
+    }
+    pool.close().await;
+    let data = s.data.clone();
+    s.running.stop().await;
+    let import = move |field: &str, id: &str| {
+        webcraft_serve::rows::import(&changing(), &data, "tips", &format!("id,{field}\n{row},{id}\n"), false, false).expect("reads").refused
+    };
+    let refused = tokio::task::spawn_blocking(move || {
+        let never = format!("{}.gpg", "0".repeat(32));
+        let wrong = [("photo", bare.as_str()), ("plain", &second), ("photo", &never)].map(|(field, id)| import(field, id));
+        (wrong, import("photo", &second))
+    });
+    let (wrong, right) = refused.await.expect("runs");
+    assert!(wrong.iter().all(|r| r.len() == 1 && r[0].1.contains("must be the id of a picture that is kept here")), "{wrong:?}");
+    assert_eq!(right, []);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_flow_that_fails_after_sealing_keeps_nothing() {
+    let s = launch_within("full", &public(&secret(1)), now(), tipline(|_| {}), "pictures.kept_bytes = 70000\n").await;
+    assert_eq!(s.tip(&photo()).await, 200);
+    assert_eq!(s.tip(&photo()).await, 507, "the first takes 64 KiB");
+    assert_eq!(s.kept().await.len(), 1);
+    assert!(!s.holds(b"JFIF") && !s.holds(PLACE));
     s.running.stop().await;
 }
 

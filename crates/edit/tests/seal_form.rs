@@ -111,7 +111,9 @@ fn a_photo_is_sealed_as_itself_and_the_page_shows_no_plain_one() {
           {"id": "check", "kind": {"type": "validate", "fields": [{"name": "photo", "kind": {"type": "picture"}, "required": true}]},
             "inputs": {"photo": {"node": "trigger", "output": "photo"}}, "next": {"next": "store"}},
           {"id": "store", "kind": {"type": "store", "collection": "ads"}, "inputs": {"title": {"node": "trigger", "output": "title"},
-            "photo": {"node": "check", "output": "photo"}, "extra": {"node": "trigger", "output": "extra"}}}]}]}}}"##;
+            "photo": {"node": "check", "output": "photo"}, "extra": {"node": "trigger", "output": "extra"}}, "next": {"next": "copy"}},
+          {"id": "copy", "kind": {"type": "store", "collection": "ads"}, "inputs": {"title": {"node": "trigger", "output": "title"},
+            "photo": {"node": "trigger", "output": "photo"}}}]}]}}}"##;
     let mut site: serde_json::Value = serde_json::from_str(file).expect("JSON");
     let control = |kind: &str, name: &str, required: bool| {
         serde_json::json!({"tag": {"type": "input", "value": {"kind": kind, "name": name, "required": required}}, "name": "", "layout": {"type": "flow"},
@@ -129,6 +131,8 @@ fn a_photo_is_sealed_as_itself_and_the_page_shows_no_plain_one() {
     let store = site.backend.flow("add").and_then(|f| f.node("store")).expect("the store");
     let wired: Vec<(&str, &Input)> = store.inputs.iter().map(|(name, input)| (name.as_str(), input)).collect();
     assert_eq!(wired, [("sealed", &sealed()), ("sealed_extra", &Input::wire("seal", "extra")), ("sealed_photo", &Input::wire("seal", "photo"))]);
+    let copy = site.backend.flow("add").and_then(|f| f.node("copy")).expect("the other store");
+    assert_eq!(copy.inputs.get("sealed_photo"), Some(&Input::wire("seal", "photo")), "both stores fill the one field");
     let ads = site.backend.collection("ads").expect("the collection");
     let field = |name: &str| ads.field(name).map(|f| (f.kind.clone(), f.required)).expect("the field");
     assert_eq!(field("sealed_photo"), (FieldKind::SealedPicture, true), "as required as it was");

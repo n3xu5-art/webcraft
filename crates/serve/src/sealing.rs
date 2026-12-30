@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{Map, Value, json};
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::canary::{Clock, RECHECK_SECONDS, Stamp, read_plain, stamp_now};
 use crate::{Log, ServeError};
@@ -196,9 +197,13 @@ impl Sealing {
         self.with(name, move |keys, now| keys.seal(&text, now)).await
     }
 
-    /// Seals a file, as [`Self::seal`] does a text.
-    pub async fn seal_file(self: &Arc<Self>, name: &str, file: Vec<u8>) -> Result<Vec<u8>, SealFault> {
-        self.with(name, move |keys, now| keys.seal_file(file, now)).await
+    /// Seals a file, as [`Self::seal`] does a text. `place` is given back when the work is done, even if nobody waits for it any more.
+    pub async fn seal_file(self: &Arc<Self>, name: &str, file: Vec<u8>, place: Option<OwnedSemaphorePermit>) -> Result<Vec<u8>, SealFault> {
+        self.with(name, move |keys, now| {
+            let _place = place;
+            keys.seal_file(file, now)
+        })
+        .await
     }
 
     async fn with<T: Send + 'static>(

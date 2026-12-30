@@ -670,7 +670,7 @@
                               "type": "li"
                             },
                             "name": "Item",
-                            "text": "Where and when a photo was taken is removed from it. What it shows can still point to you, and so can the traces a camera leaves in every picture.",
+                            "text": "Where and when a photo was taken is removed from it. What it shows can still point to you, and so can the traces a camera leaves in every picture. A photo is also much bigger than words, so someone who watches your connection can more easily tell that you sent one.",
                             "layout": {
                               "type": "flow"
                             },
@@ -1492,7 +1492,7 @@
                           "type": "p"
                         },
                         "name": "Who reads this",
-                        "text": "Two people at the paper hold the keys. Whoever runs this server can't open what is saved on it. They can see that a tip came, when, and whether a photo came with it.",
+                        "text": "Two people at the paper hold the keys. Whoever runs this server can't open what is saved on it. They can see that a tip came, when, whether a photo came with it, and roughly how big the photo is. Someone who had taken over the server could see both as they arrive.",
                         "layout": {
                           "type": "flow"
                         },
