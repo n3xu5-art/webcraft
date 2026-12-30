@@ -282,6 +282,7 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Served { part: ServedPart::Sessions } => tr("list of where a person is signed in"),
         Tag::Served { part: ServedPart::Sealed } => tr("part that says a form is sealed"),
         Tag::Served { part: ServedPart::SealedKeys } => tr("part that says a form is sealed, with its keys"),
+        Tag::Served { part: ServedPart::Canary } => tr("part that says when the operator signed the canary"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
         Tag::Total { .. } => tr("total"),

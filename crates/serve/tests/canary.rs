@@ -494,3 +494,94 @@ async fn an_onion_site_serves_them_too() {
     assert!(exchange(s.addr, raw).await.is_empty());
     s.running.stop().await;
 }
+
+/// The contact site with the part that says when the operator signed, and nothing for signing in.
+fn telling(days: u16) -> Site {
+    let mut site = contact();
+    site.canary_days = days;
+    // Accounts of its own, so that a part for signing in would set a cookie.
+    let kind = webcraft_model::ProviderKind::Local { sign_up: webcraft_model::SignUp::Open };
+    site.backend.auth.push(webcraft_model::Provider { id: "local".into(), kind, label: "Here".into() });
+    let part = webcraft_model::Tag::Served { part: webcraft_model::ServedPart::Canary };
+    let main = site.pages[0].body.iter_mut().find(|e| e.tag == webcraft_model::Tag::Main).expect("the page's content");
+    main.children.push(webcraft_model::Element::new(part, "Canary"));
+    site
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_page_says_when_the_operator_signed_and_warns_from_the_first_second_that_it_is_too_old() {
+    let key = secret(1, "Op <op@test.invalid>");
+    let f = launch("page", telling(2), |_| {}).await;
+    let page = async || {
+        let r = get(f.addr, "/").await;
+        assert_eq!(r.status, 200);
+        assert_eq!(r.header("set-cookie"), None, "nothing here needs one");
+        let text = r.text().replace("&#39;", "'");
+        assert!(!text.contains("test.invalid"), "the key's address is on the page: {text}");
+        text
+    };
+    let none = page().await;
+    assert!(none.contains("no signed statement here now") && !none.contains("Read the statement"), "{none}");
+
+    // Its file, with no key to check it with, then with the operator's.
+    f.write("canary.txt.asc", &clearsign(&key, "All is well.\n"));
+    f.advance(61);
+    let no_key = page().await;
+    assert!(no_key.contains("doesn't have the operator's key") && no_key.contains("did not check"), "{no_key}");
+    f.write("operator.pub.asc", &public_armour(&key));
+    f.advance(61);
+    let good = page().await;
+    assert!(good.contains("The operator's key signed the statement on ") && good.contains("less than a day ago"), "{good}");
+    assert!(good.contains("href=\"/canary.txt\"") && good.contains("This same site checked") && !good.contains("Don't rely"), "{good}");
+
+    // Two days are allowed: at the last second it is recent, and a second later it is not.
+    let signed =
+        f.canary().await["canary"]["signed"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).expect("a time").timestamp();
+    f.clock.store(signed + 2 * DAY, Ordering::Relaxed);
+    let last_second = page().await;
+    assert!(last_second.contains("2 days ago") && !last_second.contains("too old"), "{last_second}");
+    f.advance(1);
+    let old = page().await;
+    assert!(old.contains("That is too old: a new one was due after 2 days. Don't rely on it."), "{old}");
+
+    // Changed after it was signed.
+    f.write("canary.txt.asc", &clearsign(&key, "All is well.\n").replace("All is well.", "All is fine."));
+    f.advance(61);
+    assert!(page().await.contains("doesn't show that the operator signed it"));
+    // Another key's, and a key file that holds none.
+    let other = secret(2, "Someone <else@test.invalid>");
+    f.write("canary.txt.asc", &clearsign(&other, "All is well.\n"));
+    f.advance(61);
+    assert!(page().await.contains("doesn't show that the operator signed it"));
+    f.write("operator.pub.asc", "not a key");
+    f.advance(61);
+    assert!(page().await.contains("doesn't have the operator's key"));
+    // And gone again.
+    std::fs::remove_file(f.data.join("canary.txt.asc")).expect("removed");
+    f.advance(61);
+    assert!(page().await.contains("no signed statement here now"));
+    f.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_canary_from_a_day_that_hasn_t_come_assures_nothing_until_it_does() {
+    let key = secret(1, "Op <op@test.invalid>");
+    let f = launch("ahead", telling(2), |d| {
+        put_signed(d, &key);
+    })
+    .await;
+    let signed =
+        f.canary().await["canary"]["signed"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).expect("a time").timestamp();
+    // No file changes: only the server's clock says that it was signed 11 minutes from now.
+    f.clock.store(signed - 660, Ordering::Relaxed);
+    let ahead = f.canary().await["canary"].clone();
+    assert_eq!((&ahead["verified"], &ahead["stale"]), (&json!(false), &json!(true)), "{ahead}");
+    assert!(ahead["reason"].as_str().is_some_and(|r| r.contains("hasn't come yet")), "{ahead}");
+    assert!(get(f.addr, "/").await.text().contains("t rely on it."));
+    // A signer's clock may be a little ahead, and a day that has come is come.
+    f.clock.store(signed - 590, Ordering::Relaxed);
+    assert_eq!(f.canary().await["canary"]["verified"], json!(true));
+    let said = f.lines().iter().filter(|l| l.contains("canary.txt.asc is signed by the operator's key")).count();
+    assert_eq!(said, 2, "once at the start and once when it was so again, not at each look: {:?}", f.lines());
+    f.running.stop().await;
+}

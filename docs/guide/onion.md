@@ -45,6 +45,9 @@ Run `webcraft-cli serve site.webcraft --onion`. `--onion` and the profile always
 In Site settings, Canary is stale after (days) sets when the status report calls the canary old (at least 1 day; no upper limit). The setting is there
 with the onion profile and without it.
 
+Your visitors can see this too. Insert has **The operator's signed statement**: it says when you signed the canary, if it is too old, and how a person can check the file without your site. If you remove the file, the page says
+that no signed statement is there.
+
 ## An ordinary site with an onion mirror
 
 One design can be published as both. The site itself stays as it is, and a **mirror** is another version of it, with its own profile, name and

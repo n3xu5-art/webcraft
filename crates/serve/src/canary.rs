@@ -23,6 +23,7 @@ use axum::body::Bytes;
 use chrono::{DateTime, SecondsFormat};
 use craft_openpgp::{CantCheck, Checked, KeyRing, Outcome, PublicKey};
 use serde_json::{Value, json};
+use webcraft_export::canary::Canary as Said;
 
 use crate::Log;
 
@@ -35,6 +36,8 @@ const MAX_KEY_FILE: u64 = 256 * 1024;
 /// How often, at most, the files are looked at again, in seconds.
 pub const RECHECK_SECONDS: i64 = 60;
 const DAY: i64 = 86_400;
+/// How far ahead of this server's clock the signer's may be, in seconds.
+const AHEAD: i64 = 600;
 
 /// Where the time comes from: seconds since 1970. The system clock in the command line; a test moves its own.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -262,6 +265,9 @@ fn judge(bytes: &[u8], operator: &Result<Operator, String>, now: i64) -> Verdict
                 Verdict::not("some of the text is not signed")
             } else if signer.fingerprint.to_hex() != operator.fingerprint {
                 Verdict::not("signed by another key than the operator's")
+            } else if i64::try_from(signer.signed).map_or(true, |at| at.saturating_sub(now) > AHEAD) {
+                // Its age would count as none until that day comes.
+                Verdict::not("signed at a time that hasn't come yet, by this server's clock")
             } else {
                 Verdict { verified: true, signed: i64::try_from(signer.signed).ok(), reason: None }
             }
@@ -299,10 +305,9 @@ impl Canary {
         inner.checked = Some(now);
         let key_changed = self.look_at_key(&mut inner);
         for which in Which::ALL {
-            // A new key judges both files again, since the key decides what each is; a new file is judged alone.
-            if self.look_at(&mut inner, which) || key_changed {
-                self.judge_slot(&mut inner, which, now);
-            }
+            // Judged every time: a signature that has an end reaches it with no file changing.
+            let changed = self.look_at(&mut inner, which) || key_changed;
+            self.judge_slot(&mut inner, which, now, changed);
         }
         self.warn_if_stale(&mut inner, now);
     }
@@ -367,7 +372,7 @@ impl Canary {
         true
     }
 
-    fn judge_slot(&self, inner: &mut Inner, which: Which, now: i64) {
+    fn judge_slot(&self, inner: &mut Inner, which: Which, now: i64, changed: bool) {
         let Some(bytes) = inner.slots[which.index()].bytes.clone() else {
             inner.slots[which.index()].verdict = Verdict::default();
             return;
@@ -377,7 +382,9 @@ impl Canary {
             None => Verdict::not(format!("no {KEY_FILE} to check it against")),
         };
         // Said when it is read, and not again until it changes. The text is never logged.
+        let news = changed || inner.slots[which.index()].verdict != verdict;
         match (&verdict.reason, verdict.verified) {
+            _ if !news => {}
             (None, true) => (self.log)(&format!("{} is signed by the operator's key", which.file())),
             (Some(why), _) => (self.log)(&format!("{} is not verified: {why}", which.file())),
             (None, false) => {}
@@ -422,6 +429,23 @@ impl Canary {
             let me = self.clone();
             let _ = tokio::task::spawn_blocking(move || me.refresh(false)).await;
         }
+    }
+
+    /// What a page says of the canary: the same judgement as the status's.
+    pub async fn said(self: &Arc<Self>, in_words: impl Fn(i64) -> Option<String>) -> Said {
+        self.refreshed().await;
+        let now = self.now();
+        let inner = locked(&self.inner);
+        let slot = &inner.slots[Which::Canary.index()];
+        if slot.bytes.is_none() {
+            return Said::Missing;
+        }
+        if !matches!(inner.key.key, Some(Ok(_))) {
+            return Said::NoKey;
+        }
+        let signed = slot.verdict.signed.filter(|_| slot.verdict.verified);
+        let Some((at, day)) = signed.and_then(|at| Some((at, in_words(at)?))) else { return Said::Unconfirmed };
+        Said::Signed { day, ago: age_days(at, now), most: self.days, old: self.stale(at, now) }
     }
 
     /// The `canary` object of the status (`docs/status.md`).

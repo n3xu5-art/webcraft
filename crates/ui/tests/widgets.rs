@@ -112,13 +112,11 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
 fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
-    press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowDown);
+    down_to(&mut harness, "navigation-bar");
     press(&mut harness, Key::Enter);
     assert!(!is_open(&harness));
     let placed = selected(&harness);
-    assert_eq!(placed.tag, Tag::Nav, "the fourth row, the navigation bar");
+    assert_eq!(placed.tag, Tag::Nav, "the navigation bar's row");
     assert_eq!(placed.name, "Main navigation");
     assert_eq!(placed.entry.as_ref().map(|e| e.id.as_str()), Some("navigation-bar"));
     assert!(status(&harness).contains("Added: Navigation bar"), "{}", status(&harness));
@@ -143,9 +141,7 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
 fn details_lists_every_check_and_escape_goes_back_and_then_closes() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
-    press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowDown);
+    down_to(&mut harness, "navigation-bar");
     // Tab from the list: the list of what another party provides, then Insert, then Details.
     press(&mut harness, Key::Tab);
     press(&mut harness, Key::Tab);

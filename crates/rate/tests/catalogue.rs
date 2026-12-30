@@ -696,6 +696,17 @@ fn rows() -> Vec<Row> {
             ],
             &["crates/serve/tests/sealing.rs", "crates/export/src/sealed.rs"],
         ),
+        served(
+            ServedPart::Canary,
+            "The operator's signed statement",
+            "note",
+            &["press Tab", "expect focus \"Read the statement\"", "expect role link"],
+            [
+                "You can see if the operator's key signed a statement recently. The part warns you if the statement is too old, if it is gone, or if its signature is not correct. You can check the file with the operator's key and without this site.",
+                "The same site makes these words, so a person who controls it can write them too. It does not read the statement for you. It cannot show that nobody forced the operator to sign, or that a different person does not have the key.",
+            ],
+            &["crates/serve/tests/canary.rs", "crates/export/src/canary.rs"],
+        ),
         third_party(
             "youtube-player",
             "YouTube video, plain player",

@@ -208,6 +208,7 @@ pub fn data_name(tag: &Tag) -> Option<&'static str> {
         Tag::Served { part: ServedPart::Sessions } => Some(tr("Where you are signed in")),
         Tag::Served { part: ServedPart::Sealed } => Some(tr("This form is sealed")),
         Tag::Served { part: ServedPart::SealedKeys } => Some(tr("This form is sealed, with its keys")),
+        Tag::Served { part: ServedPart::Canary } => Some(tr("The operator's signed statement")),
         _ => None,
     }
 }

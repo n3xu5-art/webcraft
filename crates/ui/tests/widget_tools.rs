@@ -53,7 +53,7 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
     let all = ok(&mut harness, "list_widgets", json!({}));
     let every: Vec<&str> = webcraft_catalogue::widgets().map(|w| w.entry.id.as_str()).collect();
     assert_eq!(ids(&all), every);
-    let nav = &all["widgets"][3];
+    let nav = &all["widgets"][every.iter().position(|id| *id == "navigation-bar").expect("it is there")];
     assert_eq!(nav["name"], "Navigation bar");
     assert_eq!(nav["code"], "AS54");
     assert_eq!(
@@ -68,7 +68,7 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
     // The ladder: a part that signs people in keeps a cookie, so it is at S2, and every other widget rates AS54 today; AS35 asks for a digit the
     // ladder doesn't have.
     let every = &every[..];
-    let plain = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions", "sealed", "sealed-keys"][..];
+    let plain = &["audio-playlist", "canary", "card", "contact-form", "navigation-bar", "questions", "sealed", "sealed-keys"][..];
     for (min, want) in
         [("AS00", every), ("AS52", every), ("AS34", plain), ("AS35", &[][..]), ("AS44", plain), ("AS54", plain), ("AS4X", every), ("ASX4", plain)]
     {

@@ -17,6 +17,7 @@ use chrono::{DateTime, Datelike, NaiveDate};
 use craft_i18n::{DateFormat, NameLength, Weekday};
 use webcraft_export::OutFile;
 use webcraft_export::accounts::{self, Sent};
+use webcraft_export::canary::{Canary, canary};
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::sealed::{Key, sealed};
 use webcraft_export::served::Block;
@@ -265,6 +266,10 @@ fn served(part: ServedPart, typed: Option<&str>) -> Vec<Block> {
                 place(Some("two"), "October 12, 2026", "November 1, 2026"),
             ];
             accounts::sessions(&sent, &places, true)
+        }
+        ServedPart::Canary => {
+            let day = typed.unwrap_or("December 1, 2026").to_owned();
+            canary(&Canary::Signed { day, ago: 3, most: 30, old: false }, "/canary.txt")
         }
         ServedPart::Sealed | ServedPart::SealedKeys => {
             let key = |fingerprint: &str| Key { fingerprint: fingerprint.to_owned(), ends: Some(typed.unwrap_or("December 1, 2028").to_owned()) };

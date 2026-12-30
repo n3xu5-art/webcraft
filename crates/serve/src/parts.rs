@@ -16,6 +16,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use subtle::ConstantTimeEq;
 use webcraft_export::accounts::{self, Sent};
+use webcraft_export::canary::canary;
 use webcraft_export::fill::PageFill;
 use webcraft_export::sealed::{Key, sealed};
 use webcraft_export::served::{Block, Form, has_error, lines};
@@ -23,6 +24,7 @@ use webcraft_model::{Access, ServedPart, Site, sealed_to, served_parts};
 
 use crate::app::{AppState, own_page, respond};
 use crate::auth::{Auth, Gate, PREFIX, random_token, sign_in_address};
+use crate::canary::Which;
 use crate::local;
 use crate::people::hash_token;
 use crate::render::{Target, page};
@@ -111,8 +113,8 @@ pub async fn show(st: &AppState, slug: &str, on: &[(Vec<usize>, ServedPart)], vi
         }
         fill.served.extend(on.iter().filter(|(_, part)| Some(*part) == said.part).map(|(path, _)| (path.clone(), blocks.clone())));
     }
-    for (path, part) in on.iter().filter(|(_, part)| part.is_about_sealing()) {
-        fill.served.insert(path.clone(), sealing(st, slug, *part).await);
+    for (path, part) in on.iter().filter(|(_, part)| !part.is_about_signing_in()) {
+        fill.served.insert(path.clone(), told(st, slug, *part).await);
     }
     // Only a page with a form for signing in or an account sets a cookie.
     if !on.iter().any(|(_, part)| part.is_about_signing_in()) {
@@ -142,8 +144,11 @@ pub fn sign_in(auth: &Auth, sent: &Sent<'_>, note: Option<&str>) -> Vec<Block> {
     out
 }
 
-/// What the page `slug` says of the keys that its forms are sealed to.
-async fn sealing(st: &AppState, slug: &str, part: ServedPart) -> Vec<Block> {
+/// What a part says that is about no person: the operator's canary, or the keys that the forms of the page `slug` are sealed to.
+async fn told(st: &AppState, slug: &str, part: ServedPart) -> Vec<Block> {
+    if part == ServedPart::Canary {
+        return canary(&st.canary.said(|at| st.data.day_in_words(at)).await, Which::Canary.path());
+    }
     let page = st.site.pages.iter().find(|p| p.slug == slug);
     let Some(Ok(list)) = page.map(|page| sealed_to(&st.site, page)) else { return Vec::new() };
     let keys = st.sealing.usable(list).await;
@@ -218,7 +223,7 @@ async fn blocks(st: &AppState, auth: &Auth, part: ServedPart, slug: &str, token:
             vec![Block::Say("This is for people who are signed in.".to_owned()), Block::Links(vec![(to, "Sign in".to_owned())])]
         }
         // Drawn before anything about signing in is asked ([`show`]).
-        (ServedPart::Sealed | ServedPart::SealedKeys, _) => sealing(st, slug, part).await,
+        (ServedPart::Sealed | ServedPart::SealedKeys | ServedPart::Canary, _) => told(st, slug, part).await,
         (ServedPart::Sessions, Some(person)) => sessions::blocks(st, auth, visit.headers, &person, &sent).await.unwrap_or_else(|_| not_now()),
         (ServedPart::Password | ServedPart::RecoveryCode, Some(_)) => match kept {
             Ok(true) if part == ServedPart::Password => accounts::password(&sent, None, &[]),

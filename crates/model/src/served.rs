@@ -33,11 +33,13 @@ pub enum ServedPart {
     Sealed,
     /// [`ServedPart::Sealed`], with the fingerprint of each key.
     SealedKeys,
+    /// When the operator last signed the site's canary, and whether that is recent.
+    Canary,
 }
 
 impl ServedPart {
     /// Every part, in the order a person is offered them.
-    pub const ALL: [ServedPart; 8] = [
+    pub const ALL: [ServedPart; 9] = [
         ServedPart::SignIn,
         ServedPart::SignUp,
         ServedPart::Recover,
@@ -46,6 +48,7 @@ impl ServedPart {
         ServedPart::Sessions,
         ServedPart::Sealed,
         ServedPart::SealedKeys,
+        ServedPart::Canary,
     ];
 
     /// The word that names it in markup, in an address and in the catalogue.
@@ -59,6 +62,7 @@ impl ServedPart {
             ServedPart::Sessions => "sessions",
             ServedPart::Sealed => "sealed",
             ServedPart::SealedKeys => "sealed-keys",
+            ServedPart::Canary => "canary",
         }
     }
 
@@ -76,7 +80,7 @@ impl ServedPart {
     fn has_secrets(self) -> bool {
         match self {
             ServedPart::SignIn | ServedPart::SignUp | ServedPart::Recover | ServedPart::Password | ServedPart::RecoveryCode => true,
-            ServedPart::Sessions | ServedPart::Sealed | ServedPart::SealedKeys => false,
+            ServedPart::Sessions | ServedPart::Sealed | ServedPart::SealedKeys | ServedPart::Canary => false,
         }
     }
 
@@ -87,7 +91,7 @@ impl ServedPart {
 
     /// Whether it is about who a person is: signing in, or their account.
     pub fn is_about_signing_in(self) -> bool {
-        !self.is_about_sealing()
+        !self.is_about_sealing() && self != ServedPart::Canary
     }
 
     /// Whether it is about an account that the site itself keeps, and not about signing in however a person does.
@@ -104,7 +108,7 @@ impl ServedPart {
         if self.is_of_the_site_s_accounts() {
             return (!auth.iter().any(Provider::is_local)).then_some(Idle::NoAccounts);
         }
-        auth.is_empty().then_some(Idle::NoSignIn)
+        (self.is_about_signing_in() && auth.is_empty()).then_some(Idle::NoSignIn)
     }
 }
 

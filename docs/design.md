@@ -4705,6 +4705,10 @@ select a wrong list, and the part cannot say something that is not correct. The 
 **A fingerprint can identify a person.** A public key often has a name and an address on a key server. Thus the fingerprints are a different part, `sealedKeys`. Its line "Doesn't protect" gives this reason in the
 editor and in the catalogue. The names and addresses in a key never go on the page.
 
+**A canary that is gone is news (WC-36e).** If there is no file, the part says so and tells the reader to ask the operator why. It does not stay empty: an operator who can no longer sign may be able to remove only the file.
+The part does not say what is in the statement, because `serve` examines the signature and not the words. If there is no key to examine the file with, the part says that. `serve` now examines the signature each time it looks at the files (one time each minute at most), not only when a file changes. Thus a signature that has an end
+is no longer correct after that end. A signature with a date more than 10 minutes after the time of the server is not correct: its age would be zero until that day.
+
 ### 48.6 Without script, and passkeys
 
 All parts of the first group work with no script, and under the onion profile. A passkey needs the script interface of the browser, so it is not in this group. When it comes, it is an addition to the password and the

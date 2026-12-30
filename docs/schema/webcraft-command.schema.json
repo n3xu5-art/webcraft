@@ -4462,10 +4462,10 @@
             },
             "value": {
               "additionalProperties": false,
-              "description": "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page, never on one that holds code (sessions, sealed and sealedKeys may be), and signIn, signUp and recover only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
+              "description": "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page, never on one that holds code (sessions, sealed, sealedKeys and canary may be), and signIn, signUp and recover only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
               "properties": {
                 "part": {
-                  "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once. recover: a new password with that code. password: changes the password of whoever is signed in. recoveryCode: gives them a new code in place of the old one. sessions: lists where they are signed in, by day, with a button to sign out there. sealed: says that everything the forms of its page send is sealed, what that protects and what it doesn't, and that the form is closed when no key can be used; publishing is refused if a field of them isn't sealed. sealedKeys: the same, with each key's fingerprint, which can lead to a person's name on a key server. The parts for a password and an account need accounts of the site's own (a local provider).",
+                  "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once. recover: a new password with that code. password: changes the password of whoever is signed in. recoveryCode: gives them a new code in place of the old one. sessions: lists where they are signed in, by day, with a button to sign out there. sealed: says that everything the forms of its page send is sealed, what that protects and what it doesn't, and that the form is closed when no key can be used; publishing is refused if a field of them isn't sealed. sealedKeys: the same, with each key's fingerprint, which can lead to a person's name on a key server. canary: when the operator last signed the site's canary, whether that is too old, and how to check it without this site. The parts for a password and an account need accounts of the site's own (a local provider).",
                   "enum": [
                     "signIn",
                     "signUp",
@@ -4474,7 +4474,8 @@
                     "recoveryCode",
                     "sessions",
                     "sealed",
-                    "sealedKeys"
+                    "sealedKeys",
+                    "canary"
                   ],
                   "type": "string"
                 }

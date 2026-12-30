@@ -19,6 +19,9 @@ the list does not show them.
 keys open what a person sends, and until when. If no key can be used, they say that the form is closed. WebCraft does not publish a page that has one of them if a form of the page sends something that is not sealed.
 The tipline sample uses the first one.
 
+**The canary, on your own page.** A new widget, **The operator's signed statement**, tells your visitors when you signed your canary and how many days ago. It warns them if the statement is too old, if its signature is
+not correct, or if it is gone. It says how to check the file without the site. The status report now also refuses a canary with a date in the future, and one whose signature has ended.
+
 **Safer accounts on a site.** Many password guesses sent at the same time now count as many guesses, so the wait after five wrong guesses cannot be avoided. That wait no longer stops a recovery code. One recovery code
 cannot work two times when two requests arrive together. On a site that needs a code to make an account, the form no longer tells a person without a code which names exist. If a person presses the button two
 times, the page still shows a recovery code that works.

@@ -25,6 +25,7 @@ pub mod accounts;
 pub mod assets;
 pub mod atom;
 pub mod backend;
+pub mod canary;
 pub mod carousel;
 pub mod check;
 pub mod components;

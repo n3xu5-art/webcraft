@@ -5195,7 +5195,7 @@ the onion profile and also without it.
   `operator.pub.asc` must hold exactly one key; none, junk or two gives a null `operator_key` and files that are not verified.
 - A file over 64 KiB or that is a link is not served (a 404) and one log line says so. `operator_key` and a file's `reason` are in the schema
   (`reason` is a few words, or null); `stale` is false for a file that isn't verified, since its age isn't known, and is "signed more than
-  `canaryDays` ago" to the second. A canary dated in the future has age 0.
+  `canaryDays` ago" to the second. A canary dated more than 10 minutes in the future is not verified (WC-36e; before that it had age 0).
 - `Site.canary_days` is a `u16` in the model (`crates/model/src/canary.rs`, checked by `file` and by every command); `SetCanaryDays` is
   open to agents and the designer's alone while handed over, like `SetProfile`. `canary.txt` and `mirrors.txt`, with or without a slash, are
   refused as a page slug, a form action and a request path, not only as slugs.
@@ -6236,7 +6236,7 @@ line (the port, never the token), and stops when chosen again or when the browse
 (the item, the address opened once, the status line, stopping). **Left:** driving it by hand on the laptop (the cloud session has no
 browser), pictures in the edit build, and the "Change this in WebCraft" outline.
 
-### WC-36: catalogue parts for cryptography and identity · **designed** (2026-12-30, `docs/design.md` §48), the first group in five briefs
+### WC-36: catalogue parts for cryptography and identity · **first group built** (2026-12-30, `docs/design.md` §48), in five parts
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists. The design settles the five questions that this brief had. `ROADMAP.md` has the parts that come after the
 first group. The five briefs below are in Simplified Technical English. Do them in this order. Each is one pull request, and a second reader examines it before the merge.
@@ -6274,10 +6274,13 @@ Translate these words with the site's language (WCAG 3.1.2).
 is kept. The export refuses the part on a page where a form sends something that is not sealed. It is in the tipline sample, in place of the words that said the same thing. **Tests:** two keys, one ended key, no
 usable key, a key file with a name in it (the name is not on the page).
 
-#### WC-36e: the canary
+**Left from the review:** two services on different machines can use one list name for different keys. The page could then show the keys of the machine that draws it, not those of the machine that seals. Say nothing about
+the keys if a different service has the flow. Also, a flow that keeps who the person is cannot have the part at all. The part could say "This site also keeps who you are" in place of that.
 
-`canary`. It reads the state from `canary.rs`: no file, correct and recent, correct and too old, not correct. The words say that the same server makes this statement, and how to examine the file. **Tests:** each state, and the
-days at the limit (`canaryDays`).
+#### WC-36e: the canary · **done**
+
+`canary`. It reads the state from `canary.rs`, which also makes the status: no file, correct and recent, correct and too old, not confirmed. The words say that the same site makes this statement, and how to examine the file.
+**Tests:** each state, and the last second of the days at the limit (`canaryDays`).
 
 ### #85a: island scripts, the setting and the hashes · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
 
