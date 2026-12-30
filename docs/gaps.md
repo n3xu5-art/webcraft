@@ -4523,10 +4523,12 @@ keyboard cannot prove this part, so it also needs a try on a real Android phone 
 **What was changed (WC-18b2):** Done and Cancel stand in the place of the toolbar of the canvas while a text is open. They are drawn before the text
 field, because the field ends the edit when a person presses a different control. `keep_field_in_view` in `narrow.rs` scrolls the line with the caret into view when the
 room becomes smaller, on the canvas, in Properties and in the inspector of the Backend area. `apps/webcraft-web/src/keyboard.rs` reads
-`visualViewport`, gives the page the visible part and tells the editor the height without the keyboard, so a tablet keeps its layout. The area bar does not show
+`visualViewport`, gives the page the visible part and tells the editor the size without the keyboard, so a tablet keeps its layout. The area bar does not show
 while the keyboard is open on a phone. Tests: `crates/ui/tests/narrow.rs` and `keyboard.rs`.
 **Seen in a browser** (Chromium with touch, and a `visualViewport` that a script makes smaller). **Not tried:** a real phone. These points need one: does the keyboard of an iPhone open at the
 second tap, or only at a third one; does autocorrect change the correct word; does the page stay in place when Safari moves it.
+A separate review found that the line came into view one frame late, that a tablet lost its open text when the keyboard closed, and that a tablet on its
+side had no room for the page. These are corrected and have tests that look at the first frame.
 **Left:** the fields in dialogs (WC-18b3). A page that shows the editor in a frame must make the frame smaller itself, because a frame does not hear of the keyboard.
 
 ### WC-18b3: dialogs and menus on a phone · C · brief (2026-12-30) · after WC-18b1

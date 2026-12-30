@@ -45,7 +45,7 @@ struct Seen {
 }
 
 /// Keeps the line that is typed in where the person sees it, when the room for it becomes smaller: a phone's keyboard opens over the page.
-/// Called at the end of what a scroll area holds. Without this the field is outside the part that shows, egui tells the browser that no text
+/// Called at the end of what a scroll area holds, which must not scroll with an animation then (`App::still`). Without this the field is outside the part that shows, egui tells the browser that no text
 /// is typed, and the browser closes the keyboard again.
 pub(crate) fn keep_field_in_view(ui: &Ui) {
     let ctx = ui.ctx();
@@ -85,20 +85,31 @@ fn let_go(ctx: &Context) {
 }
 
 impl App {
-    /// How high the window is when no phone's keyboard covers a part of it, in points: the web build knows, and gives the editor only the part
-    /// that shows. `None` where nothing covers the window.
-    pub fn set_whole_height(&mut self, height: Option<f32>) {
-        self.whole_height = height;
+    /// The size the window has when no phone's keyboard covers a part of it, in points. The web build gives the editor only the part that
+    /// shows, and says this in each frame. `None` where no such keyboard can cover the window: on the desktop.
+    pub fn set_whole_size(&mut self, size: Option<Vec2>) {
+        self.whole_size = size;
     }
 
-    /// Whether the window's size gets the narrow layout. A tablet keeps its layout when its keyboard opens.
+    /// Whether the window's size gets the narrow layout. A tablet keeps its layout when its keyboard opens. The whole size decides alone where
+    /// it is known: when a phone turns or its keyboard closes, the canvas gets its new size a frame later than the page.
     pub(crate) fn has_a_phones_size(&self, window: Vec2) -> bool {
-        is_narrow(vec2(window.x, self.whole_height.map_or(window.y, |whole| whole.max(window.y))))
+        is_narrow(self.whole_size.unwrap_or(window))
     }
 
-    /// Whether a phone's keyboard covers a part of the window.
-    pub(crate) fn keyboard_covers(&self, window: Vec2) -> bool {
-        self.whole_height.is_some_and(|whole| whole - window.y > KEYBOARD)
+    /// How much of the window a phone's keyboard covers, in points. A window of another width is a phone that turns.
+    fn covered(&self, window: Vec2) -> f32 {
+        self.whole_size.filter(|whole| (whole.x - window.x).abs() < 2.0).map_or(0.0, |whole| whole.y - window.y)
+    }
+
+    /// Looks whether a phone's keyboard is open, before the areas are drawn.
+    pub(crate) fn look_for_the_keyboard(&mut self, ui: &Ui) {
+        let covered = self.covered(ui.max_rect().size());
+        // A page that moves with an animation would take the field out of view for some frames (`keep_field_in_view`).
+        self.still = covered > 1.0;
+        let was = std::mem::replace(&mut self.keyboard_open, covered > KEYBOARD);
+        // The areas of the desktop layout had less room than their sizes, which come back.
+        self.areas_set |= was && !self.keyboard_open;
     }
 
     /// Chooses the layout for the window's size. A field that is being typed in is another widget in the other layout, so the old layout is

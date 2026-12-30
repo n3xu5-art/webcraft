@@ -363,10 +363,13 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
   line with the caret into view, on the canvas and in Properties. `interactive-widget` is not necessary, because the default of Android is the same
   as the iPhone.
 - The line must be in view before the frame shows. If not, egui tells the browser that no text is edited, and the browser closes the keyboard.
-- A tablet that becomes less than 480 points high because of its keyboard keeps its layout: the height limit of §13.1 uses the size without the
-  keyboard (`App::set_whole_height`).
+  Thus the page scrolls without an animation while something covers the window.
+- A tablet that becomes less than 480 points high because of its keyboard keeps its layout: the limits of §13.1 use the size without the
+  keyboard (`App::set_whole_size`). The area at the bottom (Code, Problems) does not show while the keyboard is open, unless the person types in
+  it, because the page would get no room. The sizes of the areas come back when the keyboard closes.
 - While the keyboard is open on a phone, the area bar does not show, because there is little room. It comes back when the keyboard closes.
-  If less than 240 points stay above the keyboard (a phone on its side), the menus and the status line do not show too.
+  If less than 240 points stay above the keyboard (a phone on its side), the menus and the status line do not show too. The note above the
+  editor goes out of view while a keyboard is open.
 - Autocorrect of the phone must work in the field, and the editor must keep the text that is in composition.
 
 ### 13.5 Size of the touch targets

@@ -1167,7 +1167,7 @@ impl App {
         };
         let focus_first = std::mem::take(&mut self.backend.focus_inspector);
         let mut form = Form { texts: &mut self.backend.texts, out: Vec::new(), say: None, go: None, focus_first };
-        ScrollArea::vertical().id_salt("webcraft-backend-inspector").auto_shrink([false, false]).show(ui, |ui| {
+        ScrollArea::vertical().id_salt("webcraft-backend-inspector").animated(!self.still).auto_shrink([false, false]).show(ui, |ui| {
 match &pick {
             Pick::Collections => {
                 ui.label(tr("Collections hold rows of fields. Insert adds a collection."));

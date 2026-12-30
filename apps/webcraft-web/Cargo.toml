@@ -29,7 +29,7 @@ eframe = { workspace = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlInputElement", "Event", "EventTarget", "File", "FileList", "Blob", "BlobPropertyBag", "Url", "console", "Storage", "VisualViewport", "CssStyleDeclaration"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlInputElement", "Event", "EventTarget", "File", "FileList", "Blob", "BlobPropertyBag", "Url", "console", "Storage", "VisualViewport", "CssStyleDeclaration", "DomTokenList"] }
 
 [dev-dependencies]
 serde = { workspace = true }

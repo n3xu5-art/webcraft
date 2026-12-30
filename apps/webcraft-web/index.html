@@ -13,6 +13,8 @@
     /* Real page text, not canvas, so a screen reader reads it (gap 8: the canvas has no accessibility tree). */
     #webcraft_notice { flex: none; margin: 0; padding: 8px 12px; background: #fff3c4; color: #3d2f00; border-bottom: 1px solid #c9a227;
       font: 14px/1.4 system-ui, sans-serif; }
+    /* A phone's keyboard is open: the note goes up out of view. It keeps its height, which src/keyboard.rs reads. */
+    .webcraft_covered #webcraft_notice { position: absolute; bottom: 100%; left: 0; right: 0; }
     #webcraft_notice a { color: #1a3f8f; }
     #webcraft_stage { flex: 1; min-height: 0; position: relative; }
     #webcraft_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }

@@ -1,5 +1,5 @@
 //! The phone's keyboard (`docs/editor.md` §13.4). It covers the lower part of the page, and neither the page nor the canvas hears of that: only
-//! the browser's visual viewport does. The page here is given the part that shows, so the editor draws there, and the editor is told how high
+//! the browser's visual viewport does. The page here is given the part that shows, so the editor draws there, and the editor is told how large
 //! the canvas is without the keyboard, so that a tablet keeps its layout.
 
 /// What the browser shows of the page, in CSS px.
@@ -22,33 +22,50 @@ pub fn part(view: View) -> Option<(f64, f64)> {
     (height > 1.0 && view.page - height > 1.0).then_some((if zoomed { 0.0 } else { view.top.max(0.0) }, height))
 }
 
+/// Whether so much of the page is covered that what stands above the canvas goes out of the way, in CSS px. A browser's own bars cover less.
+pub fn is_a_keyboard(page: f64, height: f64) -> bool {
+    page - height > 100.0
+}
+
 #[cfg(target_arch = "wasm32")]
 pub use browser::Keyboard;
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use std::cell::Cell;
-    use std::rc::Rc;
-
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::closure::Closure;
+    use web_sys::{Element, HtmlElement};
 
-    /// `index.html`'s box around the canvas. A page of somebody else's that runs the editor hasn't got it, and its layout is its own.
+    /// `index.html`'s box around the canvas, and the note above it. A page of somebody else's that runs the editor hasn't got the box, and its
+    /// layout is its own.
     const STAGE_ID: &str = "webcraft_stage";
+    const NOTICE_ID: &str = "webcraft_notice";
+    /// The class of the page while a keyboard is open. The note then stands above the page, out of view, with the height it has.
+    const COVERED: &str = "webcraft_covered";
 
-    /// The height the canvas has without the keyboard, in CSS px, while something covers the page.
-    #[derive(Clone, Default)]
-    pub struct Keyboard(Rc<Cell<Option<f64>>>);
+    /// The page, when it is `index.html`.
+    struct Page {
+        root: Element,
+        body: HtmlElement,
+        notice: Option<HtmlElement>,
+    }
+
+    fn page() -> Option<Page> {
+        let document = web_sys::window()?.document()?;
+        document.get_element_by_id(STAGE_ID)?;
+        let notice = document.get_element_by_id(NOTICE_ID).and_then(|e| e.dyn_into::<HtmlElement>().ok());
+        Some(Page { root: document.document_element()?, body: document.body()?, notice })
+    }
+
+    pub struct Keyboard;
 
     impl Keyboard {
         /// Watches the part of the page that shows, for as long as the page is open.
         pub fn watch(ctx: egui::Context) -> Self {
-            let keyboard = Self::default();
-            let Some(window) = web_sys::window() else { return keyboard };
-            let Some(shows) = window.visual_viewport() else { return keyboard };
-            let kept = keyboard.clone();
+            let Some(window) = web_sys::window() else { return Self };
+            let Some(shows) = window.visual_viewport() else { return Self };
             let changed = Closure::<dyn FnMut()>::new(move || {
-                kept.fit();
+                fit();
                 ctx.request_repaint();
             });
             // `scroll` is the browser moving the page up; the window's own `resize` is a phone that is turned.
@@ -57,39 +74,41 @@ mod browser {
                 let _ = target.add_event_listener_with_callback(event, changed.as_ref().unchecked_ref());
             }
             changed.forget();
-            keyboard.fit();
-            keyboard
+            fit();
+            Self
         }
 
-        pub fn whole_height(&self) -> Option<f32> {
-            self.0.get().map(|height| height as f32)
+        /// The size the canvas has when no keyboard is open, in CSS px. Asked in each frame and never kept: the canvas gets a new size a frame
+        /// after the page has it, and the editor chooses its layout by this one.
+        pub fn whole_size(&self) -> Option<egui::Vec2> {
+            let page = page()?;
+            let note = page.notice.map_or(0, |notice| notice.offset_height());
+            Some(egui::vec2(page.root.client_width() as f32, (page.root.client_height() - note) as f32))
         }
+    }
 
-        /// Gives the page the part that shows.
-        fn fit(&self) {
-            let Some(window) = web_sys::window() else { return };
-            let Some(document) = window.document() else { return };
-            let (Some(shows), Some(page), Some(body)) = (window.visual_viewport(), document.document_element(), document.body()) else { return };
-            let Some(stage) = document.get_element_by_id(STAGE_ID).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) else { return };
-            let page = f64::from(page.client_height());
-            let part = super::part(super::View { page, height: shows.height(), top: shows.offset_top(), scale: shows.scale() });
-            let style = body.style();
-            let (top, height) = match part {
-                Some((top, height)) => (format!("{top}px"), format!("{height}px")),
-                // Back to what the page's own style says.
-                None => (String::new(), String::new()),
-            };
-            let _ = style.set_property("top", &top);
-            let _ = style.set_property("height", &height);
-            // What stands above the canvas in the page has its room with the keyboard and without.
-            self.0.set(part.map(|_| page - f64::from(stage.offset_top())));
-        }
+    /// Gives the page the part that shows.
+    fn fit() {
+        let Some(page) = page() else { return };
+        let Some(shows) = web_sys::window().and_then(|w| w.visual_viewport()) else { return };
+        let whole = f64::from(page.root.client_height());
+        let part = super::part(super::View { page: whole, height: shows.height(), top: shows.offset_top(), scale: shows.scale() });
+        let (top, height) = match part {
+            Some((top, height)) => (format!("{top}px"), format!("{height}px")),
+            // Back to what the page's own style says.
+            None => (String::new(), String::new()),
+        };
+        let style = page.body.style();
+        let _ = style.set_property("top", &top);
+        let _ = style.set_property("height", &height);
+        let keyboard = part.is_some_and(|(_, height)| super::is_a_keyboard(whole, height));
+        let _ = page.body.class_list().toggle_with_force(COVERED, keyboard);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{View, part};
+    use super::{View, is_a_keyboard, part};
 
     const PHONE: View = View { page: 667.0, height: 667.0, top: 0.0, scale: 1.0 };
 
@@ -104,6 +123,7 @@ mod tests {
     #[test]
     fn the_keyboard_leaves_the_part_above_it() {
         assert_eq!(part(View { height: 367.0, ..PHONE }), Some((0.0, 367.0)));
+        assert!(is_a_keyboard(667.0, 367.0) && !is_a_keyboard(667.0, 600.0));
         // Safari has moved the page up.
         assert_eq!(part(View { height: 367.0, top: 120.0, ..PHONE }), Some((120.0, 367.0)));
     }

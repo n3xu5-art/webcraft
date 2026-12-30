@@ -647,13 +647,14 @@ impl App {
         } else {
             std::collections::HashSet::new()
         };
-        let scrolled = ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let scrolled = ScrollArea::vertical().animated(!self.still).auto_shrink([false, false]).show(ui, |ui| {
             let shown = preview.as_ref().map(|p| &p.laid).or(edit_laid.as_ref()).or(size_laid.as_ref()).or(laid.as_ref());
             let groups = preview.as_ref().map_or(&[][..], |p| p.groups.as_slice());
             self.surface(ui, shown, groups, &breakpoints, scale, selection.as_ref(), busy, &mut acts);
             crate::narrow::keep_field_in_view(ui);
         });
         self.canvas.scroll = Some(scrolled.id.with("area"));
+        self.finish_unseen(&mut acts);
         self.canvas.laid = laid;
         self.canvas.preview = preview;
         self.canvas.edit_laid = edit_laid.filter(|_| self.canvas.editing.is_some());

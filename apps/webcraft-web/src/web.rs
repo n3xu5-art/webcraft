@@ -179,7 +179,7 @@ impl eframe::App for Shell {
         if let Some(name) = open {
             self.app.open_file(Path::new(&name));
         }
-        self.app.set_whole_height(self.keyboard.whole_height().map(|height| height / ui.ctx().zoom_factor()));
+        self.app.set_whole_size(self.keyboard.whole_size().map(|size| size / ui.ctx().zoom_factor()));
         self.app.ui(ui);
         let ctx = ui.ctx().clone();
         // Gap 5: a frame that handled typing is followed by one more, so the result shows without waiting for another event.

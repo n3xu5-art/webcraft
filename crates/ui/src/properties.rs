@@ -315,7 +315,7 @@ impl App {
         };
         let (Some(path), Some(element)) = (selected, element) else {
             let mut page_edits = Vec::new();
-            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ScrollArea::vertical().animated(!self.still).auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(nothing);
                 page_access_group(ui, &page, &mut page_edits);
                 page_code_group(ui, &mut self.props, &page, &mut page_edits);
@@ -376,7 +376,7 @@ impl App {
         let mut page_edits = Vec::new();
         let mut width = None;
         let state = &mut self.props;
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        ScrollArea::vertical().animated(!self.still).auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
             if let Some((line, seen)) = &rating_lines {
@@ -1281,7 +1281,7 @@ impl App {
         };
         let mut edits = Vec::new();
         let state = &mut self.props;
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        ScrollArea::vertical().animated(!self.still).auto_shrink([false, false]).show(ui, |ui| {
             group(ui, tr("This part"), |ui| {
                 ui.label(label(&element));
                 match change {

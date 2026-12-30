@@ -200,12 +200,24 @@ impl App {
         };
         editing.frames += 1;
         let Some(end) = end else { return };
+        self.end_text_edit(end, acts);
+        surface.request_focus();
+    }
+
+    /// Done and Cancel for a text that the page doesn't show (another version of the site shows it), so that no editor was drawn to hear of them.
+    pub(super) fn finish_unseen(&mut self, acts: &mut Vec<Act>) {
+        if let Some(end) = self.canvas.editing.as_ref().and_then(|editing| editing.pressed) {
+            self.end_text_edit(end, acts);
+            self.pending_focus = Some(crate::Region::Canvas);
+        }
+    }
+
+    fn end_text_edit(&mut self, end: End, acts: &mut Vec<Act>) {
         let Some(editing) = self.canvas.editing.take() else { return };
         match end {
             End::Commit if editing.text != editing.original => acts.push(Act::Text { path: editing.path, text: kept(&editing.text) }),
             End::Commit => self.status = tr("The text is unchanged.").to_owned(),
             End::Cancel => self.status = tr("Editing cancelled; the text is unchanged.").to_owned(),
         }
-        surface.request_focus();
     }
 }
