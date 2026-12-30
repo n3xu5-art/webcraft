@@ -4585,3 +4585,104 @@ Some photos are for certain people only: a tip, a medical photo, a photo of an i
 - **WC-48b, pictures,** used in the marketplace. **Built** (2026-12-28).
 - **WC-48c, sealed pictures,** used in the tipline. **Built** (2026-12-28).
 - **WC-48d, sealed pictures in a parcel,** for the offline machine. Not started.
+
+## 48. Parts for sign-in, recovery codes, sealed forms and the canary (WC-36, designed 2026-12-30 by C)
+
+This section is in Simplified Technical English (ASD-STE100).
+
+`serve` already does the work for sign-in (§20, §21.3), sealing (§27) and the canary (§21.1). But a designer cannot put these functions on a page. The forms for a local account are on plain pages
+that `serve` writes. The list of sessions does not exist. A visitor cannot see that a form is sealed. This section gives a rated catalogue part for each function.
+
+### 48.1 Decided: `serve` draws the part
+
+- **A part is one element, `Tag::Served { part }`.** It holds nothing. `serve` writes its content for each request, as it does for a month grid (§36.4). A designer selects the position, the width, the
+  colours and the words around it.
+- **The designer cannot change the fields or the words in the part.** There are two reasons:
+  - A password field is not in the model, and must not be. A design comes from files that people send, and agents can change it. If a page could hold a password field, a design could send passwords to
+    a flow. With a fixed part, only `serve` can read what a person types there.
+  - The words tell a person what the part protects. A design must not be able to change them into a promise that is not true.
+- **One writer.** `webcraft_export::served` changes data (sentences, fields, errors, a code) into HTML. The pages under `/_webcraft/auth/`, the parts on a page and the fixture of the rating run all use it.
+  It escapes each value.
+- **The checks and the cryptography stay in `serve`.** The writer gets only the result. A part has no script.
+- **A page with a part needs `serve`,** as each page that shows data does. The plain export says so in its report.
+- **Rules of the model:**
+  - A page has each part one time at most. Thus the identifiers of its fields are unique.
+  - A part is not in a form, a link, a button or a repeat, and not on an item page.
+  - A page with `signIn` or `signUp` is for anyone. A person who must sign in first cannot get to a page that is for signed-in people only.
+  - A part that needs an account needs a way to sign in. This is a problem that stops the export, as it is for the sign-out button. It does not stop an edit.
+- **Agents can add a part.** On a site that seals something, a part counts as a form (§27.3): only the designer can add, change, move or remove it.
+
+### 48.2 Decided: how a form comes back
+
+- The part sends its form to the same address as the plain page (`/_webcraft/auth/local/…`), with the name of its page. If there is an error, `serve` draws that page again, with the error in the part.
+  `serve` looks for the name in the list of its pages. It never uses the name as an address. Before it draws the page, it applies the access rule of the page.
+- `next` follows `safe_next` (§20.1), as before.
+- **If a page of the site has the part `signIn`, `serve` sends people to that page** and not to its own plain page. This is also true for the links between parts ("Make an account"). If two pages have the
+  part, `serve` uses the first.
+- `signIn` shows the local form and a link for each other provider. A site can have one, the other or both.
+
+### 48.3 Decided: the rules for people
+
+| Subject | Rule |
+|---|---|
+| A code (recovery, invitation, one-time) | One field. Never one box for each character. Paste works, with or without spaces and hyphens, in capital or small letters |
+| Passwords | `autocomplete` has the correct value, so a password manager can fill the field. Paste always works. There is no puzzle and no memory test (WCAG 3.3.8) |
+| Time | The form does not stop working while a person types. The token of the form is valid for ten minutes after the page was loaded. If it is too old, `serve` draws the form again, with a new token and with what the person typed. The person sends it again (WCAG 2.2.1) |
+| Errors | `serve` finds all errors in one pass. Each error is a sentence that says what to do. It is next to its field (`aria-describedby`, `aria-invalid`), and the first wrong field gets the focus (`autofocus`, no script). The title of the page starts with "Error:" |
+| What the person typed | The name and the code stay in their fields. A password does not: a page must never contain a password. The error says to type it again |
+| A code that a person must keep | Six groups of four characters. The code is in one read-only field, so the Tab key selects all of it and one copy takes it. A link saves it as a text file. A list gives each group and each character, for a screen reader or for a person who writes it down. The alphabet has no I, L, O or U. The text says that a round character is always zero |
+| A fingerprint | Groups of four characters, in the same kind of field and list |
+| State | Always in words. Never by colour or shape only |
+
+### 48.4 Decided: what a part protects
+
+A rating (§15) says that all people can use a part and that the part contacts nobody. It does not say that the cryptography is correct. Thus each part of this section has three more sentences in `entry.json`:
+
+- `protects`: what the part protects, and from whom;
+- `doesNotProtect`: what it does not protect;
+- `evidence`: what stands behind the first two. It names the tests and the date of the review. It also says that no external expert has examined the part, until one has.
+
+The sentences are in words only. There is no digit, letter, colour or symbol, so they do not look like a third grade. A person reads them in the details of the part in Insert and in Properties, and in `webcraft-cli rating`.
+Agents get them from `list_widgets`. A test fails if an entry for a `Served` part does not have all three, or if a test file that `evidence` names does not exist.
+
+**The S digit of the account parts is 2, and this is correct.** The sign-in uses two cookies, which tell one reader from another. S3 does not permit that (§15.2). The ladder does not change for this. The letter `D`
+shows that something is stored, and the line about visitors' data says that only this site gets it.
+
+### 48.5 The parts of the first group
+
+| Part | What it shows | Pattern | Protects | Does not protect |
+|---|---|---|---|---|
+| `signIn` | The local form, and a link for each other provider | `form` | Passwords in a stolen database: only an Argon2id hash is kept. Guessing: more tries wait longer | From a person who controls the server while you sign in, or a copy of the page at a different address |
+| `signUp` | Name, password two times, and a code if the site asks for one. Then the recovery code | `form` | As above. The site asks for no email address or telephone number | As above. If you lose the password and the code, nobody can give the account back |
+| `recover` | Name, recovery code, new password. Then the new recovery code | `form` | The account when you forget the password. The server keeps only a hash of the code | From a person who has your code |
+| `password` | The password now, and the new one two times | `form` | Ends all other sessions, so a person who had the old password must sign in again | From a person who controls your device |
+| `recoveryCode` | A form that asks for the password. Then a new recovery code, one time | `form` | Makes the old code useless | From a person who has your password |
+| `sessions` | Each place where you are signed in: the day it started, the day of its last use, the provider and which one is this one. A button ends one, and a button ends all others | `list` | Lets you end a session on a lost device | It cannot say which device a session is on. The site does not record that |
+| `sealedTo` | That the form is sealed, to how many keys, until when. If the designer selects it, the fingerprints. If no key can be used, that the form is closed | `note` | What you send, on the disk and in each backup (§27.2) | From a person who controls the server when you send it |
+| `canary` | When the operator signed the canary, how many days ago, if that is too old, if the signature is correct, and a link to the file | `note` | Shows that the operator's key signed a recent statement | The same server says so. Get the file and the key, and examine the signature yourself |
+
+Two faults of the present forms are corrected at the same time:
+
+- `closed` and `invite` sites say "That name is taken" to a person without a code. Thus a person can find which names exist. `serve` must examine the code first.
+- Two requests with one recovery code at the same time can both succeed. The change must be one statement that names the old code.
+
+**A session has no device name.** `serve` does not keep the network address or the name of the browser, and this design does not change that. A list that says "Firefox on Linux, Savannah" needs a record of where each
+person was. The days are sufficient to find a session that you did not start. A name that the person writes is a possible later addition.
+
+**A fingerprint can identify a person.** A public key often has a name and an address on a key server. Thus `sealedTo` shows the fingerprints only if the designer selects that. The editor gives this reason beside the box.
+
+### 48.6 Without script, and passkeys
+
+All parts of the first group work with no script, and under the onion profile. A passkey needs the script interface of the browser, so it is not in this group. When it comes, it is an addition to the password and the
+recovery code, never a replacement. A person with no script uses those two.
+
+### 48.7 Slices, in order
+
+- **WC-36a:** `Tag::Served`, the writer, the three sentences, `signIn` and `signUp`.
+- **WC-36b:** `recover`, `password` and `recoveryCode`.
+- **WC-36c:** `sessions`.
+- **WC-36d:** `sealedTo`, and the sealed form in the tipline sample.
+- **WC-36e:** `canary`.
+- **Later:** a passkey, a one-time code, the comparison of a fingerprint, a public key to give to people, the check of a signed file, "leave for good", and what a site asks for and keeps.
+
+A second person or agent, who did not write the code, reads each slice before its merge.

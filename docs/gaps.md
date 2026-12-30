@@ -6236,27 +6236,44 @@ line (the port, never the token), and stops when chosen again or when the browse
 (the item, the address opened once, the status line, stopping). **Left:** driving it by hand on the laptop (the cloud session has no
 browser), pictures in the edit build, and the "Change this in WebCraft" outline.
 
-### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
+### WC-36: catalogue parts for cryptography and identity · **designed** (2026-12-30, `docs/design.md` §48), the first group in five briefs
 
-From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for
-them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/design.md`.
+From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists. The design settles the five questions that this brief had. `ROADMAP.md` has the parts that come after the
+first group. The five briefs below are in Simplified Technical English. Do them in this order. Each is one pull request, and a second reader examines it before the merge.
 
-**What the design has to settle:**
-1. **Which parts come first.** Start from what `serve` already does and no part shows well: sign-in and sign-up with a local account, the recovery code
-   shown once, the list of sessions, a sealed form (§27), and the canary. Passkeys and fingerprints come after, since they need more.
-2. **What a rating can't say.** The `AS` digits cover use and privacy. Decide how a part says what it protects against, where a person reads that, and
-   what evidence stands behind it. It must not look like a third grade.
-3. **What is hard for whom.** Each part names the WAI-ARIA pattern it follows and is tried against these:
-   - a one-time code in one field, never one box a digit; pasting and the browser's own filling-in always work;
-   - no time limit that can't be extended (WCAG 2.2.1), and no puzzle or memory test to sign in (WCAG 3.3.8);
-   - a fingerprint or recovery code read aloud in groups, copied in one step, and never told apart by colour or shape alone;
-   - an error that says what to do and doesn't clear what was typed.
-4. **Script.** Everything works with none (`S4`, the onion profile), except a passkey, which needs the browser's script interface. Say what stands in
-   for it there.
-5. **What stays the server's.** A part is markup and words. The checks and the cryptography are `serve`'s or a provider's, never in the page.
+**For each brief:** the checks and the cryptography stay in `crates/serve`. The part works with no script and under the onion profile. The entry has `protects`, `doesNotProtect` and `evidence`. `cargo xtask rate <id>`
+makes its record. Kittests operate each new control with the keyboard. No password, code, hash or name goes into a log.
 
-**Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
-of these. **Done when:** the design is merged, with a brief here for each part of the first group.
+#### WC-36a: the served part, sign-in and sign-up
+
+1. **Model:** `Tag::Served { part: ServedPart }` with `signIn` and `signUp`, and the rules of §48.1. A file with one is version 2 or more. `unsealing` counts a part as a form.
+2. **Writer:** `crates/export/src/served.rs` changes data into lines of HTML: sentences, a form with its fields and errors, links, and a code that is shown one time. `fill::PageFill` gets the parts of a page by path.
+3. **Serve:** the plain pages use the writer. A form that comes from a page goes back to that page (§48.2). All errors in one pass, with the name and the code kept (§48.3). An old token gives a new form, not a dead
+   end. `turn_away` and the links go to the site's own page when there is one. On `closed` and `invite` sites, examine the code before the name.
+4. **Catalogue:** `protects`, `doesNotProtect`, `evidence`; the entries `sign-in` and `sign-up`; the fixture server sends the cookie that `serve` sends.
+5. **Editor:** Insert has the parts, the canvas shows an example of the part, and Properties says in words what the part protects.
+
+**Tests:** a hostile name comes back as text only; a password never comes back; a page name that is not a page of the site changes nothing; the page's access rule applies to the answer; the onion profile; an old token.
+
+#### WC-36b: the recovery code
+
+`recover`, `password` and `recoveryCode`. `recoveryCode` asks for the password and then shows a new code one time. A code can be used one time, also when two requests come at the same moment (one `UPDATE` that names the
+old hash). The guess limit of the name applies. **Tests:** two requests at the same time; the old code after a new one; a session that is not a local account.
+
+#### WC-36c: the list of sessions
+
+`sessions`. A form names a session by a value that is not its hash and that is useful only to the same person. One button ends one session, and one ends all others. Dates are in the language and the time zone of the
+site, as days only. **Tests:** a value of a different person's session; the session that asks; a session that ended.
+
+#### WC-36d: the sealed form
+
+`sealedTo { list, fingerprints }`. It reads the state of the list from `sealing.rs` at each request. If no key can be used, it says that the form is closed and that nothing was sent. The export refuses a list that no `Seal`
+node uses. Put it in the tipline sample, in place of the words that say the same thing. **Tests:** two keys, one ended key, no usable key, a key file with a name in it (the name must not be on the page).
+
+#### WC-36e: the canary
+
+`canary`. It reads the state from `canary.rs`: no file, correct and recent, correct and too old, not correct. The words say that the same server makes this statement, and how to examine the file. **Tests:** each state, and the
+days at the limit (`canaryDays`).
 
 ### #85a: island scripts, the setting and the hashes · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
 
