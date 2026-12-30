@@ -23,6 +23,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-area-bar", "egui id"),
     ("webcraft-canvas-toolbar", "egui id"),
     ("webcraft-tour-above", "egui id"),
+    ("webcraft-field-in-view", "egui id"),
+    ("a phone's keyboard covers the field", "why a pass is drawn again, for egui's own log"),
     ("area", "egui id: what a scroll area calls its background"),
     ("what", "a placeholder's name in a sentence"),
     // Pages that show data (WC-28c).

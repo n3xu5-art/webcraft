@@ -186,6 +186,9 @@ With a finger on the canvas, at each window size:
 - **Press the selected element until its name shows above your finger, then drag** to move it. In a drawing, the same action draws a box.
 - **Drag a handle** of the selected element to change its width or its padding.
 
+While you edit a text in a small window, **Done** and **Cancel** are above the page. Done keeps the new words. Cancel puts the old words back. When the
+keyboard of the phone opens, the line that you edit stays in view, and the bar at the bottom goes away until the keyboard closes.
+
 You can do all of this without a press or a drag: Edit has Move Up, Move Down, Move Out and Move In, and Properties has the sizes.
 
 ## Breakpoints

@@ -1167,7 +1167,8 @@ impl App {
         };
         let focus_first = std::mem::take(&mut self.backend.focus_inspector);
         let mut form = Form { texts: &mut self.backend.texts, out: Vec::new(), say: None, go: None, focus_first };
-        ScrollArea::vertical().id_salt("webcraft-backend-inspector").auto_shrink([false, false]).show(ui, |ui| match &pick {
+        ScrollArea::vertical().id_salt("webcraft-backend-inspector").auto_shrink([false, false]).show(ui, |ui| {
+match &pick {
             Pick::Collections => {
                 ui.label(tr("Collections hold rows of fields. Insert adds a collection."));
             }
@@ -1228,6 +1229,8 @@ impl App {
                     node_form(&mut form, ui, &site, flow, node);
                 }
             }
+}
+crate::narrow::keep_field_in_view(ui);
         });
         let (out, say, go) = (form.out, form.say, form.go);
         if let Some(sentence) = say {

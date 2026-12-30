@@ -130,6 +130,8 @@ pub struct App {
     /// The window is a phone's size, so one area shows at a time (`narrow`), and the tab its bar has scrolled to.
     pub(crate) narrow: bool,
     pub(crate) bar_at: Option<(Region, i32)>,
+    /// The height of the window without a phone's keyboard over it (`set_whole_height`).
+    pub(crate) whole_height: Option<f32>,
     /// The narrow layout's bar has the keyboard, and the area that drew in the last frame.
     pub(crate) on_bar: bool,
     pub(crate) drawn: Option<Region>,
@@ -272,6 +274,7 @@ impl App {
             pending_focus: None,
             rects: [egui::Rect::NOTHING; 10],
             narrow: false,
+            whole_height: None,
             bar_at: None,
             on_bar: false,
             drawn: None,
@@ -1299,7 +1302,12 @@ impl App {
         }
         self.keys(&ctx);
 
-        if !self.native_menu {
+        // A phone's keyboard leaves little room, so the bar of areas waits until it closes. On a phone on its side the menus and the status line
+        // wait too.
+        let room = ui.ctx().content_rect().size();
+        let covered = self.narrow && self.keyboard_covers(room);
+        let bars = !(covered && crate::narrow::is_low(room));
+        if !self.native_menu && bars {
             egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
         }
         // The menu choices, run once the bar has closed its menus (a pass after the pick): the keyboard goes back from
@@ -1324,17 +1332,21 @@ impl App {
         if self.simple {
             egui::Panel::top("webcraft-simple").show(ui, |ui| self.simple_line(ui));
         }
-        if self.narrow {
+        if covered {
+            self.on_bar = false;
+        } else if self.narrow {
             egui::Panel::bottom("webcraft-area-bar").show(ui, |ui| self.area_bar(ui));
         }
-        egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
+        if bars {
+            egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
+        }
         if self.narrow {
             self.narrow_area(ui);
         } else {
             (self.on_bar, self.drawn) = (false, None);
             self.wide_areas(ui);
             // Squeezed for one frame in a window that has just become a phone's (`choose_layout`): the sizes come back.
-            self.areas_set |= crate::narrow::is_narrow(ui.ctx().content_rect().size());
+            self.areas_set |= self.has_a_phones_size(ui.ctx().content_rect().size());
         }
         self.image_modal(&ctx);
         self.page_modal(&ctx);

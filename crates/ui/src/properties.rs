@@ -319,6 +319,7 @@ impl App {
                 ui.label(nothing);
                 page_access_group(ui, &page, &mut page_edits);
                 page_code_group(ui, &mut self.props, &page, &mut page_edits);
+                crate::narrow::keep_field_in_view(ui);
             });
             for edit in page_edits {
                 self.run_page_code(edit);
@@ -400,6 +401,7 @@ impl App {
             }
             page_access_group(ui, &page, &mut page_edits);
             page_code_group(ui, state, &page, &mut page_edits);
+            crate::narrow::keep_field_in_view(ui);
         });
         if let Some(width) = width {
             self.canvas.set_width(width);
@@ -1319,6 +1321,7 @@ impl App {
                     }
                 });
             });
+            crate::narrow::keep_field_in_view(ui);
         });
         for edit in edits {
             match edit {

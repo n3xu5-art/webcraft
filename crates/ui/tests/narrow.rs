@@ -314,16 +314,21 @@ fn a_text_open_on_the_page_is_kept_when_another_area_opens() {
     assert!(harness.state().is_edited());
 }
 
-/// Two taps on the title, and "!" at its end.
-fn edit_the_title(harness: &mut Harness<'_, App>) {
-    let title = rect(harness, Role::Heading, TITLE).center();
+/// Two taps, one soon after the other, which open the text there.
+fn two_taps(harness: &mut Harness<'_, App>, pos: Pos2) {
     for _ in 0..2 {
-        touch(harness, TouchPhase::Start, title);
+        touch(harness, TouchPhase::Start, pos);
         frames(harness, 2);
-        touch(harness, TouchPhase::End, title);
+        touch(harness, TouchPhase::End, pos);
         frames(harness, 3);
     }
     harness.run();
+}
+
+/// Two taps on the title, and "!" at its end.
+fn edit_the_title(harness: &mut Harness<'_, App>) {
+    let title = rect(harness, Role::Heading, TITLE).center();
+    two_taps(harness, title);
     assert!(matches!(focused_role(harness), Some((Role::TextInput | Role::MultilineTextInput, _))), "{:?}", focused_role(harness));
     press(harness, Key::End);
     harness.event(Event::Text("!".to_owned()));
@@ -606,4 +611,142 @@ fn a_mouse_moves_the_selected_element_at_once_on_a_phone_sized_window_too() {
     harness.drop_at(to);
     harness.run();
     assert_eq!(harness.state().status(), "Moved.");
+}
+
+// ---------------------------------------------------------------------------------------------
+// A phone's keyboard
+
+/// The keyboard opens over the lower part of the window, or closes: the web build gives the editor the part that shows, and its whole height.
+fn keyboard(harness: &mut Harness<'_, App>, window: Vec2, covered: f32) {
+    harness.state_mut().set_whole_height((covered > 0.0).then_some(window.y));
+    harness.set_size(window - vec2(0.0, covered));
+    harness.run();
+}
+
+fn button(harness: &mut Harness<'_, App>, label: &str) {
+    let at = rect(harness, Role::Button, label).center();
+    tap(harness, at);
+    harness.run();
+}
+
+#[test]
+fn done_keeps_a_text_and_cancel_puts_it_back() {
+    let mut harness = at(PHONE);
+    assert!(!has(&harness, Role::Button, "Done") && has(&harness, Role::Button, "Smallest"));
+    let top = page_top(&harness);
+    edit_the_title(&mut harness);
+    assert!(harness.state().status().contains("Done"), "{}", harness.state().status());
+    assert!(!has(&harness, Role::Button, "Smallest"), "in the place of the toolbar");
+    assert_eq!(page_top(&harness), top, "so the page stays where it was");
+    for label in ["Done", "Cancel"] {
+        let button = rect(&harness, Role::Button, label);
+        assert!(button.height() >= 44.0 && button.width() >= 44.0 && button.bottom() <= top, "{label}: {button:?}");
+    }
+    button(&mut harness, "Cancel");
+    assert_eq!(harness.state().document().revision(), 0);
+    assert_eq!(harness.state().status(), "Editing cancelled; the text is unchanged.");
+    assert!(has(&harness, Role::Button, "Smallest") && !has(&harness, Role::Button, "Cancel"));
+    // The page has the keyboard again, as after Escape.
+    press(&mut harness, Key::Enter);
+    press(&mut harness, Key::End);
+    harness.event(Event::Text("?".to_owned()));
+    harness.run();
+    button(&mut harness, "Done");
+    assert_eq!(title_text(&harness), format!("{TITLE}?"));
+    assert_eq!(harness.state().document().revision(), 1, "one command");
+}
+
+#[test]
+fn the_desktop_layout_has_no_done_or_cancel() {
+    let mut harness = at(vec2(1100.0, 1200.0));
+    edit_the_title(&mut harness);
+    assert!(!has(&harness, Role::Button, "Done") && !has(&harness, Role::Button, "Cancel"));
+    assert_eq!(harness.state().status(), "Editing the text. Enter finishes, Escape cancels.");
+}
+
+#[test]
+fn done_keeps_a_word_the_phone_has_not_finished() {
+    let mut harness = at(PHONE);
+    edit_the_title(&mut harness);
+    harness.event(Event::Ime(egui::ImeEvent::Preedit { text: " toda".to_owned(), active_range_chars: None }));
+    harness.run();
+    button(&mut harness, "Done");
+    assert_eq!(title_text(&harness), format!("{TITLE}! toda"));
+}
+
+/// The part of the window the open area has.
+fn shown(harness: &Harness<'_, App>, area: Region) -> egui::Rect {
+    harness.state().region_rect(area)
+}
+
+#[test]
+fn the_keyboard_opens_and_the_text_on_the_page_stays_in_view() {
+    let mut harness = at(PHONE);
+    // The last text of the page, near the bottom of the window.
+    let last = harness
+        .root()
+        .children_recursive()
+        .filter(|n| matches!(n.accesskit_node().role(), Role::Paragraph | Role::Heading))
+        .map(|n| n.rect())
+        .filter(|r| r.bottom() < shown(&harness, Region::Canvas).bottom())
+        .max_by(|a, b| a.bottom().total_cmp(&b.bottom()))
+        .unwrap();
+    two_taps(&mut harness, last.center());
+    let field = |h: &Harness<'_, App>| h.root().children_recursive().find(|n| n.accesskit_node().is_focused()).map(|n| n.rect()).unwrap();
+    assert!(field(&harness).bottom() > 400.0, "{:?}", field(&harness));
+    keyboard(&mut harness, PHONE, 300.0);
+    // The line with the caret, which is what the browser is told too: without it, it would close the keyboard.
+    let line = harness.output().platform_output.ime.as_ref().unwrap().cursor_rect;
+    let area = shown(&harness, Region::Canvas);
+    assert!(line.height() > 5.0 && line.top() >= area.top() && line.bottom() <= area.bottom(), "{line:?} in {area:?}");
+    assert!(has(&harness, Role::Button, "Done"));
+    assert_eq!(harness.state().document().revision(), 0);
+    keyboard(&mut harness, PHONE, 0.0);
+    button(&mut harness, "Done");
+    assert_eq!(harness.state().status(), "The text is unchanged.");
+}
+
+#[test]
+fn the_keyboard_opens_and_a_field_of_properties_stays_in_view() {
+    let mut harness = at(PHONE);
+    type_a_column(&mut harness);
+    let line = rect(&harness, Role::TextInput, "Columns");
+    // As much as leaves the field just out of view.
+    let covered = (PHONE.y - line.top()).clamp(260.0, 400.0);
+    keyboard(&mut harness, PHONE, covered);
+    assert_eq!(focused_role(&harness), Some((Role::TextInput, "Columns".to_owned())), "it is still typed in");
+    let (line, area) = (rect(&harness, Role::TextInput, "Columns"), shown(&harness, Region::Properties));
+    assert!(line.top() >= area.top() && line.bottom() <= area.bottom(), "{line:?} in {area:?}");
+    assert!(bar(&harness).is_empty(), "the bar of areas waits: there is little room");
+    keyboard(&mut harness, PHONE, 0.0);
+    assert!(!bar(&harness).is_empty());
+}
+
+#[test]
+fn a_phone_on_its_side_gives_the_room_above_the_keyboard_to_the_text() {
+    let side = vec2(844.0, 390.0);
+    let mut harness = at(side);
+    edit_the_title(&mut harness);
+    keyboard(&mut harness, side, 200.0);
+    let (line, area) = (harness.output().platform_output.ime.as_ref().unwrap().cursor_rect, shown(&harness, Region::Canvas));
+    assert!(area.contains_rect(line), "{line:?} in {area:?}");
+    assert!(area.height() > 130.0, "{area:?}");
+    button(&mut harness, "Done");
+    keyboard(&mut harness, side, 0.0);
+    assert!(!bar(&harness).is_empty() && has(&harness, Role::MenuItem, "Edit"));
+    assert_eq!(title_text(&harness), format!("{TITLE}!"));
+}
+
+#[test]
+fn a_tablet_keeps_its_layout_when_its_keyboard_opens() {
+    let tablet = vec2(1024.0, 768.0);
+    let mut harness = at(tablet);
+    let open = areas(&harness);
+    keyboard(&mut harness, tablet, 400.0);
+    assert_eq!(areas(&harness), open);
+    assert!(bar(&harness).is_empty());
+    // A window that is that low has no keyboard over it.
+    harness.state_mut().set_whole_height(None);
+    harness.run();
+    assert_eq!(areas(&harness).len(), 1);
 }

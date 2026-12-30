@@ -14,6 +14,8 @@ mod browser;
 #[cfg(any(target_arch = "wasm32", test))]
 mod files;
 #[cfg(any(target_arch = "wasm32", test))]
+mod keyboard;
+#[cfg(any(target_arch = "wasm32", test))]
 mod prefs;
 #[cfg(any(target_arch = "wasm32", test))]
 mod repaint;

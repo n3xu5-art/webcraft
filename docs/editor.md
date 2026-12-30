@@ -266,7 +266,7 @@ recorded in `docs/feature-names.md` in the brief that first shows it.
 
 ## 13. A phone, and a finger (WC-18b)
 
-**State:** designed 2026-12-30; WC-18b1 is built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
+**State:** designed 2026-12-30; WC-18b1 and WC-18b2 are built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
 `docs/gaps.md`. Nova is not available for each choice, so this section gives the default for each one. §13.9 lists the choices that Nova
 may want to change.
 
@@ -356,10 +356,17 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
 
 - The text editor on the canvas (WC-23a) is a text field of egui, so the browser opens the phone keyboard for it. Enter on that keyboard completes
   the edit.
-- A phone keyboard has no Escape key. Thus the narrow layout shows **Done** and **Cancel** above the page while a text is open.
-- The phone keyboard covers about half of the screen. The line that the person edits must scroll to the part that stays visible. On Android the
-  page can become smaller (`interactive-widget=resizes-content`). On an iPhone the app must read `visualViewport`. A tablet that becomes less
-  than 480 points high because of its keyboard must keep its layout, so the height limit of §13.1 uses the size without the keyboard.
+- A phone keyboard has no Escape key. Thus the narrow layout shows **Done** and **Cancel** above the page while a text is open. They are in the
+  place of the toolbar of the canvas, so the page does not move.
+- The phone keyboard covers about half of the screen. The browser tells only its `visualViewport`, on Android and on an iPhone. The page of the web
+  build (`apps/webcraft-web/src/keyboard.rs`) gives the canvas the part that stays visible. The editor then has a lower window, and it scrolls the
+  line with the caret into view, on the canvas and in Properties. `interactive-widget` is not necessary, because the default of Android is the same
+  as the iPhone.
+- The line must be in view before the frame shows. If not, egui tells the browser that no text is edited, and the browser closes the keyboard.
+- A tablet that becomes less than 480 points high because of its keyboard keeps its layout: the height limit of §13.1 uses the size without the
+  keyboard (`App::set_whole_height`).
+- While the keyboard is open on a phone, the area bar does not show, because there is little room. It comes back when the keyboard closes.
+  If less than 240 points stay above the keyboard (a phone on its side), the menus and the status line do not show too.
 - Autocorrect of the phone must work in the field, and the editor must keep the text that is in composition.
 
 ### 13.5 Size of the touch targets

@@ -31,9 +31,12 @@ pub(crate) struct Editing {
     /// Where the text was last drawn, in page CSS px (x, y, width, height): kept for when the
     /// text is empty and the preview places none.
     area: Option<[f64; 4]>,
+    /// The button of the narrow layout that was pressed.
+    pressed: Option<End>,
 }
 
 /// What the person finished doing.
+#[derive(Clone, Copy)]
 enum End {
     Commit,
     Cancel,
@@ -69,9 +72,15 @@ impl App {
             return;
         }
         let Some(text) = self.doc.open_page().and_then(|page| element_at(&page.body, &path)).and_then(|el| el.text.clone()) else { return };
-        self.status = tr("Editing the text. Enter finishes, Escape cancels.").to_owned();
+        self.status = if self.narrow {
+            // A phone's keyboard has no Escape.
+            tr("Editing the text. Done keeps it, Cancel doesn't.")
+        } else {
+            tr("Editing the text. Enter finishes, Escape cancels.")
+        }
+        .to_owned();
         self.canvas.edit_laid = None;
-        self.canvas.editing = Some(Editing { path, original: text.clone(), text, frames: 0, laid_for: String::new(), area: None });
+        self.canvas.editing = Some(Editing { path, original: text.clone(), text, frames: 0, laid_for: String::new(), area: None, pressed: None });
     }
 
     /// Lays the page out again with the text as typed, when it changed; drops the editor if the
@@ -106,6 +115,20 @@ impl App {
         if let Some(editing) = self.canvas.editing.as_mut() {
             editing.laid_for = editing.text.clone();
         }
+    }
+
+    /// Done and Cancel, for the narrow layout, where the keyboard may be a phone's: it stands where the canvas's toolbar does. It is drawn
+    /// before the editor, which would take a press outside it for the end of the edit.
+    pub(super) fn finish_row(&mut self, ui: &mut Ui) {
+        let Some(editing) = self.canvas.editing.as_mut() else { return };
+        ui.horizontal(|ui| {
+            if ui.button(tr("Done")).tip(tr("Keeps the new words.")).clicked() {
+                editing.pressed = Some(End::Commit);
+            }
+            if ui.button(tr("Cancel")).tip(tr("Puts the old words back.")).clicked() {
+                editing.pressed = Some(End::Cancel);
+            }
+        });
     }
 
     /// Draws the editor over the page (`page` is laid out with the text as typed), takes its keys,
@@ -168,6 +191,8 @@ impl App {
 
         let end = if cancel {
             Some(End::Cancel)
+        } else if editing.pressed.is_some() {
+            editing.pressed
         } else if enter || (editing.frames > 0 && !response.has_focus()) {
             Some(End::Commit)
         } else {

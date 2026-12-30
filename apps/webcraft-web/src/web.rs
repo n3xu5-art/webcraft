@@ -9,6 +9,7 @@ use webcraft_ui::{App, Prefs};
 
 use crate::browser::Browser;
 use crate::files::{Shared, WebFiles, max_site_bytes};
+use crate::keyboard::Keyboard;
 use crate::prefs::{Blocked, Local, Storage, WebStore};
 
 const CANVAS_ID: &str = "webcraft_canvas";
@@ -78,7 +79,8 @@ pub fn start() {
                         // The editor is listening: the host may send a site now. It reads bytes, not a `File`.
                         let _ = host.post_ready(env!("CARGO_PKG_VERSION"), false);
                     }
-                    Ok(Box::new(Shell { app, state, host: shell_host, prefs }))
+                    let keyboard = Keyboard::watch(cc.egui_ctx.clone());
+                    Ok(Box::new(Shell { app, state, host: shell_host, prefs, keyboard }))
                 }),
             )
             .await;
@@ -124,6 +126,7 @@ struct Shell {
     state: Shared,
     host: Option<Rc<Host>>,
     prefs: WebStore<Prefs, Box<dyn Storage>>,
+    keyboard: Keyboard,
 }
 
 impl Shell {
@@ -176,6 +179,7 @@ impl eframe::App for Shell {
         if let Some(name) = open {
             self.app.open_file(Path::new(&name));
         }
+        self.app.set_whole_height(self.keyboard.whole_height().map(|height| height / ui.ctx().zoom_factor()));
         self.app.ui(ui);
         let ctx = ui.ctx().clone();
         // Gap 5: a frame that handled typing is followed by one more, so the result shows without waiting for another event.

@@ -4514,11 +4514,20 @@ two taps, and all of the areas. **Not tried:** a real phone, and a phone keyboar
 **Left:** a drop-down and a menu row are 30 points high (WC-18b3). A long touch near the edge of the page does not scroll it (WC-18b4). The rows in dialogs are
 low (WC-18b3). The two panes of the Code area stand side by side, which is narrow on a phone (WC-18b3).
 
-### WC-18b2: text with the phone keyboard · C · brief (2026-12-30) · after WC-18b1
+### WC-18b2: text with the phone keyboard · C · **done** (2026-12-30)
 `docs/editor.md` §13.4. Done and Cancel above the page while a text is open on the canvas; the edited line scrolls to the visible part;
 the web build knows the height of the phone keyboard (`visualViewport`, and `interactive-widget` in `index.html`) and the height limit of the narrow
 layout does not use it. **Tests:** kittests for Done, Cancel and the scroll position with a height that becomes smaller. A browser without a phone
 keyboard cannot prove this part, so it also needs a try on a real Android phone and a real iPhone, or the PR says that nobody did it.
+
+**What was changed (WC-18b2):** Done and Cancel stand in the place of the toolbar of the canvas while a text is open. They are drawn before the text
+field, because the field ends the edit when a person presses a different control. `keep_field_in_view` in `narrow.rs` scrolls the line with the caret into view when the
+room becomes smaller, on the canvas, in Properties and in the inspector of the Backend area. `apps/webcraft-web/src/keyboard.rs` reads
+`visualViewport`, gives the page the visible part and tells the editor the height without the keyboard, so a tablet keeps its layout. The area bar does not show
+while the keyboard is open on a phone. Tests: `crates/ui/tests/narrow.rs` and `keyboard.rs`.
+**Seen in a browser** (Chromium with touch, and a `visualViewport` that a script makes smaller). **Not tried:** a real phone. These points need one: does the keyboard of an iPhone open at the
+second tap, or only at a third one; does autocorrect change the correct word; does the page stay in place when Safari moves it.
+**Left:** the fields in dialogs (WC-18b3). A page that shows the editor in a frame must make the frame smaller itself, because a frame does not hear of the keyboard.
 
 ### WC-18b3: dialogs and menus on a phone · C · brief (2026-12-30) · after WC-18b1
 `docs/editor.md` §13.2 and §13.5. Each dialog fits in 320 by 568 points: its contents scroll, its fields are not wider than the window, and its buttons
