@@ -74,13 +74,15 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         .map(|n| n.accesskit_node().label().unwrap_or_default())
         .filter(|label| label.contains(" \u{2014} AS") && !label.starts_with("YouTube video"))
         .collect();
-    assert_eq!(rows.len(), 5, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
+    assert_eq!(rows.len(), 7, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
     for (row, name, code) in [
         (&rows[0], "Audio playlist", "AS54"),
         (&rows[1], "Card", "AS54"),
         (&rows[2], "Contact form", "AS54"),
         (&rows[3], "Navigation bar", "AS54"),
         (&rows[4], "Questions", "AS54"),
+        (&rows[5], "Sign in", "AS52-D"),
+        (&rows[6], "Make an account", "AS52-D"),
     ] {
         assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
     }
@@ -112,7 +114,7 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::End);
     press(&mut harness, Key::Enter);
-    assert_eq!(selected(&harness).entry.as_ref().map(|e| e.id.as_str()), Some("questions"));
+    assert_eq!(selected(&harness).entry.as_ref().map(|e| e.id.as_str()), Some("sign-up"));
     // Home and the first row: the audio playlist, a numbered list of three players of the site's own files.
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::End);
@@ -175,6 +177,9 @@ fn properties_shows_the_rating_kept_for_a_word_and_changed_for_a_padding() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::End);
+    // Above the two that a server draws.
+    press(&mut harness, Key::ArrowUp);
+    press(&mut harness, Key::ArrowUp);
     press(&mut harness, Key::Enter);
     let path = harness.state().document().selection().cloned().expect("selected");
     harness.run();
@@ -217,6 +222,9 @@ fn problems_says_how_the_site_rates_and_what_sets_each_digit() {
     assert!(says(&harness, "This site rates AS54 because of "), "{}", tree_text(&harness));
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::End);
+    // Above the two that a server draws.
+    press(&mut harness, Key::ArrowUp);
+    press(&mut harness, Key::ArrowUp);
     press(&mut harness, Key::Enter);
     // The widget rates as the heading does, AS54, so the line still names the first part at that level.
     assert!(says(&harness, "This site rates AS54 because of "), "{}", tree_text(&harness));

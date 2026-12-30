@@ -28,6 +28,7 @@ use crate::canary::Clock;
 use crate::canary::{Canary, Which};
 use crate::files::Files;
 use crate::flow::{Answer, Here, Message, Run, Stop};
+use crate::parts::Visit;
 use crate::pictures::{self, Pictures, Wrong};
 use crate::rate::{Limiter, Peer};
 use crate::status::{STATUS_PATH, Status};
@@ -579,7 +580,7 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
         if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == slug)) {
             match auth.gate(st, headers, &page.access).await {
                 Gate::Open(_) => {}
-                refused => return auth::turn_away(&refused, false, path),
+                refused => return auth::turn_away(st, &refused, false, path),
             }
         }
         return crate::render::feed(st, &slug, *method == Method::HEAD).await;
@@ -592,11 +593,13 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
                 Gate::Open(person) => who = person,
                 refused => {
                     st.status.page(&target.slug).inspect(|c| c.refused());
-                    return auth::turn_away(&refused, false, path);
+                    return auth::turn_away(st, &refused, false, path);
                 }
             }
         }
-        return crate::render::page(st, &target, query, &BTreeMap::new(), who.as_ref(), *method == Method::HEAD).await;
+        let next = form_urlencoded::parse(query.unwrap_or_default().as_bytes()).take(MAX_PAIRS).find(|(k, _)| k == "next").map(|(_, v)| v);
+        let visit = Visit { headers, next: auth::safe_next(next.as_deref(), &st.limits), said: None };
+        return crate::render::page(st, &target, query, &BTreeMap::new(), who.as_ref(), &visit, *method == Method::HEAD).await;
     }
     // A file of `media/` that only a podcast's episode names (#203h): sent while a row names it, and nothing else of the folder.
     if st.data.any()
@@ -617,7 +620,7 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r
         }
-        refused => auth::turn_away(&refused, false, path),
+        refused => auth::turn_away(st, &refused, false, path),
     }
 }
 
@@ -808,7 +811,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             refused => {
                 counters.inspect(|c| c.refused());
                 // A form can't be sent again after signing in, so it comes back to the site's front page, not to the form's address.
-                return auth::turn_away(&refused, json, "/");
+                return auth::turn_away(st, &refused, json, "/");
             }
         }
     }
@@ -853,10 +856,10 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             {
                 match auth.gate(st, &headers, access).await {
                     Gate::Open(person) => who = person,
-                    refused => return auth::turn_away(&refused, json, "/"),
+                    refused => return auth::turn_away(st, &refused, json, "/"),
                 }
             }
-            answer(st, flow, done.answer, who.as_ref()).await
+            answer(st, flow, done.answer, who.as_ref(), &headers).await
         }
         Err(Stop::Refused(r)) => refused(json, &r),
         Err(Stop::NotFound) => {
@@ -917,11 +920,12 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
 }
 
-async fn answer(st: &AppState, flow: &Flow, answer: Answer, who: Option<&crate::people::Person>) -> Response {
+async fn answer(st: &AppState, flow: &Flow, answer: Answer, who: Option<&crate::people::Person>, headers: &HeaderMap) -> Response {
     let mut r = match answer {
         // A page that shows data is drawn with what the flow gave it (WC-28b); any other is the page as exported.
         Answer::Page { page, values } if st.data.has(&page) => {
-            return crate::render::page(st, &crate::render::Target { slug: page, id: None }, None, &values, who, false).await;
+            let visit = Visit { headers, next: "/".to_owned(), said: None };
+            return crate::render::page(st, &crate::render::Target { slug: page, id: None }, None, &values, who, &visit, false).await;
         }
         Answer::Page { page: slug, .. } => match st.files.page(&slug).and_then(|f| f.bytes().map(|b| (f.content_type, b))) {
             Some((content_type, bytes)) => respond(StatusCode::OK, content_type, Body::from(bytes.clone())),

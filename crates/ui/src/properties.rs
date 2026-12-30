@@ -1068,6 +1068,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 | Tag::Hole { .. }
                 | Tag::Total { .. }
                 | Tag::MonthGrid { .. }
+                | Tag::Served { .. }
         ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -1124,6 +1125,12 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 form_fields::fields(ui, state, facts, edits)
             }
             Tag::Hole { .. } | Tag::Total { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. } => data_fields::fields(ui, state, facts, edits),
+            Tag::Served { part } => {
+                ui.label(tr("The server draws this part. Its fields and its words are fixed, so what a person types there goes nowhere else."));
+                for line in webcraft_catalogue::get(part.id()).map(|i| webcraft_catalogue::words::protection_lines(&i.entry)).unwrap_or_default() {
+                    ui.label(line);
+                }
+            }
             Tag::Th { scope } => {
                 let heads = [tr("A column"), tr("A row")];
                 let selected = usize::from(*scope == Scope::Row);

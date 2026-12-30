@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Length, Mode, Page, ReviewMark, Site, Tag, Theme, contrast};
+use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Length, Mode, Page, ReviewMark, ServedPart, Site, Tag, Theme, contrast};
 use webcraft_style::{default_font_size, default_weight};
 
 use crate::MAX_DEPTH;
@@ -94,6 +94,8 @@ pub enum Problem {
     /// A Sign out button on a site with no way to sign in. Export refuses the site until a provider is added; while editing it
     /// is only reported, so the button and the provider can be made in either order.
     SignOutNoProvider { page: String, path: Vec<usize> },
+    /// A part that `serve` draws (WC-36) and that the site gives nothing to do, reported for the same reason.
+    ServedIdle { page: String, path: Vec<usize>, part: ServedPart },
     /// A local file a page (or the site's fonts) names can't be published with the site: it isn't in the site's folder, it
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
@@ -161,6 +163,7 @@ macro_rules! place_of {
             | Problem::FormNoSubmit { page, path }
             | Problem::FormFlow { page, path, .. }
             | Problem::SignOutNoProvider { page, path }
+            | Problem::ServedIdle { page, path, .. }
             | Problem::TooWide { page, path, .. }
             | Problem::LowContrast { page, path, .. } => (page.as_str(), Some(path)),
             Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => {
@@ -209,6 +212,7 @@ impl Problem {
             | Problem::FormNoSubmit { .. }
             | Problem::FormFlow { .. }
             | Problem::SignOutNoProvider { .. }
+            | Problem::ServedIdle { .. }
             | Problem::MessageNotTaken { .. }
             | Problem::Profile { .. }
             | Problem::FileUnusable { .. }
@@ -350,6 +354,7 @@ impl std::fmt::Display for Problem {
                 )
             }
             Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
+            Problem::ServedIdle { page, part, .. } => write!(f, "page {page:?} has {}", part.needs()),
             Problem::DataPage { page } => write!(f, "{}", crate::targets::DataPage { page: page.clone() }),
             Problem::TooManyIslandScripts { page, count } => write!(
                 f,
@@ -765,6 +770,9 @@ impl<'a> Walk<'a> {
                     at.push(i);
                     self.found.push(Problem::EmptySlide { page: self.page.to_owned(), path: at });
                 }
+            }
+            Tag::Served { part } if !part.works_on(self.site) => {
+                self.found.push(Problem::ServedIdle { page: self.page.to_owned(), path: path.clone(), part: *part });
             }
             Tag::SignOut if self.site.backend.auth.is_empty() => {
                 self.found.push(Problem::SignOutNoProvider { page: self.page.to_owned(), path: path.clone() });

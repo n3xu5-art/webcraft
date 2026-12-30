@@ -39,6 +39,9 @@ struct WidgetOut {
     meaning: String,
     /// Who gets to see a visitor's data because of it.
     visitors_data: &'static str,
+    /// What a part that holds a secret protects, what it doesn't, and what stands behind that.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    protection: Vec<String>,
     /// The day it was rated; `None` when it hasn't been.
     rated: Option<String>,
 }
@@ -126,6 +129,7 @@ impl App {
                 code: w.rating().to_string(),
                 meaning: webcraft_catalogue::words::meaning(&w.rating()),
                 visitors_data: webcraft_catalogue::words::sees_words(w.sees()),
+                protection: webcraft_catalogue::words::protection_lines(&w.entry),
                 rated: w.record.as_ref().map(|r| r.date.clone()),
             })
             .collect();

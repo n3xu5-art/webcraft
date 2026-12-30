@@ -439,7 +439,8 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
             name: crate::layers::called(element).to_owned(),
             node: node_of(own, kind).filter(|_| !again),
             again,
-            example: !again && matches!(own.tag, Tag::Hole { .. } | Tag::Total { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. }),
+            example: !again
+                && matches!(own.tag, Tag::Hole { .. } | Tag::Total { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::Served { .. }),
             free: element.layout == Layout::Free,
             drawn: element.drawn.clone(),
             color: *from,

@@ -199,13 +199,16 @@ fn escaped(f: &Facts<'_>) -> Outcome {
     let mut raw = Vec::new();
     let mut refused = Vec::new();
     let mut files_seen = 0usize;
+    let mut filled = 0usize;
     for export in f.exports {
         match &export.files {
             Err(why) => refused.push(format!("{}: {why}", export.target)),
             Ok(files) => {
                 for file in files {
                     files_seen += 1;
-                    if file.contents.contains("<webcraft-hostile") || html::scan(&file.contents).hostile_elements > 0 {
+                    let scan = html::scan(&file.contents);
+                    filled += scan.filled_passwords;
+                    if file.contents.contains("<webcraft-hostile") || scan.hostile_elements > 0 {
                         raw.push(format!("{}/{}", export.target, file.path));
                     }
                 }
@@ -215,13 +218,20 @@ fn escaped(f: &Facts<'_>) -> Outcome {
     if !raw.is_empty() {
         return no(format!("hostile text came out unescaped in {}", some(&raw)));
     }
+    if filled > 0 {
+        return no(format!("{filled} password field(s) came back filled in, and a password must never be written into a page"));
+    }
     if f.exports.is_empty() {
         return unsure("no target was exported");
     }
     if files_seen == 0 {
         return unsure(format!("export refused every target, so nothing was read: {}", some(&refused)));
     }
-    let fields: usize = f.files.iter().filter(|p| p.path.ends_with(".html")).map(|p| html::scan(&p.contents).reader_fields).sum();
+    let (mut fields, mut passwords) = (0usize, 0usize);
+    for scan in f.files.iter().filter(|p| p.path.ends_with(".html")).map(|p| html::scan(&p.contents)) {
+        fields += scan.reader_fields;
+        passwords += scan.password_fields;
+    }
     // Each field's text has to be there, escaped, or its absence would pass for safety.
     let came_back: usize = f
         .exports
@@ -234,8 +244,12 @@ fn escaped(f: &Facts<'_>) -> Outcome {
     if came_back < fields {
         return unsure(format!("the page has {fields} field(s) a reader types into, and what was sent in them came back {came_back} time(s)"));
     }
-    let typed = if fields == 0 {
+    let typed = if fields + passwords == 0 {
         "the entry has no field a reader types into".to_owned()
+    } else if passwords > 0 {
+        format!(
+            "and so did the same text sent in {fields} field(s) a reader types into, in the page webcraft-cli serve answers with, where the {passwords} password field(s) came back empty"
+        )
     } else {
         format!("and so did the same text sent in {fields} field(s) a reader types into, in the page webcraft-cli serve answers with")
     };

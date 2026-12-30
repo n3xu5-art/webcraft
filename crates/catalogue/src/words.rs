@@ -7,9 +7,9 @@
 //! is never shown without its words, and never by colour alone.
 
 use chrono::NaiveDate;
-use webcraft_model::{Site, Tag};
+use webcraft_model::{ServedPart, Site, Tag, served_parts};
 
-use crate::{Axis, Basis, Check, ElementRating, Item, Kind, Part, PartKind, Rating, Seen, Sees, SiteRating, Verdict, get};
+use crate::{Axis, Basis, Check, ElementRating, Entry, Item, Kind, Part, PartKind, Rating, Seen, Sees, SiteRating, Verdict, get};
 
 /// Marks `english` as text a person reads and returns it unchanged: the same marking as the editor's `tr`, so that a
 /// translation can map both in one place.
@@ -187,10 +187,35 @@ pub fn details_header(item: &Item) -> Vec<String> {
         }
         None => lines.push(tr("It hasn't been rated yet.").to_owned()),
     }
+    lines.extend(protection_lines(&item.entry));
     for letter in rating.letters.each() {
         lines.push(format!("{letter}: {}", letter_clause(letter)));
     }
     lines
+}
+
+/// The protection of each part of `site` that has one, its name first, once each.
+pub fn site_protection(site: &Site) -> Vec<String> {
+    let mut parts: Vec<ServedPart> = site.pages.iter().flat_map(served_parts).map(|(_, part)| part).collect();
+    parts.sort();
+    parts.dedup();
+    let entries = parts.into_iter().filter_map(|part| get(part.id()));
+    entries.flat_map(|item| protection_lines(&item.entry).into_iter().map(|line| format!("{}: {line}", item.entry.name))).collect()
+}
+
+/// What a part protects, what it doesn't and what stands behind that, a line each; none for an entry with nothing to protect.
+pub fn protection_lines(entry: &Entry) -> Vec<String> {
+    let Some(p) = &entry.protection else { return Vec::new() };
+    vec![
+        format!("{} {}", tr("Protects:"), p.protects),
+        format!("{} {}", tr("Doesn't protect:"), p.does_not_protect),
+        format!(
+            "{} {}. {}",
+            tr("What stands behind this: tests that run at every change, and a reading of the code by someone who hadn't written it, on"),
+            p.evidence.reviewed,
+            tr("No expert from outside has checked it.")
+        ),
+    ]
 }
 
 /// Every check of a widget's record, grouped by axis and level (the record's order), as rows.
@@ -249,6 +274,8 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => tr("video file"),
         Tag::Carousel => tr("carousel"),
         Tag::MonthGrid { .. } => tr("month grid"),
+        Tag::Served { part: ServedPart::SignIn } => tr("sign-in part"),
+        Tag::Served { part: ServedPart::SignUp } => tr("sign-up part"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
         Tag::Total { .. } => tr("total"),

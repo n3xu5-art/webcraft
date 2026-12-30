@@ -219,6 +219,8 @@ pub enum Data {
     Repeat,
     /// A month grid (#206f): the element is replaced by the table its path is given (see [`crate::fill::PageFill::grids`]).
     MonthGrid,
+    /// A part that `serve` draws (WC-36): the element holds the lines its path is given (see [`crate::fill::PageFill::served`]).
+    Served,
     /// An attribute of the element holds a value.
     Attr(Box<AttrHole>),
     /// A text area starts with the value of this name.

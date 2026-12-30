@@ -11,7 +11,7 @@ use crate::script::Steps;
 /// The most bytes read from any file of an entry.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
-pub use webcraft_catalogue::{Entry, EntryError, Kind, Origin, Store, element_id, id_ok, read_fragment};
+pub use webcraft_catalogue::{Entry, EntryError, Evidence, Kind, Origin, Protection, Store, element_id, id_ok, read_fragment};
 
 /// An entry read from its folder.
 #[derive(Clone, Debug)]

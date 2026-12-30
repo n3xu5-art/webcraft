@@ -25,7 +25,7 @@ use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{
-    ASKING, Element, Field, FieldKind, FilterBy, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag,
+    ASKING, Element, Field, FieldKind, FilterBy, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, ServedPart, Site, Tag,
     collections_shown, followed, hole_in, page_has_data,
 };
 
@@ -34,6 +34,7 @@ use crate::app::{AppState, error, respond};
 use crate::files::Files;
 use crate::flow::literal;
 use crate::months::Months as SiteMonths;
+use crate::parts::{self, Places, Visit};
 use crate::people::Person;
 use crate::store::{Db, DbFault, Match, RowQuery};
 use crate::value::Value;
@@ -104,6 +105,8 @@ struct Plan {
     totals: Vec<Total>,
     /// The inputs it is searched by (WC-38f).
     searches: Vec<String>,
+    /// The parts `serve` draws on it (WC-36), and where.
+    parts: Vec<(Vec<usize>, ServedPart)>,
 }
 
 /// What a path asks for.
@@ -123,6 +126,8 @@ pub struct DataPages {
     /// The operator's own limit on the rows one repeat or month grid reads for a request (`pages.rows` in `limits.toml`); `None`, the default, is no
     /// limit but the machine's.
     max_rows: Option<u32>,
+    /// The site's own pages for signing in and the like.
+    pub places: Places,
 }
 
 /// Every element of a page with its path, in document order, with an explicit stack.
@@ -203,11 +208,14 @@ impl DataPages {
                 }
             }
             let searches = webcraft_model::search_inputs(page).into_iter().map(str::to_owned).collect();
-            plans.insert(page.slug.clone(), Plan { index, repeats, grid, follows, choices, totals, searches });
+            plans.insert(
+                page.slug.clone(),
+                Plan { index, repeats, grid, follows, choices, totals, searches, parts: webcraft_model::served_parts(page) },
+            );
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_served(site).map_err(|e| ServeError::new(e.to_string()))?) };
         let months = SiteMonths::new(site).map_err(ServeError::new)?;
-        Ok(Self { ir, plans, months, max_rows: None })
+        Ok(Self { ir, plans, months, max_rows: None, places: Places::new(site) })
     }
 
     /// The day it is at `unix`, in the site's time zone.
@@ -644,13 +652,14 @@ pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
 
 /// The answer for the page `slug`, filled: the id of its row when it is an item page, the request's query for the cursors, and the values
 /// a flow's answer gave its inputs. The caller has judged who may see the page, and says who is asking (`who`) when someone is
-/// signed in. `head` leaves the body out.
+/// signed in. `visit` is what the parts that `serve` draws need, and `head` leaves the body out.
 pub async fn page(
     st: &AppState,
     target: &Target,
     query: Option<&str>,
     values: &BTreeMap<String, Value>,
     who: Option<&Person>,
+    visit: &Visit<'_>,
     head: bool,
 ) -> Response {
     let slug = target.slug.as_str();
@@ -665,7 +674,7 @@ pub async fn page(
         st.log(&format!("page {slug}: refused: {why}"));
         return sorry();
     }
-    let gathered = match tokio::time::timeout(READ_TIME, gather(st, plan, page, target.id.as_deref(), query, values, who)).await {
+    let mut gathered = match tokio::time::timeout(READ_TIME, gather(st, plan, page, target.id.as_deref(), query, values, who)).await {
         Ok(Ok(fill)) => fill,
         Ok(Err(Fault::NotFound)) => return crate::app::not_found(),
         Ok(Err(Fault::Busy)) | Err(_) => {
@@ -679,6 +688,7 @@ pub async fn page(
             return sorry();
         }
     };
+    let cookie = if plan.parts.is_empty() { None } else { parts::show(st, slug, &plan.parts, visit, &mut gathered).await };
     let judge = SiteJudge { files: &st.files, most_bytes: crate::Limits::count(st.limits.page_bytes) };
     let filled = match fill::render_filled(ir, plan.index, &gathered, &judge) {
         Some(Ok(f)) => f,
@@ -696,7 +706,10 @@ pub async fn page(
     counters.inspect(|c| c.rendered());
     let len = filled.html.len();
     let body = if head { Body::empty() } else { Body::from(filled.html.into_bytes()) };
-    let mut r = respond(StatusCode::OK, "text/html; charset=utf-8", body);
+    let mut r = respond(visit.said.map_or(StatusCode::OK, |s| s.status), "text/html; charset=utf-8", body);
+    if let Some(cookie) = cookie {
+        r.headers_mut().append(header::SET_COOKIE, cookie);
+    }
     if head && let Ok(len) = HeaderValue::try_from(len.to_string()) {
         r.headers_mut().insert(header::CONTENT_LENGTH, len);
     }

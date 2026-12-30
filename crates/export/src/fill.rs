@@ -133,6 +133,8 @@ pub struct PageFill {
     pub repeats: BTreeMap<Vec<usize>, Rows>,
     /// The month grid of the page (#206f), by its path. A grid with no entry draws nothing.
     pub grids: BTreeMap<Vec<usize>, Grid>,
+    /// What each part that `serve` draws shows (WC-36), by its path. A part with no entry draws nothing.
+    pub served: BTreeMap<Vec<usize>, Vec<crate::served::Block>>,
     /// The rows each choice list offers (WC-38d), by its path: each row's id and its words, in order.
     pub options: BTreeMap<Vec<usize>, Vec<(String, String)>>,
     /// The number each total comes to (WC-38e), as text, by its path.

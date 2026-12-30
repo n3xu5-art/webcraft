@@ -205,9 +205,12 @@ pub fn hole_of_src(src: &str) -> Option<&str> {
 /// Whether the element is itself a hole, a repeat, or has a hole in its address or source: what makes a page need `serve`.
 fn is_data_element(el: &Element) -> bool {
     match &el.tag {
-        Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::Total { .. } | Tag::A { href: Href::Row { .. } } | Tag::Select { rows: Some(_), .. } => {
-            true
-        }
+        Tag::Repeat { .. }
+        | Tag::MonthGrid { .. }
+        | Tag::Total { .. }
+        | Tag::Served { .. }
+        | Tag::A { href: Href::Row { .. } }
+        | Tag::Select { rows: Some(_), .. } => true,
         _ => hole_in(el).is_some(),
     }
 }

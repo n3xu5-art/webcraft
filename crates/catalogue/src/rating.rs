@@ -168,6 +168,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::NotLaidOut { .. }
         | Problem::FormFlow { .. }
         | Problem::SignOutNoProvider { .. }
+        | Problem::ServedIdle { .. }
         | Problem::MessageNotTaken { .. }
         | Problem::DataPage { .. }
         | Problem::TooManyIslandScripts { .. }

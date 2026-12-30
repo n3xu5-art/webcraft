@@ -7,7 +7,7 @@ use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
 use webcraft_export::{FileFault, MarkKind, Problem};
 use webcraft_import::ImportReport;
-use webcraft_model::{Mode, Site};
+use webcraft_model::{Mode, ServedPart, Site};
 
 use crate::App;
 use crate::canvas;
@@ -170,6 +170,15 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         ),
         Problem::SignOutNoProvider { .. } => {
             format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
+        }
+        Problem::ServedIdle { part, .. } => {
+            let why = match part {
+                ServedPart::SignIn => tr("a sign-in part, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"),
+                ServedPart::SignUp => tr(
+                    "a sign-up part, and the site keeps no accounts of its own: add accounts on this site in Backend \u{203a} Sign-in before publishing",
+                ),
+            };
+            format!("{title}: {why}")
         }
         Problem::MessageNotTaken { flow, node, message } => tf(
             "The node {node} of the flow {flow} sends the message {message}, which no flow takes. Make a flow triggered by that message in Backend before publishing.",

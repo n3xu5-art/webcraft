@@ -201,7 +201,7 @@ pub fn sealing_ok(site: &Site) -> Result<(), BackendError> {
 
 /// What a change from `before` to `after` alters of what a visitor of a site that seals relies on, as a sentence, or `None` for nothing. For a change
 /// an agent asks for. On a site that seals anything, these are the designer's, and stay exactly as they are:
-/// - **every form:** its controls, its words, where it sends and which versions show it. One more form, or one fewer, is a change;
+/// - **every form, and every part that `serve` draws:** its controls, its words, where it sends and which versions show it. One more form, or one fewer, is a change;
 /// - **who may open a form's page:** one that asks for signing in tells the server who writes;
 /// - **code:** an HTML island or a page's code can hold a form or send one elsewhere, so none is added or changed, none is moved to a form's page,
 ///   and scripts that are blocked stay blocked. Code may be taken away;
@@ -306,7 +306,8 @@ impl<'a> Relied<'a> {
             let mut todo: Vec<&Element> = page.body.iter().collect();
             while let Some(el) = todo.pop() {
                 match &el.tag {
-                    Tag::Form { .. } => forms.push(essence(el)),
+                    // A part that serve draws sends a form too, or says what is sealed.
+                    Tag::Form { .. } | Tag::Served { .. } => forms.push(essence(el)),
                     Tag::Island { source, .. } => code.push(source),
                     _ => {}
                 }

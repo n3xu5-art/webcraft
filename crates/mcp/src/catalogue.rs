@@ -37,6 +37,22 @@ pub fn catalogue_entry_schema() -> Value {
             "stores": array(def("store"), "What it keeps on the reader's device: each key, and the values it may hold."),
             "csp": array(text.clone(), "What a host's CSP must allow for it (third-party features)."),
             "terms": {"type": "string", "format": "uri", "maxLength": 500, "description": "Where the provider's terms are (third-party features)."},
+            "protection": obj(
+                json!({
+                    "protects": {"type": "string", "minLength": 1, "maxLength": 600, "description": "What it protects, and from whom."},
+                    "doesNotProtect": {"type": "string", "minLength": 1, "maxLength": 600, "description": "What it doesn't protect."},
+                    "evidence": obj(
+                        json!({
+                            "tests": {"type": "array", "minItems": 1, "maxItems": 20, "items": text, "description": "The files of tests behind the two sentences, from the root of the repository."},
+                            "reviewed": {"type": "string", "minLength": 10, "maxLength": 10, "description": "The day, as 2026-12-31, when someone who hadn't written the code read it."},
+                        }),
+                        &["tests", "reviewed"],
+                        "What stands behind the two sentences.",
+                    ),
+                }),
+                &["protects", "doesNotProtect", "evidence"],
+                "Parts that take a secret: what they protect and what they don't, in words. It is no grade: the rating says nothing about it.",
+            ),
         }),
         &["id", "kind", "name"],
         "A catalogue entry: what it is. The entry's other files are its fragment, its test script and its rating.",

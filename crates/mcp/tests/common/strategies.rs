@@ -158,6 +158,7 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         )
             .prop_map(|(collection, filter, order, limit, group, empty)| Tag::Repeat { collection, filter, order, limit, group, empty }),
         (name(), name(), name()).prop_map(|(collection, field, title)| Tag::MonthGrid { collection, field, title }),
+        prop::sample::select(webcraft_model::ServedPart::ALL.to_vec()).prop_map(|part| Tag::Served { part }),
     ]
 }
 

@@ -1581,7 +1581,8 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
         return fail("flows", format!("a site has at most {MAX_COMPONENTS} component nodes, not {components}"));
     }
     forms_ok_for_flows(site, &mut routes)?;
-    data_pages_ok(site)
+    data_pages_ok(site)?;
+    crate::served_ok(site)
 }
 
 /// The services (WC-26a): their ids, that every collection and flow is in exactly one and none that isn't there is named, and

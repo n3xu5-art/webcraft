@@ -1,4 +1,4 @@
-//! A fixture that shows data (#206f2, `docs/design.md` §36.4): an entry whose fragment holds a repeat, a hole or a month grid is
+//! A fixture that shows data (#206f2, `docs/design.md` §36.4): an entry whose fragment holds a repeat, a hole, a month grid or a part that `serve` draws is
 //! rated on a page filled the way `webcraft-cli serve` fills it, so the run measures what a visitor gets, not the empty boxes a static
 //! export writes.
 //!
@@ -11,11 +11,18 @@
 //!   database is left out.
 //! - **Month and weekday names** come from craft-i18n's CLDR data for the site's language, as `serve`'s do.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Datelike, NaiveDate};
 use craft_i18n::{DateFormat, NameLength, Weekday};
 use webcraft_export::OutFile;
+use webcraft_export::accounts::{self, Sent};
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
-use webcraft_model::{Access, Collection, Element, Field, FieldKind, InputKind, Page, Site, Tag, page_has_data};
+use webcraft_export::served::Block;
+use webcraft_model::{
+    Access, Collection, Element, Field, FieldKind, InputKind, Page, Provider, ProviderKind, ServedPart, SignUp, Site, Tag, page_has_data,
+    served_parts,
+};
 
 use crate::fixture::FixtureError;
 
@@ -47,8 +54,15 @@ pub fn shows_data(site: &Site) -> bool {
     site.pages.first().is_some_and(page_has_data)
 }
 
-/// Adds the sample collection and its item page to a fixture site whose page shows data.
+/// Adds what a fixture site whose page shows data is shown with: accounts of its own for a part that `serve` draws (WC-36), and the sample
+/// collection and its item page for anything else.
 pub fn add_sample(site: &mut Site) {
+    let parts = site.pages.first().map(served_parts).unwrap_or_default();
+    if !parts.is_empty() {
+        site.backend.auth =
+            vec![Provider { id: "here".to_owned(), kind: ProviderKind::Local { sign_up: SignUp::Invite }, label: "Sign in here".to_owned() }];
+        return;
+    }
     site.backend.collections.push(Collection {
         name: EVENTS.to_owned(),
         fields: vec![
@@ -165,6 +179,27 @@ fn paths(body: &[Element]) -> Vec<(Vec<usize>, &Element)> {
     out
 }
 
+/// The token of the forms `serve` draws, and the cookie that goes with it, as `serve` sets it on this machine.
+const TOKEN: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+
+/// The cookies `serve` would set with the page of `site`.
+pub fn cookies(site: &Site) -> Vec<String> {
+    let any = site.pages.iter().any(|p| !served_parts(p).is_empty());
+    any.then(|| format!("webcraft-signin={TOKEN}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax")).into_iter().collect()
+}
+
+/// What `part` shows to someone who opens the page, or to someone who typed `typed` in every field and sent it.
+fn served(part: ServedPart, typed: Option<&str>) -> Vec<Block> {
+    let leads = |to: &str| format!("/_webcraft/auth/local/{to}?next=%2F");
+    let all: HashMap<String, String> = typed.iter().flat_map(|t| ["name", "code"].map(|field| (field.to_owned(), (*t).to_owned()))).collect();
+    let sent = Sent { token: TOKEN, next: "/", page: Some("index"), typed: Some(&all), sign_up: SignUp::Invite, leads: &leads };
+    let wrong: Vec<_> = typed.iter().flat_map(|_| ["name", "code"].map(|field| (field, "Look at this again.".to_owned()))).collect();
+    match part {
+        ServedPart::SignIn => accounts::sign_in(&sent, typed.map(|_| "That name and password don't match.")),
+        ServedPart::SignUp => accounts::sign_up(&sent, None, &wrong),
+    }
+}
+
 /// What the fixture page is filled with: each repeat's rows (grouped ones with their month headings), each month grid's month.
 fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
     let mut out = PageFill::default();
@@ -186,6 +221,9 @@ fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
                 if let Some(g) = grid(format) {
                     out.grids.insert(path, g);
                 }
+            }
+            Tag::Served { part } => {
+                out.served.insert(path, served(*part, None));
             }
             _ => {}
         }
@@ -227,7 +265,8 @@ pub fn sent_back(fragment: &[Element], text: &str) -> Result<Option<String>, Fix
         sent.extend(field.filter(|f| sent.iter().all(|s| s.name != f.name)));
         todo.extend(el.children.iter_mut());
     }
-    if sent.is_empty() {
+    let drawn = fragment.iter().any(|el| matches!(el.tag, Tag::Served { .. }));
+    if sent.is_empty() && !drawn {
         return Ok(None);
     }
     twin.extend(
@@ -237,7 +276,8 @@ pub fn sent_back(fragment: &[Element], text: &str) -> Result<Option<String>, Fix
     );
     let mut site = crate::fixture::site_of(&twin)?;
     let shown = Shown { text: text.to_owned(), ..Shown::default() };
-    let filling = PageFill { page: sent.iter().map(|f| (f.name.clone(), shown.clone())).collect(), ..PageFill::default() };
+    let parts = site.pages.first().map(served_parts).unwrap_or_default().into_iter().map(|(path, part)| (path, served(part, Some(text)))).collect();
+    let filling = PageFill { served: parts, page: sent.iter().map(|f| (f.name.clone(), shown.clone())).collect(), ..PageFill::default() };
     if let Some(page) = site.pages.first_mut() {
         page.inputs = sent;
     }

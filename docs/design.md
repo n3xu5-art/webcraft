@@ -4607,7 +4607,9 @@ that `serve` writes. The list of sessions does not exist. A visitor cannot see t
 - **A page with a part needs `serve`,** as each page that shows data does. The plain export says so in its report.
 - **Rules of the model:**
   - A page has each part one time at most. Thus the identifiers of its fields are unique.
-  - A part is not in a form, a link, a button or a repeat, and not on an item page.
+  - A part is not in a form, a link, a button or a repeat, and not on an item page. It is not in a `details`: the page comes back with the box closed, and the recovery code would be out of sight.
+  - A page with a part that takes a password or a code holds no code island and no page code. A script on that page could read what a person types.
+    This rule does not stop code on a different page of the site, or a style island of the whole site: both can read or change what a person sees. `doesNotProtect` says so.
   - A page with `signIn` or `signUp` is for anyone. A person who must sign in first cannot get to a page that is for signed-in people only.
   - A part that needs an account needs a way to sign in. This is a problem that stops the export, as it is for the sign-out button. It does not stop an edit.
 - **Agents can add a part.** On a site that seals something, a part counts as a form (§27.3): only the designer can add, change, move or remove it.
@@ -4652,7 +4654,7 @@ shows that something is stored, and the line about visitors' data says that only
 
 | Part | What it shows | Pattern | Protects | Does not protect |
 |---|---|---|---|---|
-| `signIn` | The local form, and a link for each other provider | `form` | Passwords in a stolen database: only an Argon2id hash is kept. Guessing: more tries wait longer | From a person who controls the server while you sign in, or a copy of the page at a different address |
+| `signIn` | The local form, and a link for each other provider | `form` | Passwords in a stolen database: only an Argon2id hash is kept. Guessing: after five wrong tries for a name, the next tries must wait | From a person who controls the server, from the designer's own code or styles, or from a copy of the page at a different address. A weak password in a stolen database. A person who knows your name can make you wait |
 | `signUp` | Name, password two times, and a code if the site asks for one. Then the recovery code | `form` | As above. The site asks for no email address or telephone number | As above. If you lose the password and the code, nobody can give the account back |
 | `recover` | Name, recovery code, new password. Then the new recovery code | `form` | The account when you forget the password. The server keeps only a hash of the code | From a person who has your code |
 | `password` | The password now, and the new one two times | `form` | Ends all other sessions, so a person who had the old password must sign in again | From a person who controls your device |
@@ -4661,10 +4663,16 @@ shows that something is stored, and the line about visitors' data says that only
 | `sealedTo` | That the form is sealed, to how many keys, until when. If the designer selects it, the fingerprints. If no key can be used, that the form is closed | `note` | What you send, on the disk and in each backup (§27.2) | From a person who controls the server when you send it |
 | `canary` | When the operator signed the canary, how many days ago, if that is too old, if the signature is correct, and a link to the file | `note` | Shows that the operator's key signed a recent statement | The same server says so. Get the file and the key, and examine the signature yourself |
 
-Two faults of the present forms are corrected at the same time:
+**Faults of the first forms, corrected in WC-36a** after a separate review:
 
-- `closed` and `invite` sites say "That name is taken" to a person without a code. Thus a person can find which names exist. `serve` must examine the code first.
-- Two requests with one recovery code at the same time can both succeed. The change must be one statement that names the old code.
+- `closed` and `invite` sites said "That name is taken" to a person without a code. Thus a person could find which names exist. `serve` examines the code first, before the password is hashed.
+- Two requests with one recovery code at the same time could both succeed. The change is now one statement that names the old password and the old code, in one transaction with the end of the sessions.
+- Many guesses at the same time were all examined before the first one was counted. A try is now counted before the password is examined, and a correct password removes the count.
+- The wait after wrong tries also stopped a correct recovery code. It does not now: the code has 120 random bits.
+- If a person pushes the button two times, the browser shows the second answer. If the same form made the account in the last minute and the password is correct, that answer has a new recovery code.
+- A new sign-in ends the session that the browser had.
+
+The count of wrong tries is in memory only, so a restart of `serve` removes it.
 
 **A session has no device name.** `serve` does not keep the network address or the name of the browser, and this design does not change that. A list that says "Firefox on Linux, Savannah" needs a record of where each
 person was. The days are sufficient to find a session that you did not start. A name that the person writes is a possible later addition.

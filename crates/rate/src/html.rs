@@ -38,8 +38,12 @@ pub struct Scan {
     /// How many `webcraft-hostile` elements the file opens: the marker the escaping check plants.
     pub hostile_elements: usize,
     /// How many fields a reader types into: inputs (but not buttons or hidden ones), selects, textareas and
-    /// anything marked `contenteditable`.
+    /// anything marked `contenteditable`. Password fields are counted apart, because what is typed in one must not come
+    /// back.
     pub reader_fields: usize,
+    pub password_fields: usize,
+    /// How many password fields the page's own text fills in. It should be none.
+    pub filled_passwords: usize,
     /// Carousels (`aria-roledescription="carousel"`), and polite live regions (`aria-live="polite"`): the carousel pattern's
     /// slides, when nothing rotates by itself, are one (WAI-ARIA APG).
     pub carousels: usize,
@@ -85,12 +89,16 @@ pub fn scan(html: &str) -> Scan {
                 }
                 let kind = tag.attr("type").unwrap_or_default().to_ascii_lowercase();
                 let typed = match name {
-                    "input" => !["hidden", "submit", "button", "reset", "image"].contains(&kind.as_str()),
+                    "input" => !["hidden", "submit", "button", "reset", "image", "password"].contains(&kind.as_str()),
                     "select" | "textarea" => true,
                     _ => false,
                 };
                 if typed || tag.attr("contenteditable").is_some_and(|v| !v.eq_ignore_ascii_case("false")) {
                     out.reader_fields += 1;
+                }
+                if name == "input" && kind == "password" {
+                    out.password_fields += 1;
+                    out.filled_passwords += usize::from(tag.attr("value").is_some_and(|v| !v.is_empty()));
                 }
                 if tag.attr("aria-roledescription").is_some_and(|v| v.trim().eq_ignore_ascii_case("carousel")) {
                     out.carousels += 1;

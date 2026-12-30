@@ -37,6 +37,7 @@ mod part;
 pub mod profile;
 mod review;
 mod seal;
+mod served;
 mod video;
 
 pub use auth::{
@@ -92,6 +93,7 @@ pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, R
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_ok, tip_id_ok, unsealing};
+pub use served::{ServedPart, served_fault, served_ok, served_parts};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
@@ -626,6 +628,11 @@ pub enum Tag {
         field: String,
         /// A field each row's link is named by.
         title: String,
+    },
+    /// A part whose fields and words are fixed, and which `webcraft-cli serve` draws for each request (WC-36, `docs/design.md` §48): sign-in,
+    /// for one. It holds nothing and has no text; a static export writes an empty box. Judged by [`served_ok`].
+    Served {
+        part: ServedPart,
     },
 }
 

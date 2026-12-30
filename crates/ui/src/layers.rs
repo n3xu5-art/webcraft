@@ -326,6 +326,7 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Total { .. } => "total",
         Tag::Repeat { .. } => "rows",
         Tag::MonthGrid { .. } => "month",
+        Tag::Served { part } => part.id(),
     };
     name.to_owned()
 }

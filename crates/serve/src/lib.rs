@@ -49,6 +49,7 @@ mod local;
 mod messages;
 mod months;
 mod oidc;
+mod parts;
 mod peers;
 mod people;
 mod pictures;

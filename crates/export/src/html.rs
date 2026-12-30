@@ -599,10 +599,13 @@ impl Writer<'_> {
             self.map.class.insert(el.path.clone(), value.clone());
         }
         let repeat = self.fill.is_some() && el.data == Some(Data::Repeat);
-        let grid = self.fill.as_ref().filter(|_| el.data == Some(Data::MonthGrid)).and_then(|f| f.fill.grids.get(&el.path));
-        if let Some(grid) = grid {
-            // A month grid (#206f): its box, holding the lines `fill::grid_lines` writes, every text in them escaped there.
-            let lines = fill::grid_lines(grid);
+        // A month grid (#206f) or a part that serve draws (WC-36): its box, holding lines whose every text is escaped where they are written.
+        let drawn = self.fill.as_ref().and_then(|f| match el.data {
+            Some(Data::MonthGrid) => f.fill.grids.get(&el.path).map(fill::grid_lines),
+            Some(Data::Served) => f.fill.served.get(&el.path).map(|blocks| crate::served::lines(blocks)),
+            _ => None,
+        });
+        if let Some(lines) = drawn {
             self.put(format_args!("{indent}{open}"));
             let inner = self.indent(depth.saturating_add(1));
             for line in lines {

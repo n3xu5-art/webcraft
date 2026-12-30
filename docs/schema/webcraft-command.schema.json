@@ -4453,6 +4453,37 @@
             "value"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "served"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page or one that holds code, and only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
+              "properties": {
+                "part": {
+                  "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once; the site needs accounts of its own (a local provider).",
+                  "enum": [
+                    "signIn",
+                    "signUp"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "part"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },

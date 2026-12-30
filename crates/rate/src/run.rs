@@ -142,13 +142,18 @@ fn media_files(elements: &[Element], out: &mut Vec<String>) {
 /// - `noscript`: the page with the browser's scripts off, and the steps after `scripts off` (only when the script has them);
 /// - `shield`: the page under `script-src 'none'`, and the same steps.
 pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps, network: bool) -> Result<Run, String> {
+    drive_setting(tools, files, &[], steps, network)
+}
+
+/// [`drive`], with `cookies` set with each page.
+fn drive_setting(tools: &Tools, files: &[(String, Vec<u8>)], cookies: &[String], steps: &Steps, network: bool) -> Result<Run, String> {
     // Three servers, one fixture: with no policy (how the accessibility ladder reads the page, so that what
     // a policy blocks counts on the security ladder and not twice), with n3xu5's page CSP, and with the
     // same policy and script-src 'none'.
-    let plain_server = Server::start(files, None).map_err(|e| format!("the page server: {e}"))?;
-    let page_server = Server::start(files, Some(PAGE_CSP)).map_err(|e| format!("the page-CSP server: {e}"))?;
+    let plain_server = Server::start_setting(files, None, cookies).map_err(|e| format!("the page server: {e}"))?;
+    let page_server = Server::start_setting(files, Some(PAGE_CSP), cookies).map_err(|e| format!("the page-CSP server: {e}"))?;
     let shield_csp = no_script_csp();
-    let shield_server = Server::start(files, Some(&shield_csp)).map_err(|e| format!("the no-script server: {e}"))?;
+    let shield_server = Server::start_setting(files, Some(&shield_csp), cookies).map_err(|e| format!("the no-script server: {e}"))?;
     let page = |s: &Server| s.url(fixture::PAGE);
     let tail = steps.without_scripts();
     let mut scenarios = vec![
@@ -221,7 +226,7 @@ pub fn rate_entry(tools: &Tools, loaded: &Loaded, commit: &str, date: &str, thir
             std::fs::write(dir.join(path), bytes).map_err(|e| format!("{path}: {e}"))?;
         }
     }
-    let run = drive(tools, &files, &loaded.steps, third_party)?;
+    let run = drive_setting(tools, &files, &crate::data::cookies(&prepared.fixture.site), &loaded.steps, third_party)?;
     let facts = Facts {
         entry: &loaded.entry,
         steps: &loaded.steps,

@@ -36,6 +36,7 @@ fn tools() -> Option<Tools> {
 
 fn entry(origins: &[&str]) -> Entry {
     Entry {
+        protection: None,
         id: "probe".into(),
         kind: Kind::Element,
         name: "Probe".into(),
@@ -200,6 +201,15 @@ fn a_field_a_reader_types_into_is_judged_by_the_page_that_shows_it_back() {
         ("<p>Thank you</p>", Verdict::Undecided),
     ] {
         let checks = statics(&field, &answer(html));
+        assert_eq!(verdict(&checks, "s1-escaped"), expected, "{}", sentence(&checks, "s1-escaped"));
+    }
+    // A password field is the one field that must not come back filled in.
+    let password = files("", "<label for=\"p\">P</label><input id=\"p\" type=\"password\">", "");
+    for (html, expected) in [
+        ("<input type=\"password\">", Verdict::Pass),
+        ("<input type=\"password\" value=\"&lt;webcraft-hostile onfocus=alert(1)&gt;\">", Verdict::Fail),
+    ] {
+        let checks = statics(&password, &answer(html));
         assert_eq!(verdict(&checks, "s1-escaped"), expected, "{}", sentence(&checks, "s1-escaped"));
     }
     let without = statics(&files("", CLEAN_BODY, ""), &escaped);

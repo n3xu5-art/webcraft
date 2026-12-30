@@ -5,6 +5,14 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## Unreleased
 
+**Sign-in and sign-up on your own pages.** Insert has two new widgets, **Sign in** and **Make an account**. The server draws them on your page, with no script. **Make an account** shows the recovery code one time. If a person makes a
+mistake, the form comes back with all the problems and with the text that the person typed. A password never comes back. Properties shows what each part protects and what it does not protect. A person who
+controls the server can read a password when a person types it. You need this version or a later version to open a site that has one of these widgets.
+
+**Safer accounts on a site.** Many password guesses sent at the same time now count as many guesses, so the wait after five wrong guesses cannot be avoided. That wait no longer stops a recovery code. One recovery code
+cannot work two times when two requests arrive together. On a site that needs a code to make an account, the form no longer tells a person without a code which names exist. If a person presses the button two
+times, the page still shows a recovery code that works.
+
 **Visitors can format what they write.** A Markdown element can show a text of your site's data in place of its own: choose it under Shows, in Properties. People write headings, lists, links, quotes and tables with
 the marks they know from elsewhere, with no script. What a stranger writes stays in its place: their headings go under the page's, a link leads only to a web address or your own site, and one to
 another site says which. The blog sample uses it for its posts. A site with one needs this version or a later one to open.

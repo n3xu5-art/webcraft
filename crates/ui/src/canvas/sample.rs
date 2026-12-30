@@ -4,7 +4,12 @@
 use std::collections::HashMap;
 
 use webcraft_edit::ElementPath;
-use webcraft_model::{Collection, Element, Field, FieldKind, Grid, Layout, Length, Page, Site, Tag, Track, followed, hole_in, page_has_data};
+use webcraft_export::accounts::{self, Sent};
+use webcraft_export::served::Block;
+use webcraft_model::{
+    Collection, Direction, Element, Field, FieldKind, Grid, Href, Layout, Length, Page, ProviderKind, ServedPart, Site, Stack, Tag, Track, followed,
+    hole_in, page_has_data,
+};
 
 use crate::i18n::tr;
 
@@ -89,6 +94,9 @@ impl<'a> Fill<'a> {
         if let Tag::MonthGrid { title, .. } = &el.tag {
             return self.month(out, title, &at);
         }
+        if let Tag::Served { part } = el.tag {
+            return self.served(out, part, &at);
+        }
         let named = hole_in(el).map(|name| self.example(name, fields, at.row));
         match &mut out.tag {
             // One that decides whether a part is shown writes nothing.
@@ -124,6 +132,36 @@ impl<'a> Fill<'a> {
             self.from.insert(inner.shown, From { path: at.path.clone(), again: true });
         }
         out.children.push(child);
+    }
+
+    /// A part that `serve` draws: its fields and its button, by their words on the page.
+    fn served(&mut self, mut out: Element, part: ServedPart, at: &Place) -> Element {
+        out.tag = Tag::Div;
+        out.layout = Layout::Stack(Stack { direction: Direction::Column, gap: 12.0, ..Stack::default() });
+        let sign_up = self.site.backend.auth.iter().find_map(|p| if let ProviderKind::Local { sign_up } = p.kind { Some(sign_up) } else { None });
+        let sent = Sent { token: "", next: "/", page: Some(""), typed: None, sign_up: sign_up.unwrap_or_default(), leads: &|_| String::new() };
+        let blocks = match part {
+            ServedPart::SignIn => accounts::sign_in(&sent, None),
+            ServedPart::SignUp => accounts::sign_up(&sent, None, &[]),
+        };
+        for block in blocks {
+            match block {
+                Block::Say(words) => self.example_only(&mut out, Element::new(Tag::P, "").with_text(&words), at),
+                Block::Form(form) => {
+                    for field in form.fields {
+                        self.example_only(&mut out, crate::tags::field_called(&field.label), at);
+                    }
+                    self.example_only(&mut out, Element::new(Tag::Submit, "").with_text(&form.button), at);
+                }
+                Block::Links(links) => {
+                    for (_, words) in links {
+                        self.example_only(&mut out, Element::new(Tag::A { href: Href::Url("/".to_owned()) }, "").with_text(&words), at);
+                    }
+                }
+                Block::Code(code) => self.example_only(&mut out, crate::tags::field_called(&code.label), at),
+            }
+        }
+        out
     }
 
     /// A month grid with its month's name over the days, and an entry on a day or two.

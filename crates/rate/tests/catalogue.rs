@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use webcraft_model::file::to_json;
-use webcraft_model::{Alt, Direction, Element, Href, InputKind, Layout, Page, Scope, Site, Stack, Tag, Theme, VideoHost, VideoLoad};
-use webcraft_rate::catalogue::{self, Entry, Kind, Origin, Store, catalogue_dir, element_id};
+use webcraft_model::{Alt, Direction, Element, Href, InputKind, Layout, Page, Scope, ServedPart, Site, Stack, Tag, Theme, VideoHost, VideoLoad};
+use webcraft_rate::catalogue::{self, Entry, Evidence, Kind, Origin, Protection, Store, catalogue_dir, element_id};
 
 const CARD_PHOTO: &str = "photo.svg";
 
@@ -146,6 +146,7 @@ struct Row {
     stores: Vec<Store>,
     /// A third-party feature: who provides it and what it sends and needs.
     party: Option<Party>,
+    protection: Option<Protection>,
 }
 
 /// What a third-party entry says about its provider.
@@ -161,12 +162,23 @@ fn steps(lines: &[&str]) -> Vec<String> {
 }
 
 fn quiet(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>) -> Row {
-    Row { kind: Kind::Element, id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new(), party: None }
+    Row { kind: Kind::Element, id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new(), party: None, protection: None }
 }
 
 /// A widget: a composition Insert places (WC-17b).
 fn widget(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>, drive: Vec<String>) -> Row {
-    Row { kind: Kind::Widget, id, name, pattern, fragment, drive, stores: Vec::new(), party: None }
+    Row { kind: Kind::Widget, id, name, pattern, fragment, drive, stores: Vec::new(), party: None, protection: None }
+}
+
+/// The day the parts that `serve` draws were last read by someone who hadn't written them.
+const REVIEWED: &str = "2026-12-30";
+
+/// A part that `serve` draws (WC-36): what it is called, how it is driven, what it protects and what it doesn't, and the tests behind that.
+fn served(part: ServedPart, name: &'static str, pattern: &'static str, drive: &[&str], protects: [&str; 2], tests: &[&str]) -> Row {
+    let [protects, does_not_protect] = protects.map(str::to_owned);
+    let evidence = Evidence { tests: tests.iter().map(|t| (*t).to_owned()).collect(), reviewed: REVIEWED.to_owned() };
+    let row = widget(part.id(), name, Some(pattern), vec![el(Tag::Served { part }, name)], steps(drive));
+    Row { protection: Some(Protection { protects, does_not_protect, evidence }), ..row }
 }
 
 /// The fixed public video the third-party entries are rated on: one on YouTube's own channel. The fixture's title is
@@ -192,7 +204,17 @@ fn third_party(id: &'static str, name: &'static str, load: VideoLoad, drive: Vec
         Tag::Video { host: VideoHost::YouTube, id: TEST_VIDEO.into(), title: "A test video from YouTube's own channel".into(), poster, load },
         "Video",
     );
-    Row { kind: Kind::ThirdParty, id, name, pattern: None, fragment: vec![video], drive, stores: Vec::new(), party: Some(party(origins)) }
+    Row {
+        kind: Kind::ThirdParty,
+        id,
+        name,
+        pattern: None,
+        fragment: vec![video],
+        drive,
+        stores: Vec::new(),
+        party: Some(party(origins)),
+        protection: None,
+    }
 }
 
 /// A disclosure: a details with its summary and the words it shows when open.
@@ -494,6 +516,57 @@ fn rows() -> Vec<Row> {
             ]
             .concat(),
         ),
+        served(
+            ServedPart::SignIn,
+            "Sign in",
+            "form",
+            &[
+                "press Tab",
+                "expect focus \"Name\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Password\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Sign in\"",
+                "expect role button",
+                "press Tab",
+                "expect focus \"Make an account with a code\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"I lost my password\"",
+            ],
+            [
+                "Passwords, if someone copies the site's database: it holds only an Argon2id hash of each. After five wrong tries for a name, the next tries must wait, and the wait grows to 15 minutes.",
+                "A password as you type it, from whoever controls the server, from code or styles that the designer adds to any page of the site, or from a copy of the page at another address. A weak password, if someone copies the database: they can guess as often as they like. A person who knows your name can type wrong passwords to make you wait too; your recovery code works all the same. Another provider that you sign in with learns that you use this site.",
+            ],
+            &["crates/serve/tests/local.rs", "crates/export/src/served.rs"],
+        ),
+        served(
+            ServedPart::SignUp,
+            "Make an account",
+            "form",
+            &[
+                "press Tab",
+                "expect focus \"Name\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Password\"",
+                "press Tab",
+                "expect focus \"The password again\"",
+                "press Tab",
+                "expect focus \"Your code\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Make the account\"",
+                "expect role button",
+            ],
+            [
+                "Who you are: the site asks for no email address and no telephone number. Passwords and recovery codes, if someone copies the site's database: it holds only a hash of each.",
+                "What you type, from whoever controls the server or from code or styles that the designer adds to any page of the site. A weak password, if someone copies the database: they can guess as often as they like. A name, on a site where anyone may make an account: the form says when one is taken. The account, if you lose both the password and the recovery code: nobody can give it back.",
+            ],
+            &["crates/serve/tests/local.rs", "crates/export/src/served.rs"],
+        ),
         third_party(
             "youtube-player",
             "YouTube video, plain player",
@@ -555,6 +628,7 @@ fn files_of(row: &Row) -> [(&'static str, String); 3] {
         stores: row.stores.clone(),
         csp: row.party.as_ref().map(|p| p.csp.clone()).unwrap_or_default(),
         terms: row.party.as_ref().map(|p| p.terms.to_owned()),
+        protection: row.protection.clone(),
     };
     let mut all = row.drive.clone();
     all.extend(COMMON.iter().map(|s| (*s).to_owned()));
@@ -619,6 +693,19 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
     have.sort_unstable();
     assert_eq!(have, ids, "the table has exactly one entry for each tag");
     assert_eq!(element_id(&Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }), None, "an island is X by definition");
+}
+
+#[test]
+fn every_part_that_serve_draws_says_what_it_protects_and_its_tests_are_there() {
+    let root = catalogue_dir().join("..");
+    for part in ServedPart::ALL {
+        let row = rows().into_iter().find(|r| r.id == part.id()).unwrap_or_else(|| panic!("{} has no entry", part.id()));
+        let said = row.protection.unwrap_or_else(|| panic!("{} doesn't say what it protects", part.id()));
+        assert!(!said.protects.is_empty() && !said.does_not_protect.is_empty() && !said.evidence.tests.is_empty(), "{}", part.id());
+        for test in &said.evidence.tests {
+            assert!(std::fs::read_to_string(root.join(test)).is_ok_and(|t| t.contains("test]")), "{}: {test} holds no test", part.id());
+        }
+    }
 }
 
 #[test]

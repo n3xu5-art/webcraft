@@ -51,7 +51,7 @@ fn the_three_tools_are_among_the_windows_tools() {
 fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_above_it() {
     let mut harness = open();
     let all = ok(&mut harness, "list_widgets", json!({}));
-    assert_eq!(ids(&all), ["audio-playlist", "card", "contact-form", "navigation-bar", "questions"]);
+    assert_eq!(ids(&all), ["audio-playlist", "card", "contact-form", "navigation-bar", "questions", "sign-in", "sign-up"]);
     let nav = &all["widgets"][3];
     assert_eq!(nav["name"], "Navigation bar");
     assert_eq!(nav["code"], "AS54");
@@ -60,10 +60,16 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
         "the same words the window shows"
     );
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10 && d.starts_with("20")), "{nav}");
-    // The ladder: every widget rates AS54 today, so every valid floor keeps them all (`Rating::at_least` is tested with lower ratings where
-    // it is defined); AS35 asks for a digit the ladder doesn't have.
-    let every = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions"][..];
-    for (min, want) in [("AS00", every), ("AS34", every), ("AS35", &[][..]), ("AS44", every), ("AS54", every), ("AS4X", every), ("ASX4", every)] {
+    // What a part protects is said in words beside its rating, and only for the parts that take a secret.
+    assert!(nav.get("protection").is_none(), "{nav}");
+    assert!(all["widgets"][5]["protection"][1].as_str().is_some_and(|p| p.starts_with("Doesn't protect: ")), "{}", all["widgets"][5]);
+    // The ladder: a part that signs people in keeps a cookie, so it is at S2, and every other widget rates AS54 today; AS35 asks for a digit the
+    // ladder doesn't have.
+    let every = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions", "sign-in", "sign-up"][..];
+    let plain = &every[..5];
+    for (min, want) in
+        [("AS00", every), ("AS52", every), ("AS34", plain), ("AS35", &[][..]), ("AS44", plain), ("AS54", plain), ("AS4X", every), ("ASX4", plain)]
+    {
         let got = match call(&mut harness, "list_widgets", json!({"min": min})) {
             Ok(listed) => ids(&listed),
             Err(why) => {
@@ -84,7 +90,7 @@ fn x_is_below_every_digit_for_min() {
     // No widget is unrated today, so an `X` floor asks nothing and a digit floor is met only by a rated one: the rule is
     // `Rating::at_least`'s, tested there; here, that asking for nothing on an axis keeps every widget.
     let mut harness = open();
-    assert_eq!(ids(&ok(&mut harness, "list_widgets", json!({"min": "ASXX"}))).len(), 5);
+    assert_eq!(ids(&ok(&mut harness, "list_widgets", json!({"min": "ASXX"}))).len(), 7);
 }
 
 #[test]

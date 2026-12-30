@@ -381,12 +381,12 @@ pub async fn session_delete(db: &Db, hash: &str) -> Result<(), DbFault> {
     Ok(())
 }
 
-/// Ends every session of `person`, except the one whose hash is `keep`.
-pub async fn sessions_end(db: &Db, person: &str, keep: Option<&str>) -> Result<(), DbFault> {
+/// Ends every session of `person`, except the one whose hash is `keep`, in the transaction of the change that asks for it.
+pub async fn sessions_end(tx: &mut sqlx::SqliteConnection, person: &str, keep: Option<&str>) -> Result<(), DbFault> {
     sqlx::query("DELETE FROM _webcraft_sessions WHERE person = ?1 AND hash IS NOT ?2")
         .bind(person)
         .bind(keep)
-        .execute(db.pool())
+        .execute(tx)
         .await
         .map_err(|e| fault(&e))?;
     Ok(())

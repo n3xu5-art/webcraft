@@ -1272,3 +1272,32 @@ async fn a_data_folder_made_before_roles_gets_its_provider_column_when_served_ag
     assert_eq!(list[0].provider, "bravo");
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn a_wrong_password_on_the_site_s_page_keeps_the_links_to_the_other_providers() {
+    let idp = Idp::start().await;
+    let mut site = members();
+    let local = ProviderKind::Local { sign_up: webcraft_model::SignUp::Open };
+    site.backend.auth.push(Provider { id: "local".to_owned(), kind: local, label: "Here".to_owned() });
+    let part = webcraft_model::Element::new(webcraft_model::Tag::Served { part: webcraft_model::ServedPart::SignIn }, "");
+    let mut join = site.pages[0].clone();
+    join.slug = "join".to_owned();
+    join.access = webcraft_model::Access::Anyone;
+    join.body = vec![webcraft_model::Element::new(webcraft_model::Tag::Main, "").with_children(vec![part])];
+    site.pages.push(join);
+    let s = launch_with(site, "links", &idp, |_| {}).await;
+    let get = request(s.addr, "GET", "/join.html", &[], b"").await;
+    let token = get.all("set-cookie")[0].split(['=', ';']).nth(1).expect("a token").to_owned();
+    let cookie = format!("webcraft-signin={token}");
+    let mut headers = same_origin(&cookie);
+    headers.push(("Content-Type", "application/x-www-form-urlencoded"));
+    let form = format!("t={token}&page=join&name=ada&password=wrong");
+    let wrong = request(s.addr, "POST", "/_webcraft/auth/local/sign-in", &headers, form.as_bytes()).await;
+    assert_eq!((get.status, wrong.status), (200, 401));
+    for html in [get, wrong].map(|r| String::from_utf8_lossy(&r.body).into_owned()) {
+        for provider in ["alpha", "bravo"] {
+            assert!(html.contains(&format!("href=\"/_webcraft/auth/start/{provider}?next=%2F\"")), "{html}");
+        }
+    }
+    s.running.stop().await;
+}

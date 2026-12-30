@@ -1,7 +1,7 @@
 //! The tags a person can choose, in plain words: the list behind both the Insert menu and the
 //! Tag box of the properties. One list, so the two never disagree.
 
-use webcraft_model::{Alt, Direction, Element, Href, InputKind, IslandSyntax, Layout, Scope, Stack, Tag};
+use webcraft_model::{Alt, Direction, Element, Href, InputKind, IslandSyntax, Layout, Scope, ServedPart, Stack, Tag};
 
 use crate::tr;
 
@@ -145,6 +145,11 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     element
 }
 
+/// A text field called `words`, for an example of a form.
+pub fn field_called(words: &str) -> Element {
+    labelled(words, words, field())
+}
+
 /// A label with these words that wraps `control`: what a labelled field is. A choice list gets two choices to start from.
 fn labelled(name: &str, words: &str, control: Tag) -> Element {
     let mut inner = Element::new(control, name);
@@ -195,6 +200,8 @@ pub fn data_name(tag: &Tag) -> Option<&'static str> {
         Tag::Total { .. } => Some(tr("Total")),
         Tag::Repeat { .. } => Some(tr("Rows")),
         Tag::MonthGrid { .. } => Some(tr("Month")),
+        Tag::Served { part: ServedPart::SignIn } => Some(tr("Sign-in")),
+        Tag::Served { part: ServedPart::SignUp } => Some(tr("Sign-up")),
         _ => None,
     }
 }

@@ -11,7 +11,7 @@ use std::time::Duration;
 use common::{Reply, request};
 use serde_json::json;
 use webcraft_model::file::from_json;
-use webcraft_model::{Backend, Provider, ProviderKind, SignUp, Site};
+use webcraft_model::{Access, Backend, Element, Provider, ProviderKind, ServedPart, SignUp, Site, Tag};
 use webcraft_serve::admin::{self, CodeFor};
 use webcraft_serve::{Options, Running, start};
 
@@ -43,8 +43,8 @@ impl Reply {
     /// The recovery code a page shows.
     fn code(&self) -> Option<String> {
         let text = self.page_text();
-        let at = text.find("<code>")? + "<code>".len();
-        Some(text[at..].split('<').next()?.to_owned())
+        let at = text.find("id=\"recovery-code\" type=\"text\" value=\"")?;
+        Some(text[at..].split('"').nth(5)?.to_owned())
     }
 }
 
@@ -76,6 +76,27 @@ fn site(sign_up: SignUp) -> Site {
 }
 
 async fn launch(name: &str, sign_up: SignUp) -> Server {
+    launch_site(name, site(sign_up)).await
+}
+
+/// The site with a page of its own for signing in and making an account.
+fn site_with_parts(sign_up: SignUp) -> Site {
+    let mut site = site(sign_up);
+    let part = |part| Element::new(Tag::Served { part }, "Part");
+    let mut page = site.pages[0].clone();
+    page.slug = "join".into();
+    page.title = "Join us".into();
+    page.access = Access::Anyone;
+    page.body = vec![Element::new(Tag::Main, "Main").with_children(vec![
+        Element::new(Tag::Heading(1), "Heading").with_text("Join us"),
+        part(ServedPart::SignIn),
+        part(ServedPart::SignUp),
+    ])];
+    site.pages.push(page);
+    site
+}
+
+async fn launch_site(name: &str, site: Site) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("local-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -87,7 +108,7 @@ async fn launch(name: &str, sign_up: SignUp) -> Server {
             l.push(line.to_owned());
         }
     });
-    let running = start(site(sign_up), options).await.expect("starts");
+    let running = start(site, options).await.expect("starts");
     let addr = running.addr();
     Server { running, addr, data, log }
 }
@@ -207,8 +228,8 @@ async fn a_wrong_password_and_an_unknown_name_get_the_same_answer_and_guessing_s
     assert!(wrong.page_text().contains("That name and password don't match."));
     let strip = |t: String| t.replace("ada", "").replace("nobody", "");
     assert_eq!(
-        strip(wrong.page_text()).lines().filter(|l| l.contains("role=\"status\"")).collect::<Vec<_>>(),
-        strip(nobody.page_text()).lines().filter(|l| l.contains("role=\"status\"")).collect::<Vec<_>>()
+        strip(wrong.page_text()).lines().filter(|l| l.contains("role=\"alert\"")).collect::<Vec<_>>(),
+        strip(nobody.page_text()).lines().filter(|l| l.contains("role=\"alert\"")).collect::<Vec<_>>()
     );
     // Four more failures make five; the sixth try waits, even with the right password, and another name doesn't.
     for _ in 0..4 {
@@ -461,4 +482,282 @@ async fn an_invites_table_from_before_roles_gets_its_column() {
     let with: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _webcraft_invites WHERE roles IS NOT NULL").fetch_one(&pool).await.expect("counts");
     assert_eq!((rows, with), (2, 1), "the old row stays, with no roles");
     pool.close().await;
+}
+
+/// A code the operator makes, for `name` or for anyone.
+async fn code_for(s: &Server, kind: SignUp, name: Option<&'static str>) -> String {
+    let data = s.data.clone();
+    let made = move || admin::code(&data, Some(kind), &Backend::default(), &[], name.map_or(CodeFor::Anyone, CodeFor::Name));
+    tokio::task::spawn_blocking(made).await.expect("runs").expect("a code")
+}
+
+/// The page of the site with the parts, as this browser gets it.
+async fn join(s: &Server, b: &mut Browser, query: &str) -> Reply {
+    let r = request(s.addr, "GET", &format!("/join.html{query}"), &[("Cookie", &b.cookies())], b"").await;
+    b.signin = r.sets("webcraft-signin").or(b.signin.take());
+    r
+}
+
+/// Posts a form of a part as a browser that has its token `t`.
+async fn send(s: &Server, b: &mut Browser, part: &str, pairs: &[(&str, &str)]) -> Reply {
+    let headers = [("Cookie", &*b.cookies()), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")];
+    let r = request(s.addr, "POST", &format!("/_webcraft/auth/local/{part}"), &headers, &form(pairs)).await;
+    b.signin = r.sets("webcraft-signin").or(b.signin.take());
+    b.session = r.sets("webcraft-session").or(b.session.take());
+    r
+}
+
+#[tokio::test]
+async fn a_page_with_the_parts_is_where_people_sign_in_and_come_back_to() {
+    let s = launch_site("parts", site_with_parts(SignUp::Open)).await;
+    sign_up(&s, &mut Browser::default(), "ada", None).await;
+    // Someone who may not see a page is sent to the site's own, and so is whoever follows an old link.
+    for path in ["/members.html", "/_webcraft/auth/sign-in?next=/members.html"] {
+        let r = request(s.addr, "GET", path, &[], b"").await;
+        assert_eq!((r.status, r.all("location")), (303, vec!["/join.html?next=%2Fmembers.html"]), "{path}");
+    }
+    let mut b = Browser::default();
+    let page = join(&s, &mut b, "?next=%2Fmembers.html").await;
+    let html = page.page_text();
+    assert_eq!((page.status, page.all("cache-control")), (200, vec!["no-store"]), "{html}");
+    assert!(html.contains("id=\"sign-in-name\"") && html.contains("id=\"sign-up-again\""), "both parts are drawn: {html}");
+    assert!(!html.contains("<script"), "{html}");
+    let token = b.signin.clone().expect("the page keeps a cookie for its forms");
+    assert_eq!(html.matches(&format!("name=\"t\" value=\"{token}\"")).count(), 2, "both forms carry the cookie's token: {html}");
+
+    // A wrong password comes back to the same page, with the name and without the password.
+    let typed = "\"><script>x</script>";
+    for name in ["ada", typed] {
+        let tried = [("t", &*token), ("next", "/members.html"), ("page", "join"), ("name", name), ("password", "not it, not at all")];
+        let wrong = send(&s, &mut b, "sign-in", &tried).await;
+        let html = wrong.page_text();
+        assert_eq!(wrong.status, 401, "{html}");
+        assert!(html.contains("<h1>Join us</h1>") && html.contains("<title>Error: Join us</title>"), "{html}");
+        assert!(html.contains("That name and password don't match."), "{html}");
+        assert!(!html.contains("not it, not at all") && !html.contains("<script"), "{html}");
+        assert!(html.contains("id=\"sign-up-name\""), "the other part is still there: {html}");
+        assert_eq!(wrong.all("set-cookie").len(), 1, "one cookie for both forms");
+        assert_eq!(html.matches(&format!("name=\"t\" value=\"{token}\"")).count(), 2, "{html}");
+        assert!(name != "ada" || html.contains("value=\"ada\""), "{html}");
+    }
+    let right =
+        send(&s, &mut b, "sign-in", &[("t", &token), ("next", "/members.html"), ("page", "join"), ("name", "ada"), ("password", PASSWORD)]).await;
+    assert_eq!((right.status, right.all("location")), (303, vec!["/members.html"]), "{}", right.page_text());
+    // Whoever is signed in is told so, and offered the way out.
+    let html = join(&s, &mut b, "").await.page_text();
+    assert!(html.contains("You are signed in as ada.") && html.contains("action=\"/_webcraft/auth/sign-out\""), "{html}");
+    assert!(!html.contains("id=\"sign-in-name\""), "{html}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_account_made_on_the_site_s_page_shows_its_code_there_and_every_mistake_at_once() {
+    let s = launch_site("parts-up", site_with_parts(SignUp::Invite)).await;
+    let mut b = Browser::default();
+    join(&s, &mut b, "").await;
+    let token = b.signin.clone().expect("a cookie");
+    let bad = [("t", &*token), ("page", "join"), ("name", "a b"), ("password", "short"), ("again", "short"), ("code", "nope-<b>")];
+    let wrong = send(&s, &mut b, "sign-up", &bad).await;
+    let html = wrong.page_text();
+    assert_eq!(wrong.status, 400);
+    for (field, says) in [("name", "A name is 3 to 32"), ("password", "at least 12 characters"), ("code", "That code isn't one")] {
+        let line = html.lines().find(|l| l.contains(&format!("id=\"sign-up-{field}-error\""))).unwrap_or_default();
+        assert!(line.contains(says), "{field}: {line}");
+    }
+    assert!(html.contains("value=\"a b\"") && html.contains("value=\"nope-&lt;b&gt;\""), "the name and the code are kept: {html}");
+    assert!(!html.contains("short"), "a password never comes back: {html}");
+    assert_eq!(html.matches(" autofocus").count(), 1, "{html}");
+
+    let code = code_for(&s, SignUp::Invite, None).await;
+    let made = [("t", &*token), ("page", "join"), ("name", "grace"), ("password", PASSWORD), ("again", PASSWORD), ("code", &code)];
+    let made = send(&s, &mut b, "sign-up", &made).await;
+    let html = made.page_text();
+    assert_eq!(made.status, 200, "{html}");
+    assert!(html.contains("<h1>Join us</h1>") && made.code().is_some_and(|c| c.len() == 29), "{html}");
+    assert!(!html.contains("id=\"sign-in-name\"") && !html.contains(PASSWORD), "only the code is left to see: {html}");
+    assert!(made.clears("webcraft-signin"));
+    assert_eq!(b.me(&s).await.status, 200, "and the person is signed in");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_form_comes_back_to_no_page_but_one_with_the_part() {
+    let mut site = site_with_parts(SignUp::Open);
+    site.pages.iter_mut().for_each(|p| p.title = format!("The page {}", p.slug));
+    let s = launch_site("parts-page", site).await;
+    let mut b = Browser::default();
+    join(&s, &mut b, "").await;
+    let token = b.signin.clone().expect("a cookie");
+    for page in ["", "members", "index", "nowhere", "../join", "/etc/passwd", "https://elsewhere.example", "\"><script>x</script>"] {
+        let r = send(&s, &mut b, "sign-in", &[("t", &token), ("page", page), ("name", "ada"), ("password", "x")]).await;
+        let html = r.page_text();
+        assert_eq!(r.status, 401, "{page}");
+        assert!(html.contains("<title>Error: Sign in</title>") && !html.contains("The page") && !html.contains("<script"), "{page}: {html}");
+    }
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_form_open_too_long_comes_back_with_what_was_typed_and_can_be_sent_again() {
+    let s = launch_site("parts-late", site_with_parts(SignUp::Open)).await;
+    // The cookie is gone after its ten minutes, and the form still has the old token.
+    let mut b = Browser::default();
+    let sent = [("t", "an-old-token"), ("page", "join"), ("name", "ada"), ("password", PASSWORD), ("again", PASSWORD)];
+    let late = send(&s, &mut b, "sign-up", &sent).await;
+    let html = late.page_text();
+    assert_eq!(late.status, 400, "{html}");
+    assert!(html.contains("This form was open for a long time") && html.contains("value=\"ada\"") && !html.contains(PASSWORD), "{html}");
+    let token = b.signin.clone().expect("a new cookie");
+    let sent = [("t", &*token), ("page", "join"), ("name", "ada"), ("password", PASSWORD), ("again", PASSWORD)];
+    assert_eq!(send(&s, &mut b, "sign-up", &sent).await.status, 200, "sent again, it is done");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_name_is_not_said_to_be_taken_to_someone_with_no_code() {
+    for (name, kind) in [("names-closed", SignUp::Closed), ("names-invite", SignUp::Invite)] {
+        let s = launch(name, kind).await;
+        let code = code_for(&s, kind, (kind == SignUp::Closed).then_some("ada")).await;
+        assert_eq!(sign_up(&s, &mut Browser::default(), "ada", Some(&code)).await.status, 200);
+        let guess = "0000-0000-0000-0000-0000-0000";
+        let errors = |r: Reply| r.page_text().lines().filter(|l| l.contains("-error\">")).map(str::to_owned).collect::<Vec<_>>();
+        let taken = errors(sign_up(&s, &mut Browser::default(), "ada", Some(guess)).await);
+        let free = errors(sign_up(&s, &mut Browser::default(), "bea", Some(guess)).await);
+        assert_eq!(taken, free);
+        assert!(!taken.is_empty());
+        // Someone with a code is told, and the code isn't spent.
+        if kind == SignUp::Invite {
+            let code = code_for(&s, SignUp::Invite, None).await;
+            let r = sign_up(&s, &mut Browser::default(), "ada", Some(&code)).await;
+            assert!(r.page_text().contains("That name is taken"), "{}", r.page_text());
+            assert_eq!(sign_up(&s, &mut Browser::default(), "bea", Some(&code)).await.status, 200);
+        }
+        s.running.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn guesses_sent_at_once_are_counted_and_never_keep_a_recovery_code_out() {
+    let s = Arc::new(launch("guess-at-once", SignUp::Open).await);
+    let code = sign_up(&s, &mut Browser::default(), "ada", None).await.code().expect("a code");
+    let mut b = Browser::default();
+    let token = b.load(&s, "sign-in").await;
+    let tries: Vec<_> = (0..20)
+        .map(|n| {
+            let (s, mut b, token) = (s.clone(), b.clone(), token.clone());
+            tokio::spawn(
+                async move { send(&s, &mut b, "sign-in", &[("t", &token), ("name", "ada"), ("password", &format!("guess number {n}"))]).await },
+            )
+        })
+        .collect();
+    let mut looked_at = 0;
+    for tried in tries {
+        looked_at += usize::from(tried.await.expect("answers").page_text().contains("don't match"));
+    }
+    // The first wait is one second, so a slow machine may let one or two more through.
+    assert!((5..=7).contains(&looked_at), "{looked_at} of 20 passwords were looked at");
+    // Whoever keeps guessing can make the owner's password wait, but not the recovery code.
+    for _ in 0..3 {
+        send(&s, &mut b, "sign-in", &[("t", &token), ("name", "ada"), ("password", "once more")]).await;
+    }
+    let new = "a whole new password here";
+    let back = Browser::default().post(&s, "recover", &[("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await;
+    assert_eq!(back.status, 200, "{}", back.page_text());
+    assert_eq!(Browser::default().post(&s, "sign-in", &[("name", "ada"), ("password", new)]).await.status, 303, "and the count starts again");
+    Arc::into_inner(s).expect("every try is over").running.stop().await;
+}
+
+#[tokio::test]
+async fn one_recovery_code_works_once_even_when_it_is_sent_twice_at_once() {
+    let s = launch("recover-twice", SignUp::Open).await;
+    let code = sign_up(&s, &mut Browser::default(), "ada", None).await.code().expect("a code");
+    let (first, second) = ("the first new password", "the second new password");
+    let (mut a, mut b) = (Browser::default(), Browser::default());
+    let pairs = |new| [("name", "ada"), ("code", &*code), ("password", new), ("again", new)];
+    let (one, two) = (pairs(first), pairs(second));
+    let (ra, rb) = tokio::join!(a.post(&s, "recover", &one), b.post(&s, "recover", &two));
+    let mut said = [ra.status, rb.status];
+    said.sort_unstable();
+    assert_eq!(said, [200, 401]);
+    let (won, code, password) = if ra.status == 200 { (&a, ra.code(), first) } else { (&b, rb.code(), second) };
+    assert_eq!(won.me(&s).await.status, 200);
+    assert_eq!(Browser::default().post(&s, "sign-in", &[("name", "ada"), ("password", password)]).await.status, 303);
+    let new = "yet another password";
+    let pairs = [("name", "ada"), ("code", &*code.expect("a code")), ("password", new), ("again", new)];
+    assert_eq!(Browser::default().post(&s, "recover", &pairs).await.status, 200, "the code that was shown is the one that works");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_sign_up_button_pressed_twice_shows_a_code_that_works() {
+    for (name, kind) in [("twice-open", SignUp::Open), ("twice-invite", SignUp::Invite)] {
+        let s = launch_site(name, site_with_parts(kind)).await;
+        let invite = if kind == SignUp::Invite { code_for(&s, kind, None).await } else { String::new() };
+        let mut b = Browser::default();
+        join(&s, &mut b, "").await;
+        let token = b.signin.clone().expect("a cookie");
+        let pairs = [("t", &*token), ("page", "join"), ("name", "ada"), ("password", PASSWORD), ("again", PASSWORD), ("code", &*invite)];
+        let (mut one, mut two) = (b.clone(), b.clone());
+        let (first, second) = tokio::join!(send(&s, &mut one, "sign-up", &pairs), send(&s, &mut two, "sign-up", &pairs));
+        assert_eq!((first.status, second.status), (200, 200), "{}{}", first.page_text(), second.page_text());
+        // The browser shows one of the two; the one that was made last works.
+        let new = "a whole new password here";
+        let mut works = 0;
+        for code in [first.code(), second.code()] {
+            let code = code.expect("a code");
+            let r = Browser::default().post(&s, "recover", &[("name", "ada"), ("code", &code), ("password", new), ("again", new)]).await;
+            works += usize::from(r.status == 200);
+        }
+        assert_eq!(works, 1);
+        // The same form from another browser, or with another password, gets nothing.
+        let r = send(
+            &s,
+            &mut b,
+            "sign-up",
+            &[("t", &token), ("name", "ada"), ("password", "not that password"), ("again", "not that password"), ("code", &invite)],
+        )
+        .await;
+        assert!(r.status == 400 && r.code().is_none(), "{}", r.page_text());
+        s.running.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn signing_in_again_ends_the_session_that_the_browser_had() {
+    let s = launch_site("again", site_with_parts(SignUp::Open)).await;
+    let mut b = Browser::default();
+    sign_up(&s, &mut b, "ada", None).await;
+    let before = b.clone();
+    assert_eq!(before.me(&s).await.status, 200);
+    let html = join(&s, &mut b, "").await.page_text();
+    assert_eq!(html.matches("You are signed in as ada.").count(), 2, "neither part offers what is done: {html}");
+    assert_eq!(b.post(&s, "sign-in", &[("name", "ada"), ("password", PASSWORD)]).await.status, 303);
+    assert_eq!((before.me(&s).await.status, b.me(&s).await.status), (401, 200));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_part_that_is_a_question_for_the_client_is_no_place_to_sign_in() {
+    let mut site = site_with_parts(SignUp::Open);
+    let page = site.pages.iter_mut().find(|p| p.slug == "join").expect("the page");
+    page.body[0].children[1].review = Some(webcraft_model::ReviewMark::Ask { id: "q1".into(), question: "Members?".into() });
+    let s = launch_site("asked", site).await;
+    let r = request(s.addr, "GET", "/members.html", &[], b"").await;
+    let to = r.all("location");
+    assert!(r.status == 303 && to[0].starts_with("/_webcraft/auth/"), "{to:?}");
+    let plain = request(s.addr, "GET", to[0], &[], b"").await;
+    assert_eq!(plain.status, 200, "{}", plain.page_text());
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_page_with_a_part_is_kept_by_nobody_however_it_is_asked_for() {
+    let s = launch_site("nobody-keeps", site_with_parts(SignUp::Open)).await;
+    let get = request(s.addr, "GET", "/join.html", &[], b"").await;
+    let head = request(s.addr, "HEAD", "/join.html", &[], b"").await;
+    let since = request(s.addr, "GET", "/join.html", &[("If-None-Match", "*"), ("If-Modified-Since", "Fri, 01 Jan 2100 00:00:00 GMT")], b"").await;
+    for r in [get, head, since] {
+        assert_eq!((r.status, r.all("cache-control"), r.all("etag")), (200, vec!["no-store"], vec![]));
+    }
+    s.running.stop().await;
 }

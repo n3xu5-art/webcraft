@@ -6244,7 +6244,7 @@ first group. The five briefs below are in Simplified Technical English. Do them 
 **For each brief:** the checks and the cryptography stay in `crates/serve`. The part works with no script and under the onion profile. The entry has `protects`, `doesNotProtect` and `evidence`. `cargo xtask rate <id>`
 makes its record. Kittests operate each new control with the keyboard. No password, code, hash or name goes into a log.
 
-#### WC-36a: the served part, sign-in and sign-up
+#### WC-36a: the served part, sign-in and sign-up · **done**
 
 1. **Model:** `Tag::Served { part: ServedPart }` with `signIn` and `signUp`, and the rules of §48.1. A file with one is version 2 or more. `unsealing` counts a part as a form.
 2. **Writer:** `crates/export/src/served.rs` changes data into lines of HTML: sentences, a form with its fields and errors, links, and a code that is shown one time. `fill::PageFill` gets the parts of a page by path.

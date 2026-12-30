@@ -34,6 +34,28 @@ recovery code can't get the account back, and the inspector says so. A site has 
 
 You make the codes with `webcraft-cli people` ([serving.md](serving.md)).
 
+## Sign-in and sign-up on a page of your site
+
+A site that has a sign-in provider has a plain sign-in page at `/_webcraft/auth/sign-in`. You can put sign-in on a page of your own design as an alternative.
+
+1. Open a page that anyone may see. Press Insert and choose Widget.
+2. Choose **Sign in**. It shows the form for the accounts on this site, and one link for each other provider.
+3. Choose **Make an account** if the site keeps accounts. It makes an account. Then it shows the recovery code one time.
+
+When a person must sign in to see a page, the site sends the person to your page. After sign-in, the person goes back to the page that they asked for.
+
+The server draws these two parts. They work with no script. You can change the space, the colours and the position. You cannot change the fields or the words. The Properties
+panel shows what each part protects and what it does not protect.
+
+WebCraft refuses these designs:
+
+- two parts of the same type on one page;
+- a part in a repeat or in a box that opens and closes, or on a page that shows one row;
+- a part on a page that is only for signed-in people;
+- a part on a page that holds code, because the code can read the password.
+
+A person who controls the server can read a password when a person types it. These parts do not prevent that.
+
 ## Roles
 
 A role is a name that some signed-in people have, such as `editor`.

@@ -489,6 +489,16 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                         "A month of rows as a calendar, filled by webcraft-cli serve: a table with the month as its caption, a column a weekday and a row a week, each day linking to the item page of every row on it. Previous month and Next month are links (?month=2026-11). At most one a page, outside every repeat, never inside a link or button. It holds no children and no text; a static export writes an empty box.",
                     ),
                 ),
+                variant(
+                    "served",
+                    obj(
+                        json!({
+                            "part": json!({"type": "string", "enum": ["signIn", "signUp"], "description": "signIn: the form for the site's own accounts, and a link for each other provider. signUp: the form that makes an account, then its recovery code, once; the site needs accounts of its own (a local provider)."}),
+                        }),
+                        &["part"],
+                        "A part whose fields and words are fixed, drawn by webcraft-cli serve with no script. No other element can ask for a password, and what is typed there goes to serve. Each at most once a page, outside every form, repeat, details, link and button, never on an item page or one that holds code, and only on a page for anyone. It holds no children and no text; a static export writes an empty box. On a site that seals, only the designer adds, changes or removes one.",
+                    ),
+                ),
             ]),
         ),
         ("element", json!({"anyOf": [def("wholeElement"), def("place")]})),

@@ -32,6 +32,8 @@ struct Site {
     files: BTreeMap<String, (String, Vec<u8>)>,
     /// The `Content-Security-Policy` sent, or none.
     csp: Option<String>,
+    /// The cookies set with each page.
+    cookies: Vec<String>,
 }
 
 /// A running server. It stops when dropped.
@@ -65,11 +67,17 @@ impl Server {
     /// accessibility run reads it, so that what a policy blocks is judged on the security ladder and not
     /// twice). `/` is the file `index.html`.
     pub fn start(files: &[(String, Vec<u8>)], csp: Option<&str>) -> std::io::Result<Server> {
+        Server::start_setting(files, csp, &[])
+    }
+
+    /// [`Server::start`], with `cookies` set with each page, as `serve` sets them with a page people sign in on.
+    pub fn start_setting(files: &[(String, Vec<u8>)], csp: Option<&str>, cookies: &[String]) -> std::io::Result<Server> {
         let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))?;
         let addr = listener.local_addr()?;
         let site = Arc::new(Site {
             files: files.iter().map(|(p, b)| (p.clone(), (media_type(p).to_owned(), b.clone()))).collect(),
             csp: csp.map(str::to_owned),
+            cookies: cookies.to_vec(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let hits = Arc::new(Mutex::new(Vec::new()));
@@ -148,8 +156,9 @@ fn answer(mut stream: TcpStream, site: &Site, hits: &Mutex<Vec<String>>) {
     // n3xu5's page headers (`page_headers`): the type, no referrer, the CSP; and the always-on ones that
     // apply to plain HTTP (the HSTS header is for HTTPS and is left out here).
     let policy = site.csp.as_deref().map(|c| format!("Content-Security-Policy: {c}\r\n")).unwrap_or_default();
+    let cookies: String = site.cookies.iter().filter(|_| kind.starts_with("text/html")).map(|c| format!("Set-Cookie: {c}\r\n")).collect();
     let mut out = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{policy}Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=()\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{policy}{cookies}Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=()\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len(),
     )
     .into_bytes();

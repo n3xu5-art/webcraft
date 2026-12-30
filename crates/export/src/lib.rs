@@ -21,6 +21,7 @@ use webcraft_style::{
     default_font_size, effective_layout, effective_width, is_replaced, main_align, number, resolve,
 };
 
+pub mod accounts;
 pub mod assets;
 pub mod atom;
 pub mod backend;
@@ -38,6 +39,7 @@ pub mod markdown;
 pub mod media;
 pub mod podcast;
 mod review;
+pub mod served;
 pub mod sitemap;
 mod status;
 pub mod tailwind;
@@ -334,6 +336,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     webcraft_model::sealing_ok(site).map_err(ExportError::Backend)?;
     // A sign-out button needs a way to sign in, which a site may lack while it is edited.
     webcraft_model::sign_out_ok(site).map_err(ExportError::Backend)?;
+    // So does a part that serve draws (WC-36).
+    webcraft_model::served_fault(site).map_err(ExportError::Backend)?;
     // A profile's rules (WC-25a): a site that breaks one is refused, naming the first thing that does.
     if let Some(finding) = webcraft_model::profile::first(site) {
         return Err(ExportError::Profile(finding));
@@ -774,6 +778,7 @@ impl PageBuild<'_> {
             Tag::Total { .. } => Some(ir::Data::Total),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
             Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
+            Tag::Served { .. } => Some(ir::Data::Served),
             Tag::Textarea { from, .. } => from.clone().map(ir::Data::Text),
             Tag::Markdown { from, .. } => from.clone().map(|name| ir::Data::Markdown { name, under: self.heading }),
             // What was typed in a search stays in it.
@@ -923,6 +928,8 @@ impl PageBuild<'_> {
             // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty. Its hook for
             // `MONTH_GRID_RULES` is a data attribute, as the carousel's are, so a designer's own classes stay theirs.
             Tag::MonthGrid { .. } => return Ok(("div", vec![("data-month-grid".to_owned(), String::new())])),
+            // So is a part that `serve` draws (`docs/design.md` §48.1).
+            Tag::Served { part } => return Ok(("div", vec![("data-served".to_owned(), part.id().to_owned())])),
         };
         Ok((name, Vec::new()))
     }
@@ -1540,6 +1547,7 @@ fn kind_rules(site: &Site) -> String {
         (webcraft_model::has_media(site), media::MEDIA_RULES),
         (webcraft_model::has_carousel(site), carousel::CAROUSEL_RULES),
         (has(|tag| matches!(tag, Tag::MonthGrid { .. })), MONTH_GRID_RULES),
+        (has(|tag| matches!(tag, Tag::Served { .. })), served::SERVED_RULES),
         (has(|tag| matches!(tag, Tag::Markdown { from: Some(_), .. })), WRITTEN_RULES),
         (has(|tag| matches!(tag, Tag::Input { kind: InputKind::Picture, .. })), PICTURE_RULES),
     ] {
@@ -1554,7 +1562,7 @@ fn kind_rules(site: &Site) -> String {
 fn is_control(tag: &Tag) -> bool {
     match tag {
         Tag::Input { kind, .. } => kind.is_visible(),
-        Tag::Textarea { .. } | Tag::Select { .. } | Tag::Submit | Tag::Button | Tag::SignOut => true,
+        Tag::Textarea { .. } | Tag::Select { .. } | Tag::Submit | Tag::Button | Tag::SignOut | Tag::Served { .. } => true,
         _ => false,
     }
 }
@@ -1639,6 +1647,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Total { .. } => "total",
         Tag::Repeat { .. } => "repeat",
         Tag::MonthGrid { .. } => "month-grid",
+        Tag::Served { .. } => "served",
     }
 }
 

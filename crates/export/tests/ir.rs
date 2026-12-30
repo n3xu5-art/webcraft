@@ -291,7 +291,7 @@ fn old_tag(el: &Element) -> (String, String) {
         Tag::Markdown { .. } => "div",
         Tag::Media { .. } => "figure",
         Tag::Carousel => "section",
-        Tag::MonthGrid { .. } => "div",
+        Tag::MonthGrid { .. } | Tag::Served { .. } => "div",
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",
         Tag::Blockquote => "blockquote",

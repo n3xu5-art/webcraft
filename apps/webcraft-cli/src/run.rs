@@ -581,7 +581,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
         let code = (!nothing).then(|| rated.rated.rating.to_string());
         let meaning = (!nothing).then(|| words::meaning(&rated.rated.rating));
         let data = json!({"sees": words::sees_words(seen.sees), "said": words::site_sees_line(doc.site(), &seen), "by": seen.by.iter().map(|by| part("visitorsData", by)).next()});
-        let out = json!({"code": code, "meaning": meaning, "said": said, "parts": parts, "pages": pages, "visitorsData": data});
+        let out = json!({"code": code, "meaning": meaning, "said": said, "parts": parts, "pages": pages, "visitorsData": data, "protection": words::site_protection(doc.site())});
         say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
     } else {
         if !nothing {
@@ -589,6 +589,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
         }
         say(&said)?;
         say(&words::site_sees_line(doc.site(), &seen))?;
+        words::site_protection(doc.site()).iter().try_for_each(|line| say(line))?;
     }
     Ok(ExitCode::SUCCESS)
 }

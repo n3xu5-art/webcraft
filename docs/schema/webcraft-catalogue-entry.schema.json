@@ -94,6 +94,58 @@
       "minLength": 1,
       "type": "string"
     },
+    "protection": {
+      "additionalProperties": false,
+      "description": "Parts that take a secret: what they protect and what they don't, in words. It is no grade: the rating says nothing about it.",
+      "properties": {
+        "doesNotProtect": {
+          "description": "What it doesn't protect.",
+          "maxLength": 600,
+          "minLength": 1,
+          "type": "string"
+        },
+        "evidence": {
+          "additionalProperties": false,
+          "description": "What stands behind the two sentences.",
+          "properties": {
+            "reviewed": {
+              "description": "The day, as 2026-12-31, when someone who hadn't written the code read it.",
+              "maxLength": 10,
+              "minLength": 10,
+              "type": "string"
+            },
+            "tests": {
+              "description": "The files of tests behind the two sentences, from the root of the repository.",
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "tests",
+            "reviewed"
+          ],
+          "type": "object"
+        },
+        "protects": {
+          "description": "What it protects, and from whom.",
+          "maxLength": 600,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "protects",
+        "doesNotProtect",
+        "evidence"
+      ],
+      "type": "object"
+    },
     "provider": {
       "description": "Third-party features: who provides it.",
       "maxLength": 100,

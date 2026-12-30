@@ -178,10 +178,10 @@ pub(crate) fn random_token() -> Result<String, ()> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// `/_webcraft/auth/sign-in?next=<path>`, the path percent-encoded.
-fn sign_in_address(next: &str) -> String {
-    let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
-    format!("{PREFIX}sign-in?next={encoded}")
+/// Where a person signs in before they go to `next`: the site's own page for it (WC-36), else `/_webcraft/auth/sign-in`.
+pub(crate) fn sign_in_address(st: &AppState, next: &str) -> String {
+    let own = st.data.places.address(webcraft_model::ServedPart::SignIn, next);
+    own.unwrap_or_else(|| format!("{PREFIX}sign-in?next={}", crate::parts::encoded(next)))
 }
 
 /// A `303 See Other` to `to`, never cached (sign-in and local accounts both answer with it).
@@ -309,10 +309,10 @@ impl Auth {
 }
 
 /// The answer to a page or a form for someone who may not have it: a page that signs them in and brings them back, or a plain 403.
-pub fn turn_away(gate: &Gate, json: bool, next: &str) -> Response {
+pub fn turn_away(st: &AppState, gate: &Gate, json: bool, next: &str) -> Response {
     match gate {
         Gate::SignIn if json => error(true, StatusCode::UNAUTHORIZED, "Sign in", None, "Sign in first."),
-        Gate::SignIn => redirect(&sign_in_address(next)),
+        Gate::SignIn => redirect(&sign_in_address(st, next)),
         Gate::Forbidden => error(json, StatusCode::FORBIDDEN, "Not for you", None, "You can't use this."),
         Gate::Unavailable => error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment."),
         Gate::Open(_) => error(json, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side."),
@@ -368,6 +368,9 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, re
 
 fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
     let next = safe_next(next, &st.limits);
+    if let Some(own) = st.data.places.address(webcraft_model::ServedPart::SignIn, &next) {
+        return redirect(&own);
+    }
     let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
     let mut links = String::new();
     if let Some(local) = &auth.local {

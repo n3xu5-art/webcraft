@@ -33,6 +33,26 @@ pub struct Store {
     pub values: Vec<String>,
 }
 
+/// What a part that holds a secret protects (WC-36, `docs/design.md` §48.4), which no rating says: a sentence for what it does, one for what it
+/// doesn't, and what stands behind them. Words and never a grade.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Protection {
+    pub protects: String,
+    pub does_not_protect: String,
+    pub evidence: Evidence,
+}
+
+/// What stands behind a [`Protection`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Evidence {
+    /// The tests, run at every change, by their path in WebCraft's repository.
+    pub tests: Vec<String>,
+    /// The day someone who hadn't written the code last read it.
+    pub reviewed: String,
+}
+
 /// `entry.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -60,6 +80,9 @@ pub struct Entry {
     /// Where the provider's terms are (third-party features).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<String>,
+    /// A part that `serve` draws: what it protects. A test asks for it of every one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection: Option<Protection>,
 }
 
 /// Why an entry can't be used. Holds the sentence.
@@ -167,6 +190,8 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Carousel => "carousel",
         // A month grid, rated on a page filled as `serve` fills it, beside the list of the same events by month (#206f2).
         Tag::MonthGrid { .. } => "events-calendar",
+        // Each part that serve draws is an entry that Insert offers (WC-36), of the same name.
+        Tag::Served { part } => part.id(),
         Tag::Island { .. } => return None,
     })
 }

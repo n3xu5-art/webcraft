@@ -1,0 +1,17 @@
+{
+  "id": "sign-up",
+  "kind": "widget",
+  "name": "Make an account",
+  "pattern": "form",
+  "protection": {
+    "protects": "Who you are: the site asks for no email address and no telephone number. Passwords and recovery codes, if someone copies the site's database: it holds only a hash of each.",
+    "doesNotProtect": "What you type, from whoever controls the server or from code or styles that the designer adds to any page of the site. A weak password, if someone copies the database: they can guess as often as they like. A name, on a site where anyone may make an account: the form says when one is taken. The account, if you lose both the password and the recovery code: nobody can give it back.",
+    "evidence": {
+      "tests": [
+        "crates/serve/tests/local.rs",
+        "crates/export/src/served.rs"
+      ],
+      "reviewed": "2026-12-30"
+    }
+  }
+}

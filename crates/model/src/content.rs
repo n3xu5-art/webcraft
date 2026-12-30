@@ -90,6 +90,8 @@ enum K {
     Media,
     Carousel,
     MonthGrid,
+    /// A part that `serve` draws.
+    Served,
     Form,
     Label,
     /// An input a reader fills in.
@@ -144,6 +146,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Media { .. } => K::Media,
         Tag::Carousel => K::Carousel,
         Tag::MonthGrid { .. } => K::MonthGrid,
+        Tag::Served { .. } => K::Served,
         Tag::Form { .. } => K::Form,
         Tag::Label { .. } => K::Label,
         Tag::Input { kind: InputKind::Hidden, .. } => K::Hidden,
@@ -195,6 +198,7 @@ fn phrase(k: K) -> &'static str {
         K::Media => "audio or a video",
         K::Carousel => "a carousel",
         K::MonthGrid => "a month grid",
+        K::Served => "a part that serve draws",
         K::Form => "a form",
         K::Label => "a label",
         K::Input => "a field",
@@ -246,6 +250,7 @@ fn word(k: K) -> &'static str {
         K::Media => "media",
         K::Carousel => "carousel",
         K::MonthGrid => "month grid",
+        K::Served => "served part",
         K::Form => "form",
         K::Label => "label",
         K::Input | K::Hidden => "input",
@@ -426,7 +431,7 @@ impl Place {
                 Kids::Images | Kids::Labelled | Kids::Options | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
-            K::Img | K::Video | K::Markdown | K::Media | K::Island | K::Hole | K::MonthGrid => Kids::Nothing,
+            K::Img | K::Video | K::Markdown | K::Media | K::Island | K::Hole | K::MonthGrid | K::Served => Kids::Nothing,
             K::Table => Kids::Table,
             K::Thead | K::Tbody => Kids::Rows,
             K::Tr => Kids::Cells,
@@ -490,7 +495,7 @@ impl Place {
         if c == K::SignOut && self.in_form {
             return Some(Why::SignOutInForm);
         }
-        if c == K::Form && self.in_form {
+        if matches!(c, K::Form | K::Served) && self.in_form {
             return Some(Why::FormInForm);
         }
         if c == K::Details
@@ -501,7 +506,7 @@ impl Place {
         if c == K::Carousel && self.in_carousel {
             return Some(Why::CarouselInCarousel);
         }
-        if matches!(c, K::Video | K::Markdown | K::Media | K::Carousel | K::MonthGrid)
+        if matches!(c, K::Video | K::Markdown | K::Media | K::Carousel | K::MonthGrid | K::Served)
             && let Some(outer) = self.interactive
         {
             return Some(Why::VideoInLink(outer));
@@ -568,6 +573,7 @@ impl Place {
                     K::Media => "a player has controls of its own",
                     K::Carousel => "a carousel has buttons of its own",
                     K::MonthGrid => "a month grid has links of its own",
+                    K::Served => "a part that serve draws has fields and buttons of its own",
                     _ => "a video has links and buttons of its own",
                 };
                 format!("{subject} can't be inside {}: {what}, and a link or button can't hold them", phrase(outer))
@@ -623,6 +629,7 @@ fn holds(k: K) -> &'static str {
         K::Markdown => "Markdown holds only its own text",
         K::Media => "audio or a video holds only its title",
         K::MonthGrid => "a month grid holds nothing: serve fills it",
+        K::Served => "it holds nothing: serve draws it",
         K::Header
         | K::Nav
         | K::Main
@@ -713,6 +720,7 @@ pub fn may_have_text(tag: &Tag) -> bool {
             | K::Island
             | K::Hole
             | K::MonthGrid
+            | K::Served
             | K::Input
             | K::Hidden
             | K::Textarea

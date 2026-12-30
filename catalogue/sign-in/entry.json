@@ -1,0 +1,17 @@
+{
+  "id": "sign-in",
+  "kind": "widget",
+  "name": "Sign in",
+  "pattern": "form",
+  "protection": {
+    "protects": "Passwords, if someone copies the site's database: it holds only an Argon2id hash of each. After five wrong tries for a name, the next tries must wait, and the wait grows to 15 minutes.",
+    "doesNotProtect": "A password as you type it, from whoever controls the server, from code or styles that the designer adds to any page of the site, or from a copy of the page at another address. A weak password, if someone copies the database: they can guess as often as they like. A person who knows your name can type wrong passwords to make you wait too; your recovery code works all the same. Another provider that you sign in with learns that you use this site.",
+    "evidence": {
+      "tests": [
+        "crates/serve/tests/local.rs",
+        "crates/export/src/served.rs"
+      ],
+      "reviewed": "2026-12-30"
+    }
+  }
+}

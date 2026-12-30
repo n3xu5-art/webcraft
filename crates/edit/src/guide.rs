@@ -8,7 +8,7 @@
 //! and the agent tools say the same thing the same way. Everything that came from the site (names, titles, text) is
 //! flattened to one short plain line first, so a page title or a layer name can't add headings or links to the guide.
 
-use webcraft_model::{Element, HostRef, Role, Site, Tag};
+use webcraft_model::{Element, HostRef, Role, ServedPart, Site, Tag};
 
 /// The file name the guide is written under, beside the `.webcraft` file.
 pub const GUIDE_FILE: &str = "SITE-GUIDE.md";
@@ -96,6 +96,8 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => "video file",
         Tag::Carousel => "carousel",
         Tag::MonthGrid { .. } => "month grid",
+        Tag::Served { part: ServedPart::SignIn } => "sign-in part",
+        Tag::Served { part: ServedPart::SignUp } => "sign-up part",
         Tag::Island { .. } => "piece of code",
         Tag::Hole { .. } => "value from the site's data",
         Tag::Total { .. } => "total",
