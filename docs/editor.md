@@ -266,7 +266,7 @@ recorded in `docs/feature-names.md` in the brief that first shows it.
 
 ## 13. A phone, and a finger (WC-18b)
 
-**State:** designed 2026-12-30; WC-18b1 and WC-18b2 are built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
+**State:** designed 2026-12-30; WC-18b1, WC-18b2 and WC-18b3 are built. The web build (WC-18a1, WC-18a2) is complete. The parts are WC-18b1 to WC-18b5 in
 `docs/gaps.md`. Nova is not available for each choice, so this section gives the default for each one. §13.9 lists the choices that Nova
 may want to change.
 
@@ -324,6 +324,14 @@ upright. The second limit is for a phone on its side, which is wide but only abo
 - The sizes of the three desktop areas are kept while the narrow layout shows, and they come back with the desktop layout.
 - **The tour** (§4) puts its panel at the right. In the narrow layout it shows above the area, with the full width.
 
+- **Undo and Redo** are beside the heading of the area. On a phone on its side they are at the end of the area bar, because the page needs the height.
+- **The Code area** shows its two files one above the other, if the window is less than 720 points wide.
+- **Dialogs** (`crates/ui/src/dialog.rs`) are as wide as the window and start at its top. What a dialog holds scrolls, and its last row, with the buttons that
+  answer it, stays in view. A long list in a dialog has no scroll area of its own there. The rows of a list show two lines of text. A tablet gets
+  the same dialogs while its keyboard is open. The field that has the keyboard keeps it when the box changes.
+- **The note above the web build** has a button that closes it for that visit. It comes back at the next visit, because the next person can use a screen
+  reader.
+
 Rejected: *panels that slide over the canvas*. A panel that covers the page needs a second way to close, and a screen reader must
 then know which of the two is active. *Two areas, one above the other* gives 150 points to each one when the phone keyboard is open.
 
@@ -377,8 +385,8 @@ A finger and a mouse are different. A mouse has a wheel to scroll, and a finger 
 - In the narrow layout each control is **44 points** high or more: tabs, buttons, fields, rows of a list and rows of the layer tree. The minimum of WCAG 2.2 AA is
   24 by 24 CSS px (2.5.8). 44 is the AAA value (2.5.5), and phone makers recommend 44 to 48.
 - The values come from the spacing of the style, in one place, not from each control (`crates/ui/src/narrow.rs`).
-- **Two exceptions:** a drop-down and a row of a menu come from craft-ui, which has two densities and no size for a finger. The narrow layout uses
-  the larger density: 30 points. This is more than the AA minimum. 44 points needs a change in craft-libs (WC-18b3).
+- A drop-down and a row of a menu come from craft-ui, which has two densities. The narrow layout uses the larger one, and the app's own sizes
+  (`crates/ui/src/sizes.json`) make a control of that density 44 points high.
 - A size handle on the canvas is drawn 8 points thick, as now. For a finger, the area that accepts the touch is 44 points. Where two of
   these areas are on the same place, the nearer handle takes the touch.
 - The size comes from the narrow layout and not from the touch, for the reason in §13.1. In a wide window with a touch screen the controls

@@ -8,7 +8,7 @@
 //! another party" (WC-17c); choosing one never inserts it, it opens the confirmation (`crate::third_party`).
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, ScrollArea};
+use egui::{Context, Key, Modifiers, ScrollArea};
 use webcraft_catalogue::Item;
 
 use crate::App;
@@ -79,7 +79,7 @@ impl App {
     pub(crate) fn widget_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.widget_dialog.take() else { return };
         let mut answer = None;
-        egui::Modal::new(Id::unique("webcraft-widget-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-widget-dialog", |ui| {
             let name = tr("Insert a widget");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -106,22 +106,20 @@ impl App {
                 let label = tr("Checks");
                 ui.strong(label);
                 let check = dialog.check.min(rows.len().saturating_sub(1));
-                let events = ScrollArea::vertical()
-                    .max_height(280.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ListBox::new(label, &rows, Some(check)).roles(Role::List, Role::ListItem).request_focus(fresh).reveal_active(true).show(ui)
-                    })
-                    .inner;
+                let events = crate::dialog::list(ui, ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]), |ui| {
+                    ListBox::new(label, &rows, Some(check)).roles(Role::List, Role::ListItem).request_focus(fresh).reveal_active(true).show(ui)
+                });
                 for event in events {
                     if let Event::Move(index) = event {
                         dialog.check = index;
                     }
                 }
                 ui.add_space(4.0);
-                if ui.button(tr("Back")).tip(tr("Goes back to the list of widgets.")).clicked() {
-                    answer = Some(Answer::Back);
-                }
+                crate::dialog::last_row(ui, |ui| {
+                    if ui.button(tr("Back")).tip(tr("Goes back to the list of widgets.")).clicked() {
+                        answer = Some(Answer::Back);
+                    }
+                });
             } else {
                 ui.label(tr("Choose a widget. Arrow keys move, Enter inserts it, Escape closes."));
                 let rows: Vec<String> = dialog.widgets.iter().map(|w| words::widget_row(w)).collect();
@@ -176,7 +174,7 @@ impl App {
                     ui.label(format!("{} {why}", tr("Couldn't change the page:")));
                 }
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                crate::dialog::last_row(ui, |ui| {
                     let adds = dialog.in_party;
                     if ui
                         .button(if adds { tr("Add…") } else { tr("Insert") })

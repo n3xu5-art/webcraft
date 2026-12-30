@@ -261,6 +261,7 @@ fn insert_box_proposes_the_place_next_drawn_rect_gives_and_draws_where_the_field
     let mut harness = drawing(&[rect(20.0, 20.0, 80.0, 24.0)]);
     insert_box(&mut harness);
     harness.get_by_role_and_label(Role::Dialog, "Draw a box");
+    common::fits_a_phone(&mut harness);
     assert_eq!(common::focused(&harness).as_deref(), Some("X"), "the dialog takes the keyboard");
     let value =
         |harness: &Harness<'_, App>, label: &str| harness.get_by_role_and_label(Role::TextInput, label).accesskit_node().value().unwrap_or_default();
@@ -424,6 +425,7 @@ fn open_lay_out(harness: &mut Harness<'_, App>) {
     harness.get_by_role_and_label(Role::Button, "Lay out…").click();
     harness.run();
     harness.get_by_role_and_label(Role::Dialog, "Lay out drawing");
+    common::fits_a_phone(harness);
 }
 
 #[test]

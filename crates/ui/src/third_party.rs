@@ -11,7 +11,7 @@
 
 use chrono::NaiveDate;
 use egui::accesskit::Role;
-use egui::{Button, Context, Id, Key, Modifiers, TextEdit};
+use egui::{Button, Context, Key, Modifiers, TextEdit};
 use webcraft_catalogue::{Item, get, words};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Element, Tag, VideoHost, VideoLoad, video_error, video_id_in};
@@ -127,7 +127,7 @@ impl App {
         let Some(mut dialog) = self.third_party_dialog.take() else { return };
         let mut answer = None;
         let today = today();
-        egui::Modal::new(Id::unique("webcraft-third-party-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-third-party-dialog", |ui| {
             let name = match dialog.purpose {
                 Purpose::Change(_) => tr("Change a video from another party"),
                 _ => tr("Add a video from another party"),
@@ -146,7 +146,7 @@ impl App {
             // words can't be reached by keyboard, so it scrolls only when the window is too short for all of it); the fields stay
             // in view below it, so the keyboard's first stop is never out of sight.
             let room = (ctx.content_rect().height() - 330.0).max(160.0);
-            egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+            crate::dialog::list(ui, egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]), |ui| {
                 if let Some(item) = entry_of(dialog.load) {
                     what_it_does(ui, item, today);
                 }
@@ -161,7 +161,7 @@ impl App {
                 ui.label(format!("{} {why}", tr("Couldn't change the page:")));
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let label = match dialog.purpose {
                     Purpose::Change(_) => tr("Change"),
                     _ => tr("Add"),
@@ -302,7 +302,7 @@ fn fields(ui: &mut egui::Ui, dialog: &mut ThirdPartyDialog, answer: &mut Option<
         .labelled_by(prompt.id)
         .tip(tr("A short name for the video, which readers and screen readers see."));
     ui.label(tr("How it loads"));
-    ui.horizontal(|ui| {
+    crate::dialog::row(ui, |ui| {
         ui.radio_value(&mut dialog.load, VideoLoad::PosterFirst, tr("Poster first: loads the player when the reader asks"))
             .tip(tr("Shows a picture first, so the page loads fast and nothing is fetched until the reader plays."));
         ui.radio_value(&mut dialog.load, VideoLoad::Player, tr("Plain player: loads as the page loads"))

@@ -433,6 +433,7 @@ fn f2_renames_a_collection_and_a_field_through_the_commands_and_undo_takes_it_ba
     walk_to(&mut harness, "messages");
     press(&mut harness, Key::F2);
     assert!(has(&harness, Role::Dialog, "Rename"));
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::TextInput, "New name".to_owned())));
     type_over(&mut harness, Role::TextInput, "New name", "Bad Name");
     press(&mut harness, Key::Enter);
@@ -511,6 +512,7 @@ fn insert_asks_what_to_add_for_where_the_row_is_and_says_why_when_it_cannot() {
     press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::Enter);
     assert!(has(&harness, Role::Dialog, "Add to the backend"));
+    common::fits_a_phone(&mut harness);
     assert_eq!(status(&harness), "Couldn't add it: Add a collection first.");
     // A name the model refuses is said, and the question stays.
     tab_to(&mut harness, Role::TextInput, "Name");

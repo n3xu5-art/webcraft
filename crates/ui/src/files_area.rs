@@ -11,7 +11,7 @@
 //! secret anywhere.
 
 use egui::accesskit::Role;
-use egui::{Button, Id, Key, Modifiers, ScrollArea, Ui};
+use egui::{Button, Key, Modifiers, ScrollArea, Ui};
 use webcraft_publish::{HostFile, Request, holds_files};
 
 use crate::files::FileInfo;
@@ -430,7 +430,7 @@ impl App {
         }
         let mut mv = Move::Stay;
         let mut fresh = std::mem::take(&mut confirm.fresh);
-        egui::Modal::new(Id::unique("webcraft-files-confirm")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-files-confirm", |ui| {
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::AlertDialog);
                 node.set_modal();
@@ -443,7 +443,7 @@ impl App {
             ui.label(question.as_str());
             ui.label(detail.as_str());
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 // The keyboard starts on Cancel, so a stray Enter changes nothing.
                 let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and moves nothing."));
                 if std::mem::take(&mut fresh) {

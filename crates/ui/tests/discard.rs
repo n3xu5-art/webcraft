@@ -28,9 +28,10 @@ fn content_name(harness: &Harness<'_, App>) -> String {
 
 #[test]
 fn the_question_is_a_modal_dialog_that_takes_the_keyboard_with_save_as_the_default() {
-    let (harness, log) = asking();
+    let (mut harness, log) = asking();
     assert!(harness.state().dialog_open());
     assert!(has(&harness, Role::Dialog, "Unsaved changes"));
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::Button, "Save".to_owned())));
     assert!(has(&harness, Role::Button, "Don't save") && has(&harness, Role::Button, "Cancel"));
     assert_eq!(log.borrow().asks, ["confirm_discard"]);

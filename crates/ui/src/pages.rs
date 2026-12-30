@@ -2,7 +2,7 @@
 //! one as you move through it, and a small dialog to add or rename a page (`docs/editor.md` §4).
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Context, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_edit::{Command, valid_slug};
 use webcraft_model::{Element, Page, Tag};
 
@@ -170,7 +170,7 @@ impl App {
     pub(crate) fn page_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.page_state.dialog.take() else { return };
         let mut answer = None;
-        egui::Modal::new(Id::unique("webcraft-page-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-page-dialog", |ui| {
             let renaming = dialog.rename.is_some();
             let name = if renaming { tr("Rename page") } else { tr("Add page") };
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
@@ -218,7 +218,7 @@ impl App {
                 answer = Some(true);
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.button(if renaming { tr("Rename") } else { tr("Add") }).tip(tr("Makes the change and closes this window.")).clicked() {
                     answer = Some(true);
                 }

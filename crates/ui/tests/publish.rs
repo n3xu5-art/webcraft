@@ -151,6 +151,7 @@ fn the_connect_dialog_takes_the_keyboard_and_gives_it_back_on_escape() {
     harness.run();
     press(&mut harness, Key::Enter);
     harness.get_by_role_and_label(Role::Dialog, "Connect a host");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::RadioButton, "A folder".to_owned())), "focus moves into the dialog");
     assert!(harness.state().dialog_open());
     assert!(!enabled(&harness, "Connect"), "Connect waits for a passing test");
@@ -338,6 +339,7 @@ fn disconnecting_asks_first_then_removes_every_secret_and_the_host() {
 
     click(&mut harness, "Disconnect");
     harness.get_by_role_and_label(Role::AlertDialog, "Disconnect");
+    common::fits_a_phone(&mut harness);
     harness.get_by_label("Disconnect Chair Co. from its host?");
     assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));
     press(&mut harness, Key::Enter);
@@ -1037,6 +1039,7 @@ fn the_host_details_edit_the_public_address_later() {
     harness.get_by_label_contains("Published to the folder");
     click(&mut harness, "Host details…");
     harness.get_by_role_and_label(Role::Dialog, "Host details");
+    common::fits_a_phone(&mut harness);
     harness.get_by_label_contains("Where people see the site, so Status can check it");
     // The keyboard is already in the field.
     assert_eq!(focused_role(&harness), Some((Role::TextInput, "Public address (optional)".to_owned())));

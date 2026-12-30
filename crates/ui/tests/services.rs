@@ -277,6 +277,7 @@ fn a_sends_message_is_a_choice_of_the_sites_messages_or_a_new_one_with_its_flow_
     }
     press(&mut harness, Key::Enter);
     assert!(has(&harness, Role::Dialog, "A new message"));
+    common::fits_a_phone(&mut harness);
     type_over(&mut harness, Role::TextInput, "Name of the new message", "order_lost");
     press(&mut harness, Key::Enter);
     assert!(!has(&harness, Role::Dialog, "A new message"), "{}", status(&harness));

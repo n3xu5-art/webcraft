@@ -76,6 +76,7 @@ fn open_site_settings(harness: &mut Harness<'_, App>) {
     harness.get_by_role_and_label(Role::MenuItem, "Site settings…").click();
     harness.run();
     harness.get_by_role_and_label(Role::Dialog, "Site settings");
+    common::fits_a_phone(harness);
 }
 
 fn close_site_settings(harness: &mut Harness<'_, App>) {

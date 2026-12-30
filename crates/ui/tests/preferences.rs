@@ -30,6 +30,7 @@ fn preferences_is_in_the_edit_menu_and_opens_a_dialog_with_the_agents_section() 
     open_preferences(&mut harness);
     assert!(harness.state().dialog_open());
     harness.get_by_role_and_label(Role::Dialog, "Preferences");
+    common::fits_a_phone(&mut harness);
     assert!(harness.query_by_label("Agents").is_some());
     // The first control has the keyboard, named by its visible label.
     assert_eq!(focused_role(&harness), Some((Role::CheckBox, "Let agents use this window".to_owned())));

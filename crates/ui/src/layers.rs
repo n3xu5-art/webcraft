@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use craft_keymap::CommandRef;
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, ScrollArea, TextEdit, Ui};
+use egui::{Context, Key, Modifiers, ScrollArea, TextEdit, Ui};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Alt, Element, Tag};
 
@@ -586,7 +586,7 @@ impl App {
     pub(crate) fn image_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.image.take() else { return };
         let mut answer = None;
-        egui::Modal::new(Id::unique("webcraft-image-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-image-dialog", |ui| {
             let changing = dialog.target.is_some();
             let name = if changing { tr("Change to an image") } else { tr("Insert an image") };
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
@@ -619,7 +619,7 @@ impl App {
                 }
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui
                     .add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") }))
                     .tip(tr("Puts the image on the page."))

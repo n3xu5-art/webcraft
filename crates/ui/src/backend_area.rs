@@ -904,7 +904,7 @@ impl App {
         let Some(mut dialog) = self.backend.dialog.take() else { return };
         let mut answer = None;
         let site = self.doc.site().clone();
-        egui::Modal::new(Id::unique("webcraft-backend-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-backend-dialog", |ui| {
             let title = match &dialog {
                 Dialog::Add(_) => tr("Add to the backend"),
                 Dialog::Rename(_) => tr("Rename"),
@@ -1009,7 +1009,7 @@ impl App {
                 ui.label(RichText::new(error).color(ui.visuals().error_fg_color));
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let button = match dialog {
                     Dialog::Add(_) | Dialog::Message(_) => tr("Add"),
                     Dialog::Rename(_) => tr("Rename"),

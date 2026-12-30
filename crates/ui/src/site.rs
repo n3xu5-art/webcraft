@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui};
+use egui::{Context, Key, Modifiers, RichText, TextEdit, Ui};
 use webcraft_edit::Command;
 use webcraft_model::{Breakpoint, Colour, Element, IslandScripts, Mirror, Page, Paint, Profile, Provider, ProviderKind, Site, Tag, Theme, Token};
 
@@ -263,7 +263,7 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width).then_with(|| a.id.cmp(&b.id)));
         // What the fields commit, collected while drawing and applied after.
         let mut commits: Vec<Commit> = Vec::new();
-        egui::Modal::new(Id::unique("webcraft-site-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-site-dialog", |ui| {
             let name = tr("Site settings");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -308,7 +308,7 @@ impl App {
             // The canary's age (WC-25c): shown with the onion profile and without it.
             ui.add_space(6.0);
             ui.heading(tr("Canary"));
-            ui.horizontal(|ui| {
+            crate::dialog::row(ui, |ui| {
                 let label = ui.label(tr("Canary is stale after (days)"));
                 let field = ui
                     .add(TextEdit::singleline(&mut dialog.canary).desired_width(60.0))
@@ -328,7 +328,7 @@ impl App {
             }
             for breakpoint in &breakpoints {
                 let id = breakpoint.id.clone();
-                ui.horizontal(|ui| {
+                crate::dialog::row(ui, |ui| {
                     let label = ui.label(format!("{} ({id})", tr("From")));
                     let shown = dialog.widths.entry(id.clone()).or_insert_with(|| number_text(breakpoint.min_width));
                     let field = ui
@@ -348,7 +348,7 @@ impl App {
             }
 
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::row(ui, |ui| {
                 let label = ui.label(tr("New breakpoint name"));
                 let id = ui
                     .add(TextEdit::singleline(&mut dialog.new_id).desired_width(100.0))
@@ -487,9 +487,11 @@ impl App {
             under(ui, &dialog.error, &Field::Style);
 
             ui.add_space(6.0);
-            if ui.button(tr("Close")).tip(tr("Closes site settings.")).clicked() {
-                close = true;
-            }
+            crate::dialog::last_row(ui, |ui| {
+                if ui.button(tr("Close")).tip(tr("Closes site settings.")).clicked() {
+                    close = true;
+                }
+            });
         });
         for commit in commits {
             self.commit_site(&mut dialog, commit);

@@ -90,7 +90,7 @@ fn swipe(harness: &mut Harness<'_, App>, from: Pos2, still: usize, to: Pos2) {
     }
     touch(harness, TouchPhase::End, to);
     // The page goes on for a while after a swipe.
-    frames(harness, 120);
+    frames(harness, 240);
     harness.run();
 }
 
@@ -405,7 +405,7 @@ fn every_control_of_the_areas_is_high_enough_for_a_finger() {
         assert_eq!(areas(&harness), [area]);
         for node in harness.root().children_recursive() {
             let role = node.accesskit_node().role();
-            // The page's own elements are as high as the page has them; the menu bar is craft-ui's (WC-18b3).
+            // The page's own elements are as high as the page has them.
             let on_the_page = area == Region::Canvas
                 && !matches!(role, Role::Tab | Role::SpinButton)
                 && node.accesskit_node().label().is_none_or(|l| l != "Smallest");
@@ -415,9 +415,7 @@ fn every_control_of_the_areas_is_high_enough_for_a_finger() {
                 continue;
             }
             seen += 1;
-            // craft-ui's own drop-down has no size for a finger: its larger density is over the 24 of WCAG 2.2 AA (2.5.8).
-            let least = if role == Role::ComboBox { 30.0 } else { 44.0 };
-            if bounds.y1 - bounds.y0 < least - 0.5 {
+            if bounds.y1 - bounds.y0 < 43.5 {
                 low.push(format!("{area:?}: {role:?} {:?} {}", node.accesskit_node().label(), bounds.y1 - bounds.y0));
             }
         }
@@ -826,4 +824,92 @@ fn done_and_cancel_end_a_text_that_the_page_does_not_show() {
         assert!(!has(&harness, Role::Button, label) && has(&harness, Role::Button, "Smallest"));
         assert_eq!(harness.state().document().revision(), 0);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Menus, Undo and Redo, and the Code area
+
+#[test]
+fn the_rows_of_the_menus_are_high_enough_for_a_finger_only_on_a_phone() {
+    for (size, least, most) in [(PHONE, 43.5, 50.0), (vec2(1100.0, 720.0), 18.0, 30.0)] {
+        let mut harness = at(size);
+        press(&mut harness, Key::F10);
+        press(&mut harness, Key::ArrowDown);
+        harness.run_steps(4);
+        let rows: Vec<f32> = common::menu_rows(&harness).iter().map(|(name, _)| rect(&harness, Role::MenuItem, name).height()).collect();
+        assert!(rows.len() > 5 && rows.iter().all(|h| (least..=most).contains(h)), "{size}: {rows:?}");
+    }
+}
+
+#[test]
+fn undo_and_redo_are_one_tap_away_and_take_what_was_typed() {
+    let mut harness = at(PHONE);
+    let enabled = |h: &Harness<'_, App>, name: &str| !h.get_by_role_and_label(Role::Button, name).accesskit_node().is_disabled();
+    assert!(!enabled(&harness, "Undo") && !enabled(&harness, "Redo"));
+    edit_the_title(&mut harness);
+    button(&mut harness, "Done");
+    button(&mut harness, "Undo");
+    assert_eq!(title_text(&harness), TITLE);
+    button(&mut harness, "Redo");
+    assert_eq!(title_text(&harness), format!("{TITLE}!"));
+    // A field that is typed in gives its text first, and that is what Undo takes back.
+    type_in_properties(&mut harness);
+    button(&mut harness, "Undo");
+    assert_eq!(title_text(&harness), format!("{TITLE}!"));
+    button(&mut harness, "Redo");
+    assert_eq!(title_text(&harness), format!("{TITLE}!!"));
+    harness.set_size(vec2(1100.0, 720.0));
+    harness.run();
+    assert!(!has(&harness, Role::Button, "Undo"), "the desktop has the menu and the keys");
+}
+
+#[test]
+fn the_two_files_of_the_code_area_are_one_above_the_other_on_a_phone() {
+    for (size, stacked) in [(PHONE, true), (vec2(844.0, 390.0), false)] {
+        let mut harness = at(size);
+        harness.get_by_role_and_label(Role::Tab, "Code").click_accesskit();
+        harness.run();
+        harness.run_steps(4);
+        let pane = |label: &str| harness.get_by_label(label).rect();
+        let (html, css) = (pane("HTML (index.html)"), pane("CSS (style.css)"));
+        assert_eq!(css.top() > html.top() + 100.0, stacked, "{size}: {html:?} {css:?}");
+        assert_eq!(css.left() > html.left() + 100.0, !stacked, "{size}: {html:?} {css:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dialogs. The others are checked where they are opened: `common::fits_a_phone`.
+
+#[test]
+fn the_dialogs_with_long_lists_fit_a_phone() {
+    for command in ["insert.search", "insert.widget", "file.new_from_sample"] {
+        let mut harness = at(vec2(1100.0, 720.0));
+        harness.state_mut().document_mut().select(Some(H1.to_vec())).unwrap();
+        run(&mut harness, command);
+        common::fits_a_phone(&mut harness);
+        if command == "insert.widget" {
+            harness.get_by_role_and_label(Role::Button, "Details").click();
+            harness.run();
+            common::fits_a_phone(&mut harness);
+        }
+    }
+}
+
+#[test]
+fn a_dialog_is_right_as_soon_as_nothing_moves() {
+    let mut harness = at(PHONE);
+    let ctx = harness.ctx.clone();
+    harness.state_mut().run_command(&ctx, &CommandRef::new("file.new_from_sample"));
+    // Only the frames that are asked for: a browser draws no more than these.
+    let mut left = 30;
+    loop {
+        frames(&mut harness, 1);
+        left -= 1;
+        if left == 0 || !harness.ctx.has_requested_repaint() {
+            break;
+        }
+    }
+    let area = egui::AreaState::load(&harness.ctx, egui::Id::unique("webcraft-samples-dialog")).unwrap().rect();
+    let cancel = rect(&harness, Role::Button, "Cancel");
+    assert!(area.contains_rect(cancel) && area.bottom() < PHONE.y && area.bottom() > PHONE.y - 12.0, "{cancel:?} in {area:?}");
 }

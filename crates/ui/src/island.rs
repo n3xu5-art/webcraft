@@ -3,7 +3,7 @@
 //! itself is edited in Properties (`properties.rs`); nothing here reads it.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers};
+use egui::{Context, Key, Modifiers};
 use webcraft_edit::Command;
 use webcraft_model::{Element, IslandSyntax, Tag};
 
@@ -48,7 +48,7 @@ impl App {
     pub(crate) fn island_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.island_dialog.take() else { return };
         let mut answer = None;
-        egui::Modal::new(Id::unique("webcraft-island-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-island-dialog", |ui| {
             let name = tr("Insert a code island");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -79,7 +79,7 @@ impl App {
                 }
             });
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.button(tr("Insert")).tip(tr("Adds an empty code island to the page.")).clicked() {
                     answer = Some(true);
                 }
@@ -108,7 +108,7 @@ impl App {
         let Some(mut dialog) = self.remove_code_dialog.take() else { return };
         let mut answer = None;
         let title = self.doc.site().pages.get(dialog.page).map(|p| p.title.clone()).unwrap_or_default();
-        egui::Modal::new(Id::unique("webcraft-remove-code-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-remove-code-dialog", |ui| {
             let name = tr("Remove the page's code");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -122,7 +122,7 @@ impl App {
             ui.add_space(4.0);
             ui.label(format!("{} {title} {}", tr("The code around the content of the page"), tr("will be removed. Undo brings it back.")));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let remove = ui.button(tr("Remove the code")).tip(tr("Takes the code away from the page. Undo brings it back."));
                 if std::mem::take(&mut dialog.fresh) {
                     remove.request_focus();

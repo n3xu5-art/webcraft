@@ -63,6 +63,7 @@ fn home_body(harness: &Harness<'_, App>) -> Vec<webcraft_model::Element> {
 fn the_offer_comes_after_the_agents_question_and_not_on_top_of_it() {
     let (mut harness, _log) = first_run();
     assert!(has(&harness, Role::Dialog, "Let AI agents use WebCraft?"));
+    common::fits_a_phone(&mut harness);
     assert!(harness.query_by_role_and_label(Role::Dialog, "Take a short tour?").is_none(), "one question at a time");
     harness.get_by_role_and_label(Role::Button, "No").click();
     harness.run();
@@ -77,6 +78,7 @@ fn not_now_is_remembered_and_the_offer_does_not_come_back() {
     press(&mut harness, Key::Escape);
     harness.run();
     assert!(has(&harness, Role::Dialog, "Take a short tour?"));
+    common::fits_a_phone(&mut harness);
     press(&mut harness, Key::Escape);
     harness.run();
     assert!(!harness.state().dialog_open());

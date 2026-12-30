@@ -31,7 +31,7 @@ connection of its own:
 - **Agents.** The control channel for agents doesn't open.
 - **Screen readers.** The browser version is a labelled preview and isn't yet usable with a screen reader: eframe's web
   runner draws everything into one `<canvas>` and doesn't publish an accessibility tree (see
-  `docs/upstream/egui-web-accesskit.md`). `index.html` says so, in real page text above the canvas, on every load. Keep
+  `docs/upstream/egui-web-accesskit.md`). `index.html` says so, in real page text above the canvas, on every load, and a person can close it for that visit. Keep
   that notice when you host the build, and point people who use a screen reader to the desktop app.
 - **Settings.** Preferences, recent files and the sizes of the areas are not kept between visits.
 - **Unsaved changes.** File, New and File, Open (and closing the window) ask in the editor's own dialog, as the desktop

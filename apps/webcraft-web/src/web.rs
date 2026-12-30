@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use craft_web_host::web::{FileData, Host, Message};
 use wasm_bindgen::JsCast as _;
+use wasm_bindgen::closure::Closure;
 use webcraft_ui::{App, Prefs};
 
 use crate::browser::Browser;
@@ -14,6 +15,9 @@ use crate::prefs::{Blocked, Local, Storage, WebStore};
 
 const CANVAS_ID: &str = "webcraft_canvas";
 const LOADING_ID: &str = "webcraft_loading";
+/// The note above the editor, and its button.
+pub const NOTICE_ID: &str = "webcraft_notice";
+const NOTICE_CLOSE_ID: &str = "webcraft_notice_close";
 /// The app's id in the host messages (`webcraft:ready`).
 const APP: &str = "webcraft";
 
@@ -87,6 +91,9 @@ pub fn start() {
         if let (Err(e), Some(host)) = (&result, &host) {
             let _ = host.post_failed(&format!("{e:?}"), None);
         }
+        if result.is_ok() {
+            let_the_notice_close(&document);
+        }
         if let Some(el) = document.get_element_by_id(LOADING_ID) {
             match result {
                 Ok(()) => el.remove(),
@@ -94,6 +101,24 @@ pub fn start() {
             }
         }
     });
+}
+
+/// Shows the button that closes the note above the editor, which takes a part of a phone's window. It closes for this visit: the next one
+/// has the note again, because the next person may use a screen reader.
+fn let_the_notice_close(document: &web_sys::Document) {
+    let element = |id: &str| document.get_element_by_id(id).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+    let (Some(notice), Some(button)) = (element(NOTICE_ID), element(NOTICE_CLOSE_ID)) else { return };
+    button.set_hidden(false);
+    let canvas = element(CANVAS_ID);
+    let close = Closure::<dyn FnMut()>::new(move || {
+        notice.set_hidden(true);
+        // The keyboard was on the button, which is gone.
+        if let Some(canvas) = &canvas {
+            let _ = canvas.focus();
+        }
+    });
+    let _ = button.add_event_listener_with_callback("click", close.as_ref().unchecked_ref());
+    close.forget();
 }
 
 /// Hears the host: a site to open, and the confirmation of a save. A host's file is untrusted: an oversized one is

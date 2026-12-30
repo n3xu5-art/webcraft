@@ -144,6 +144,7 @@ fn add_page_suggests_a_name_from_the_title_and_opens_the_new_page_with_an_empty_
     let mut harness = slice();
     choose(&mut harness, SITE, "Add page…");
     harness.get_by_role_and_label(Role::Dialog, "Add page");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::TextInput, "Title".to_owned())), "the dialog takes the keyboard");
 
     type_into(&mut harness, "Title", "About us");
@@ -180,6 +181,7 @@ fn a_refusal_is_shown_in_the_dialog_which_stays_open() {
     harness.get_by_role_and_label(Role::Button, "Add").click();
     harness.run();
     harness.get_by_role_and_label(Role::Dialog, "Add page");
+    common::fits_a_phone(&mut harness);
     harness.get_by_label("Couldn't add the page: another page is already called \"about\"");
     harness.get_by_label("another page is already called \"about\"");
     assert_eq!(slugs(&harness), ["index", "about"]);
@@ -372,6 +374,7 @@ fn site_settings_renames_the_site_and_refuses_a_bad_language() {
     let mut harness = slice();
     choose(&mut harness, SITE, "Site settings…");
     harness.get_by_role_and_label(Role::Dialog, "Site settings");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::TextInput, "Site name".to_owned())));
     assert_eq!(field_value(&harness, "Site name"), "Slice");
 

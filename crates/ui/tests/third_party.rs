@@ -225,6 +225,7 @@ fn duplicating_a_video_asks_the_same_question_and_properties_changes_its_fields(
     // Change the video… in Properties.
     click(&mut harness, Role::Button, "Change the video…");
     assert!(has(&harness, Role::AlertDialog, "Change a video from another party"));
+    common::fits_a_phone(&mut harness);
     type_in(&mut harness, "Title", " changed");
     click(&mut harness, Role::Button, "Change");
     let doc = harness.state().document();

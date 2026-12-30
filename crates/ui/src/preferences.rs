@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use craft_control::agents::{AgentSettings, WhenAppClosed};
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers};
+use egui::{Context, Key, Modifiers};
 use webcraft_strings::Check;
 
 use crate::App;
@@ -183,7 +183,7 @@ impl App {
     pub(crate) fn agents_question_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.agents.question.take() else { return };
         let mut choice = None;
-        egui::Modal::new(Id::unique("webcraft-agents-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-agents-dialog", |ui| {
             let title = tr("Let AI agents use WebCraft?");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -197,7 +197,7 @@ impl App {
             ui.add_space(4.0);
             ui.label(tr("Agents connect only from this computer. You can change this later in Preferences."));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let no = ui.button(tr("No")).tip(tr("Keeps agents out. You can change this in Preferences."));
                 if std::mem::take(&mut dialog.fresh) {
                     no.request_focus();
@@ -235,7 +235,7 @@ impl App {
         let mut close = false;
         let mut settings = self.agents.settings.clone();
         let switch_on = self.agents.switch_on;
-        egui::Modal::new(Id::unique("webcraft-preferences-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-preferences-dialog", |ui| {
             let name = tr("Preferences");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -283,9 +283,11 @@ impl App {
                 }
             });
             ui.add_space(6.0);
-            if ui.button(tr("Close")).tip(tr("Closes Preferences.")).clicked() {
-                close = true;
-            }
+            crate::dialog::last_row(ui, |ui| {
+                if ui.button(tr("Close")).tip(tr("Closes Preferences.")).clicked() {
+                    close = true;
+                }
+            });
         });
         if settings != self.agents.settings {
             self.agents.settings = settings;

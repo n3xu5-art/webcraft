@@ -7,7 +7,7 @@
 //! file or script reaches them (`App::control` has no tool that builds one, and the flag is never read from JSON).
 
 use egui::accesskit::Role;
-use egui::{Button, Context, Id, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Button, Context, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_edit::guide::{self, GUIDE_FILE};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, Role as Who};
@@ -141,7 +141,7 @@ impl App {
             Go,
         }
         let mut mv = Move::Stay;
-        egui::Modal::new(Id::unique("webcraft-hand-over")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-hand-over", |ui| {
             let name = tr("Hand over the site");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -151,12 +151,12 @@ impl App {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 mv = Move::Cancel;
             }
-            ui.set_max_width(520.0);
+            ui.set_max_width(ui.available_width().min(520.0));
             ui.heading(name);
             ui.label(tr(
                 "Handing over keeps the design as it is. The person who keeps the site can change what you leave open, and nothing else. WebCraft writes a guide for them and for their Claude beside the site file.",
             ));
-            ScrollArea::vertical().max_height(220.0).id_salt("webcraft-hand-over-lists").show(ui, |ui| {
+            crate::dialog::list(ui, ScrollArea::vertical().max_height(220.0).id_salt("webcraft-hand-over-lists"), |ui| {
                 listing(ui, tr("They can change the words and pictures of:"), &summary.changeable, tr("Nothing is set to words and pictures only."));
                 listing(ui, tr("Locked:"), &summary.locked, tr("Nothing on a page is locked."));
                 if !summary.colours.is_empty() {
@@ -187,7 +187,7 @@ impl App {
                 ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
             }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.add_enabled(saved, Button::new(tr("Hand over"))).tip(tr("Hands the site over and writes the guide beside it.")).clicked() {
                     mv = Move::Go;
                 }
@@ -254,7 +254,7 @@ impl App {
         }
         let mut mv = Move::Stay;
         let mut fresh = std::mem::take(&mut dialog.fresh);
-        egui::Modal::new(Id::unique("webcraft-take-back")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-take-back", |ui| {
             let title = tr("Take back the design");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::AlertDialog);
@@ -270,7 +270,7 @@ impl App {
                 "Who may change what stays as you set it, and takes effect again when you hand the site over. The guide file stays where it is.",
             ));
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and keeps the design handed over."));
                 if std::mem::take(&mut fresh) {
                     cancel.request_focus();

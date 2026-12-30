@@ -134,6 +134,10 @@ pub struct App {
     pub(crate) whole_size: Option<egui::Vec2>,
     pub(crate) keyboard_open: bool,
     pub(crate) still: bool,
+    /// Undo (or Redo) of the narrow layout was pressed.
+    pub(crate) step_back: Option<bool>,
+    /// How wide those two buttons are together.
+    pub(crate) steps_width: f32,
     /// The narrow layout's bar has the keyboard, and the area that drew in the last frame.
     pub(crate) on_bar: bool,
     pub(crate) drawn: Option<Region>,
@@ -280,6 +284,8 @@ impl App {
             keyboard_open: false,
             still: false,
             bar_at: None,
+            step_back: None,
+            steps_width: 0.0,
             on_bar: false,
             drawn: None,
             show_code: true,
@@ -1214,6 +1220,7 @@ impl App {
             egui::Theme::Dark => craft_theme::Mode::Dark,
             egui::Theme::Light => craft_theme::Mode::Light,
         };
+        // Only the narrow layout uses the larger density, and there craft-ui's controls are as high as ours.
         let density = if self.narrow { craft_theme::Size::Comfortable } else { craft_theme::Size::Compact };
         let held = std::mem::replace(&mut self.menu_holds_keys, craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx));
         let fired = &mut self.fired;
@@ -1226,7 +1233,9 @@ impl App {
             // While the menu bar has the keyboard the app's shortcuts wait, as they did before the runtime.
             let fired_now = output.fired.into_iter().chain(declined).filter(|f| !(held && f.source == FireSource::Key));
             fired.extend(fired_now.filter(|f| f.phase == FirePhase::Press).map(|f| f.command));
-            FrameInput::new(RootEnv::default().mode(mode).density(density)).commands(commands)
+            let mut root = RootEnv::default().mode(mode).density(density);
+            root.sizes = std::sync::Arc::clone(&crate::narrow::MENU_SIZES);
+            FrameInput::new(root).commands(commands)
         });
     }
 
@@ -1253,6 +1262,7 @@ impl App {
         let ctx = ui.ctx().clone();
         self.choose_layout(ui);
         self.look_for_the_keyboard(ui);
+        crate::dialog::set_room(&ctx, crate::dialog::Room { tight: self.narrow || self.keyboard_open, still: self.still });
         let said = self.status.clone();
         self.begin_frame(&ctx);
         if let Some((text, how)) = self.pasted.take() {
@@ -1692,7 +1702,8 @@ impl App {
         ui.set_min_width(ui.available_width());
         // The Notes area says how many notes wait in its heading, as a tab would.
         let title = if region == Region::Notes { self.notes_title() } else { name.to_owned() };
-        let heading = ui.add(egui::Label::new(RichText::new(title.as_str()).heading()).sense(Sense::focusable_noninteractive()));
+        let heading = egui::Label::new(RichText::new(title.as_str()).heading()).sense(Sense::focusable_noninteractive());
+        let heading = if self.narrow { self.narrow_heading(ui, heading) } else { ui.add(heading) };
         ui.ctx().accesskit_node_builder(heading.id, |node| {
             node.set_role(Role::Heading);
             node.set_level(2);

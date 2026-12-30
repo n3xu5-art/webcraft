@@ -10,7 +10,7 @@
 //! notes inside new groups are told too; and "too many" is also reached by groups nested too deep.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Label, Modifiers};
+use egui::{Context, Key, Label, Modifiers};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Align, Direction, Layout};
 use webcraft_reflow::{CantTell, Item, MAX_CHILDREN, MAX_DEPTH, Note, Proposal, propose};
@@ -107,7 +107,7 @@ impl App {
     pub(crate) fn layout_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.layout_dialog.take() else { return };
         let mut choice = None;
-        egui::Modal::new(Id::unique("webcraft-layout-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-layout-dialog", |ui| {
             let title = tr("Lay out drawing");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -117,7 +117,7 @@ impl App {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 choice = Some(Choice::Cancel);
             }
-            ui.set_max_width(440.0);
+            ui.set_max_width(ui.available_width().min(440.0));
             ui.heading(title);
             ui.add_space(4.0);
             let fresh = std::mem::take(&mut dialog.fresh);
@@ -127,7 +127,7 @@ impl App {
                         ui.add(Label::new(line.as_str()).wrap());
                     }
                     ui.add_space(6.0);
-                    ui.horizontal(|ui| {
+                    crate::dialog::last_row(ui, |ui| {
                         let accept = ui.button(tr("Accept")).tip(tr("Applies the proposed layout to the drawing."));
                         if fresh {
                             accept.request_focus();
@@ -143,7 +143,7 @@ impl App {
                 Outcome::CantTell { reason, select } => {
                     ui.add(Label::new(reason.as_str()).wrap());
                     ui.add_space(6.0);
-                    ui.horizontal(|ui| {
+                    crate::dialog::last_row(ui, |ui| {
                         if select.is_some() {
                             let button = ui.button(tr("Select")).tip(tr("Selects the elements that block the layout."));
                             if fresh {

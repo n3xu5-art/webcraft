@@ -11,7 +11,7 @@
 //! there, on a sample that already has what the earlier steps made.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, Ui};
+use egui::{Context, Key, Modifiers, Ui};
 use webcraft_model::{Element, Flow, Page, Site, Tag, Trigger};
 
 use crate::app::After;
@@ -296,7 +296,7 @@ impl App {
             self.tour.fresh = 2;
         }
         let mut choice = None;
-        egui::Modal::new(Id::unique("webcraft-tour-offer")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-tour-offer", |ui| {
             let title = tr("Take a short tour?");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -312,7 +312,7 @@ impl App {
                 "Seven short steps on a small sample site. Your own files are not touched. You can skip it, and Help, Take the tour brings it back.",
             ));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let take = ui.button(tr("Take the tour")).tip(tr("Opens a sample site and the steps of the tour."));
                 if self.tour.fresh > 0 {
                     self.tour.fresh -= 1;

@@ -160,6 +160,7 @@ fn insert_a_code_island_by_keyboard_and_find_its_canvas_node_by_name() {
     open_island_dialog_by_keyboard(&mut harness);
     // The dialog asks the syntax, JSX by default, with the keyboard on it.
     harness.get_by_role_and_label(Role::Dialog, "Insert a code island");
+    common::fits_a_phone(&mut harness);
     harness.get_by_role_and_label(Role::RadioGroup, "Written in:");
     assert_eq!(focused_role(&harness), Some((Role::RadioButton, "JSX".to_owned())));
     assert!(harness.state().dialog_open());
@@ -357,6 +358,7 @@ fn page_code_is_chosen_edited_refused_and_removed_after_a_question() {
     // None asks first; Esc keeps the code and returns the keyboard to the syntax box.
     pick(&mut harness, "Page code syntax", "None");
     harness.get_by_role_and_label(Role::Dialog, "Remove the page's code");
+    common::fits_a_phone(&mut harness);
     assert!(page_code(&harness).is_some());
     press(&mut harness, Key::Escape);
     assert!(page_code(&harness).is_some());

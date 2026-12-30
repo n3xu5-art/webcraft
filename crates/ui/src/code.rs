@@ -168,18 +168,34 @@ impl App {
         let marks = highlight(texts, selection);
         let reveal = selection.is_some() && self.code.revealed.as_ref() != selection;
         let mut html_out = None;
-        ui.columns(2, |columns| {
-            if let [html, css] = columns {
-                let name = format!("{} ({})", tr("HTML"), texts.html_name);
-                let first = marks.html.map(|l| l.first);
-                let to = if reveal { first } else { None };
-                html_out = Some(pane(html, "webcraft-code-html", &name, None, &texts.html, marks.html.as_slice(), to));
-                let name = format!("{} ({})", tr("CSS"), STYLESHEET);
-                let note = marks.unstyled.then(|| tr("This element has no styles of its own."));
-                let to = if reveal { marks.css.first().map(|l| l.first) } else { None };
-                pane(css, "webcraft-code-css", &name, note, &texts.css, &marks.css, to);
-            }
-        });
+        // One above the other where the window has no room for the two side by side.
+        let stacked = self.narrow && ui.available_width() < crate::narrow::ROOM.x;
+        let mut both = |html: &mut Ui, css: &mut Ui| {
+            let name = format!("{} ({})", tr("HTML"), texts.html_name);
+            let first = marks.html.map(|l| l.first);
+            let to = if reveal { first } else { None };
+            html_out = Some(pane(html, "webcraft-code-html", &name, None, &texts.html, marks.html.as_slice(), to));
+            let name = format!("{} ({})", tr("CSS"), STYLESHEET);
+            let note = marks.unstyled.then(|| tr("This element has no styles of its own."));
+            let to = if reveal { marks.css.first().map(|l| l.first) } else { None };
+            pane(css, "webcraft-code-css", &name, note, &texts.css, &marks.css, to);
+        };
+        if stacked {
+            let room = ui.available_rect_before_wrap();
+            let (upper, lower) = room.split_top_bottom_at_fraction(0.5);
+            let gap = ui.spacing().item_spacing.y / 2.0;
+            let part = |rect: egui::Rect| egui::UiBuilder::new().max_rect(rect);
+            let (mut html, mut css) =
+                (ui.new_child(part(upper.with_max_y(upper.bottom() - gap))), ui.new_child(part(lower.with_min_y(lower.top() + gap))));
+            both(&mut html, &mut css);
+            ui.advance_cursor_after_rect(room);
+        } else {
+            ui.columns(2, |columns| {
+                if let [html, css] = columns {
+                    both(html, css);
+                }
+            });
+        }
         self.code.revealed = selection.cloned();
         let Some(out) = html_out else { return };
         // The caret moving onto another line, or a click, selects that line's element.

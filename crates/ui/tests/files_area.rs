@@ -210,6 +210,7 @@ fn a_get_asks_first_and_writes_beside_the_site_over_a_file_only_when_asked() {
     // The site's folder has an about.html: the question says it would be replaced.
     press(&mut harness, Key::Enter);
     harness.get_by_role_and_label(Role::AlertDialog, "Get a file from the host");
+    common::fits_a_phone(&mut harness);
     let text = tree_text(&harness);
     assert!(text.contains("Replaces about.html in the site's folder, changed 2023-11-14 22:13 UTC, 12 bytes."), "{text}");
     assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));

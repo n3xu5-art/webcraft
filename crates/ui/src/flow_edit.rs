@@ -4,7 +4,7 @@
 //! change is one undo step and each refusal is a sentence in the status line.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, RichText, TextEdit};
+use egui::{Context, Key, Modifiers, RichText, TextEdit};
 use webcraft_edit::{After, Command};
 use webcraft_model::{
     Compare, Every, Flow, Input, Literal, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource, Want, assignable, backend_ok,
@@ -415,7 +415,7 @@ impl App {
         let Some(mut dialog) = self.backend.flow_dialog.take() else { return };
         let mut answer: Option<bool> = None;
         let site = self.doc.site().clone();
-        egui::Modal::new(Id::unique("webcraft-blocks-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-blocks-dialog", |ui| {
             let title = match &dialog {
                 FlowDialog::Fill(FillDialog { aim: Aim::Input(_), .. }) => tr("Fill the slot"),
                 FlowDialog::Fill(FillDialog { aim: Aim::Exit(_), .. }) => tr("Choose where it goes"),
@@ -500,7 +500,7 @@ impl App {
                 }
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let button = if matches!(dialog, FlowDialog::Fill(_)) { tr("Fill") } else { tr("Place") };
                 if ui.button(button).tip(tr("Puts the chosen block in the flow.")).clicked() {
                     answer = Some(true);

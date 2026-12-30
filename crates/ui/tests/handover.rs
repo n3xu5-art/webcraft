@@ -187,6 +187,7 @@ fn hand_over_lists_what_stays_open_and_what_is_locked_then_writes_the_guide_besi
     let (mut harness, log) = open_site(prepared(false), true);
     menu_choose(&mut harness, 3, Role::MenuItem, "Hand over…");
     harness.get_by_role_and_label(Role::Dialog, "Hand over the site");
+    common::fits_a_phone(&mut harness);
     // The summary: the title, intro and hero stay open for words and pictures; the header is locked.
     let text = common::tree_text(&harness);
     for line in [
@@ -290,6 +291,7 @@ fn taking_the_design_back_asks_first_and_starts_on_cancel() {
 
     menu_choose(&mut harness, 3, Role::MenuItem, "Take back the design");
     harness.get_by_role_and_label(Role::AlertDialog, "Take back the design");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())), "a stray Enter changes nothing");
     press(&mut harness, Key::Escape);
     assert!(harness.state().document().site().handover);
@@ -444,6 +446,7 @@ fn replace_picture_asks_the_person_to_choose_and_keeps_the_alt_text() {
     log.borrow_mut().picture = Some(("png".to_owned(), vec![0x89, b'P', b'N', b'G', 1, 2, 3]));
     activate(&mut harness, Role::Button, "Replace picture…", Key::Enter);
     harness.get_by_role_and_label(Role::Dialog, "Replace the picture");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::Button, "Choose a picture…".to_owned())));
     assert!(harness.get_by_role_and_label(Role::Button, "Replace picture").accesskit_node().is_disabled(), "nothing chosen yet");
     press(&mut harness, Key::Enter);

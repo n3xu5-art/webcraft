@@ -232,6 +232,7 @@ fn enter_on_a_slot_offers_only_what_fits_and_clear_and_wires_it() {
     assert_eq!(at(&harness), "email from Validate › email");
     press(&mut harness, Key::Enter);
     assert!(has(&harness, Role::Dialog, "Fill the slot"));
+    common::fits_a_phone(&mut harness);
     assert_eq!(status(&harness), "2 outputs fit", "the status line says how many fit");
     let rows: Vec<String> = harness
         .get_by_role_and_label(Role::ListBox, "Fits here")
@@ -282,6 +283,7 @@ fn a_block_is_placed_after_the_one_that_has_the_keyboard_at_the_start_and_in_an_
     press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::Insert);
     assert!(has(&harness, Role::Dialog, "Place a block"));
+    common::fits_a_phone(&mut harness);
     let all: Vec<String> = harness
         .get_by_role_and_label(Role::ListBox, "Blocks to place")
         .children_recursive()

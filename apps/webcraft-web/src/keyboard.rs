@@ -36,10 +36,11 @@ mod browser {
     use wasm_bindgen::closure::Closure;
     use web_sys::{Element, HtmlElement};
 
-    /// `index.html`'s box around the canvas, and the note above it. A page of somebody else's that runs the editor hasn't got the box, and its
+    use crate::web::NOTICE_ID;
+
+    /// `index.html`'s box around the canvas. A page of somebody else's that runs the editor hasn't got the box, and its
     /// layout is its own.
     const STAGE_ID: &str = "webcraft_stage";
-    const NOTICE_ID: &str = "webcraft_notice";
     /// The class of the page while a keyboard is open. The note then stands above the page, out of view, with the height it has.
     const COVERED: &str = "webcraft_covered";
 

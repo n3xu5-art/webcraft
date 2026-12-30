@@ -236,6 +236,8 @@ impl<'a> ListBox<'a> {
         let visuals = ui.visuals();
         let font = FontId::proportional(ui.text_style_height(&TextStyle::Body));
         let clip = ui.clip_rect();
+        // The rows of a phone are high enough for two lines, and the window is not wide.
+        let lines = if row_h >= 2.0 * font.size + 6.0 { 2 } else { 1 };
         for (index, text) in self.rows.iter().enumerate() {
             let band = row_rect(rect, row_h, index);
             if !band.intersects(clip) {
@@ -255,8 +257,8 @@ impl<'a> ListBox<'a> {
                 x += size + 4.0;
             }
             let mut job = LayoutJob::simple(text.clone(), font.clone(), ink, (band.right() - x - 2.0).max(0.0));
-            job.wrap.max_rows = 1;
-            job.wrap.break_anywhere = true;
+            job.wrap.max_rows = lines;
+            job.wrap.break_anywhere = lines == 1;
             job.wrap.overflow_character = Some(ELLIPSIS);
             let galley = painter.layout_job(job);
             if galley.elided {

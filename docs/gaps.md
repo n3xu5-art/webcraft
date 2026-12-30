@@ -4531,12 +4531,20 @@ A separate review found that the line came into view one frame late, that a tabl
 side had no room for the page. These are corrected and have tests that look at the first frame.
 **Left:** the fields in dialogs (WC-18b3). A page that shows the editor in a frame must make the frame smaller itself, because a frame does not hear of the keyboard.
 
-### WC-18b3: dialogs and menus on a phone · C · brief (2026-12-30) · after WC-18b1
+### WC-18b3: dialogs and menus on a phone · C · **done** (2026-12-30)
 `docs/editor.md` §13.2 and §13.5. Each dialog fits in 320 by 568 points: its contents scroll, its fields are not wider than the window, and its buttons
 stay visible. Undo and Redo are one tap away, not two. The panes of the Code area stand one above the other. The note above the web build, which
 takes 75 of the 667 points, gets a way to close it that a screen reader can use. The rows of the menus are 44 points high in the narrow layout; the menu bar is craft-libs' own (`craft-ui`), so a missing setting
 is an upstream request, not a copy. **Tests:** one kittest that opens each dialog at 320 by 568 and checks that each control is in the window or
 in a scroll area.
+
+**What was changed (WC-18b3):** all 27 dialogs use `crate::dialog::show`, with `last_row` for the buttons that answer, and `list` and `row` where a part is
+different on a phone. In a window with room this is egui's own box, as before. The menus needed no upstream request: craft-ui lets an app set its sizes, and
+`crates/ui/src/sizes.json` makes the controls of the larger density 44 points high. Undo and Redo have buttons. The panes of the Code area stand one above the other. The
+note of the web build has a Close button. **Tests:** `fits_a_phone` in `crates/ui/tests/common/mod.rs` looks at a dialog at 320 by 568, at the same
+size with a keyboard of 250 points, and at 568 by 320. The tests that open each dialog call it. `crates/ui/tests/narrow.rs` has the menus, Undo and Redo and the Code area.
+**Seen in a browser** (Chromium with touch): the samples, Export, Insert, the menus, the Code area and the note. **Not tried:** a real phone.
+**Left:** the three columns of the Backend area are narrow on a phone (§13.7 of the design keeps them so).
 
 ### WC-18b4: zoom, and handles for a finger · C · brief (2026-12-30) · after WC-18b1
 `docs/editor.md` §13.3 and §13.5. Pinch and two fingers on the canvas; Zoom in, Zoom out and Fit in the toolbar; the page scrolls in the two directions

@@ -3,7 +3,7 @@
 //! comes here. Save is the default, Esc is Cancel, and the keyboard goes back to the area it came from.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers};
+use egui::{Context, Key, Modifiers};
 
 use crate::files::{Ask, Choice};
 use crate::tips::Tip;
@@ -33,7 +33,7 @@ impl App {
     pub(crate) fn discard_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.discard_dialog.take() else { return };
         let mut choice = None;
-        egui::Modal::new(Id::unique("webcraft-discard-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-discard-dialog", |ui| {
             let title = tr("Unsaved changes");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -47,7 +47,7 @@ impl App {
             ui.add_space(4.0);
             ui.label(format!("{} {} {}", tr("Save the changes to"), dialog.name, tr("before going on?")));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let save = ui.button(tr("Save")).tip(tr("Saves the site, then goes on."));
                 if std::mem::take(&mut dialog.fresh) {
                     save.request_focus();

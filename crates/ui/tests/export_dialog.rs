@@ -18,6 +18,7 @@ fn export_opens_a_dialog_with_a_choice_of_formats_and_a_sentence_each() {
     press_with(&mut harness, Modifiers::CTRL, Key::E);
     assert!(harness.state().dialog_open());
     harness.get_by_role_and_label(Role::Dialog, "Export");
+    common::fits_a_phone(&mut harness);
     harness.get_by_role_and_label(Role::RadioGroup, "Write the site as:");
     for name in [
         "Plain HTML and CSS",
@@ -182,6 +183,7 @@ fn the_second_step_offers_a_new_folder_or_an_existing_project_and_goes_back() {
     harness.get_by_role_and_label(Role::Button, "Next").click();
     harness.run();
     harness.get_by_role_and_label(Role::Dialog, "Export");
+    common::fits_a_phone(&mut harness);
     harness.get_by_role_and_label(Role::RadioGroup, "Write it into:");
     // The keyboard is on the first choice of the step, named by its visible label, and a new folder is chosen.
     assert_eq!(focused_role(&harness), Some((Role::RadioButton, "A new folder".to_owned())));
@@ -243,6 +245,7 @@ fn into_an_existing_project_by_keyboard_shows_the_plan_then_writes_it_and_report
     assert!(log.borrow().into_writes.is_empty());
     assert!(harness.state().dialog_open());
     harness.get_by_role_and_label(Role::Dialog, "Export");
+    common::fits_a_phone(&mut harness);
     assert_eq!(focused_role(&harness), Some((Role::Button, "Write the files".to_owned())));
     harness.get_by_role_and_label(Role::List, "Will be written");
     harness.get_by_role_and_label(Role::List, "Will be left alone");

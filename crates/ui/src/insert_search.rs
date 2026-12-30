@@ -3,7 +3,7 @@
 //! Only what fits is listed (the document judges it, as for the menu), so a row is never refused.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, TextEdit};
+use egui::{Context, Key, Modifiers, TextEdit};
 
 use crate::App;
 use crate::commands;
@@ -75,7 +75,7 @@ impl App {
     pub(crate) fn insert_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.insert_dialog.take() else { return };
         let mut answer: Option<Option<Pick>> = None;
-        egui::Modal::new(Id::unique("webcraft-insert-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-insert-dialog", |ui| {
             let title = tr("Insert");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -116,7 +116,7 @@ impl App {
             }
             let mut enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let mut active = dialog.active;
-            egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+            crate::dialog::list(ui, egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]), |ui| {
                 for event in ListBox::new(tr("Items to insert"), &labels, Some(active)).reveal_active(true).show(ui) {
                     match event {
                         Event::Move(index) => active = index,
@@ -133,7 +133,7 @@ impl App {
                 answer = Some(shown.get(dialog.active).map(|(_, _, pick)| *pick));
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.button(tr("Insert")).tip(tr("Adds the chosen item to the page.")).clicked() {
                     answer = Some(shown.get(dialog.active).map(|(_, _, pick)| *pick));
                 }

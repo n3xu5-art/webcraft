@@ -917,7 +917,7 @@ impl App {
         let current = host.public_address();
         let known = host_knows(&host) && current.is_some() && !dialog.other;
         let mut fresh = std::mem::take(&mut dialog.fresh);
-        egui::Modal::new(Id::unique("webcraft-publish-details")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-publish-details", |ui| {
             let name = tr("Host details");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -962,7 +962,7 @@ impl App {
                 ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
             }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if !known && ui.button(tr("Save address")).tip(tr("Keeps this public address for the host.")).clicked() {
                     mv = Move::Save;
                 }
@@ -1139,7 +1139,7 @@ impl App {
         let mut mv = Move::Stay;
         let mut edited = false;
         let token_id = Id::unique("webcraft-publish-token");
-        egui::Modal::new(Id::unique("webcraft-publish-connect")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-publish-connect", |ui| {
             let name = tr("Connect a host");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -1160,26 +1160,26 @@ impl App {
                 });
                 // Side by side, wrapping: eight choices in a column would push the buttons off a small window.
                 ui.horizontal_wrapped(|ui| {
-                for (kind, label) in [
-                    (Kind::Folder, tr("A folder")),
-                    (Kind::Sftp, tr("A server over SFTP")),
-                    (Kind::WebDav, tr("A WebDAV folder")),
-                    (Kind::S3, tr("An S3-style bucket")),
-                    (Kind::GitHub, tr("A GitHub Pages branch")),
-                    (Kind::Forgejo, tr("A Forgejo or Gitea Pages branch")),
-                    (Kind::Netlify, tr("Netlify")),
-                    (Kind::N3xu5, tr("n3xu5")),
-                    (Kind::Cloudflare, tr("Cloudflare")),
-                ] {
-                    let radio = ui.radio(dialog.kind == kind, label).tip(tr("Chooses the kind of host the site is published to."));
-                    if radio.clicked() && dialog.kind != kind {
-                        dialog.kind = kind;
-                        edited = true;
+                    for (kind, label) in [
+                        (Kind::Folder, tr("A folder")),
+                        (Kind::Sftp, tr("A server over SFTP")),
+                        (Kind::WebDav, tr("A WebDAV folder")),
+                        (Kind::S3, tr("An S3-style bucket")),
+                        (Kind::GitHub, tr("A GitHub Pages branch")),
+                        (Kind::Forgejo, tr("A Forgejo or Gitea Pages branch")),
+                        (Kind::Netlify, tr("Netlify")),
+                        (Kind::N3xu5, tr("n3xu5")),
+                        (Kind::Cloudflare, tr("Cloudflare")),
+                    ] {
+                        let radio = ui.radio(dialog.kind == kind, label).tip(tr("Chooses the kind of host the site is published to."));
+                        if radio.clicked() && dialog.kind != kind {
+                            dialog.kind = kind;
+                            edited = true;
+                        }
+                        if kind == dialog.kind && std::mem::take(&mut dialog.fresh) {
+                            radio.request_focus();
+                        }
                     }
-                    if kind == dialog.kind && std::mem::take(&mut dialog.fresh) {
-                        radio.request_focus();
-                    }
-                }
                 });
             });
             ui.add_space(4.0);
@@ -1187,7 +1187,11 @@ impl App {
                 Kind::Folder => {
                     ui.label(tr("Any host that syncs a folder can serve what WebCraft puts there: drafts, the live site and every version."));
                     let label = ui.label(tr("Folder"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.path).desired_width(360.0)).labelled_by(label.id).tip(tr("The folder on this computer the site is published into.")).changed();
+                    edited |= ui
+                        .add(TextEdit::singleline(&mut dialog.path).desired_width(360.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The folder on this computer the site is published into."))
+                        .changed();
                     if ui.add_enabled(!busy, Button::new(tr("Choose folder…"))).tip(tr("Opens a window to pick the folder.")).clicked() {
                         mv = Move::Choose;
                     }
@@ -1199,15 +1203,36 @@ impl App {
                     edited |= labelled(ui, tr("Server"), tr("The name or address of the server to connect to."), &mut dialog.sftp_host, 300.0, None);
                     edited |= labelled(ui, tr("User name"), tr("The name you sign in to the server with."), &mut dialog.sftp_user, 200.0, None);
                     edited |= labelled(ui, tr("Port"), tr("The number of the port the server listens on."), &mut dialog.sftp_port, 80.0, None);
-                    edited |= labelled(ui, tr("Folder on the server (empty: the login folder)"), tr("The folder on the server the site goes into."), &mut dialog.sftp_path, 300.0, None);
+                    edited |= labelled(
+                        ui,
+                        tr("Folder on the server (empty: the login folder)"),
+                        tr("The folder on the server the site goes into."),
+                        &mut dialog.sftp_path,
+                        300.0,
+                        None,
+                    );
                 }
                 Kind::WebDav => {
                     ui.label(tr(
                         "A folder on a web server that speaks WebDAV. The password is sent only over https and is kept in this computer's keychain.",
                     ));
                     edited |= labelled(ui, tr("Folder address"), tr("The web address of the WebDAV folder."), &mut dialog.dav_url, 360.0, None);
-                    edited |= labelled(ui, tr("User name (empty: none)"), tr("The name you sign in to the folder with, if it needs one."), &mut dialog.dav_user, 200.0, None);
-                    edited |= labelled(ui, tr("Password"), tr("The password for the folder. It is kept in this computer\'s keychain."), &mut dialog.dav_password, 240.0, Some(secret_field_ids()[0]));
+                    edited |= labelled(
+                        ui,
+                        tr("User name (empty: none)"),
+                        tr("The name you sign in to the folder with, if it needs one."),
+                        &mut dialog.dav_user,
+                        200.0,
+                        None,
+                    );
+                    edited |= labelled(
+                        ui,
+                        tr("Password"),
+                        tr("The password for the folder. It is kept in this computer\'s keychain."),
+                        &mut dialog.dav_password,
+                        240.0,
+                        Some(secret_field_ids()[0]),
+                    );
                     if dialog.tested.is_some() {
                         ui.label(tr("The password is kept in the keychain."));
                     }
@@ -1216,15 +1241,38 @@ impl App {
                     ui.label(tr(
                         "Any bucket that speaks the S3 protocol (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others). Make an access key that can read, write and delete in this bucket only. WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
-                    edited |= labelled(ui, tr("Service address"), tr("The web address of the storage service."), &mut dialog.s3_endpoint, 360.0, None);
+                    edited |=
+                        labelled(ui, tr("Service address"), tr("The web address of the storage service."), &mut dialog.s3_endpoint, 360.0, None);
                     edited |= labelled(ui, tr("Region"), tr("The region the bucket is in."), &mut dialog.s3_region, 160.0, None);
                     edited |= labelled(ui, tr("Bucket"), tr("The name of the bucket the site goes into."), &mut dialog.s3_bucket, 240.0, None);
-                    edited |= labelled(ui, tr("Folder inside the bucket (empty: the top)"), tr("The folder inside the bucket the site goes into."), &mut dialog.s3_prefix, 240.0, None);
-                    edited |= ui.checkbox(&mut dialog.s3_path_style, tr("Put the bucket in the address path (for MinIO and servers on an IP address)"))
+                    edited |= labelled(
+                        ui,
+                        tr("Folder inside the bucket (empty: the top)"),
+                        tr("The folder inside the bucket the site goes into."),
+                        &mut dialog.s3_prefix,
+                        240.0,
+                        None,
+                    );
+                    edited |= ui
+                        .checkbox(&mut dialog.s3_path_style, tr("Put the bucket in the address path (for MinIO and servers on an IP address)"))
                         .tip(tr("Writes the bucket into the address path, which some servers need."))
                         .changed();
-                    edited |= labelled(ui, tr("Access key id"), tr("The id of the access key. It is kept in this computer\'s keychain."), &mut dialog.s3_key, 240.0, Some(secret_field_ids()[1]));
-                    edited |= labelled(ui, tr("Secret access key"), tr("The secret part of the access key. It is kept in this computer\'s keychain."), &mut dialog.s3_secret, 240.0, Some(secret_field_ids()[2]));
+                    edited |= labelled(
+                        ui,
+                        tr("Access key id"),
+                        tr("The id of the access key. It is kept in this computer\'s keychain."),
+                        &mut dialog.s3_key,
+                        240.0,
+                        Some(secret_field_ids()[1]),
+                    );
+                    edited |= labelled(
+                        ui,
+                        tr("Secret access key"),
+                        tr("The secret part of the access key. It is kept in this computer\'s keychain."),
+                        &mut dialog.s3_secret,
+                        240.0,
+                        Some(secret_field_ids()[2]),
+                    );
                     if dialog.tested.is_some() {
                         ui.label(tr("The access key is kept in the keychain."));
                     }
@@ -1244,12 +1292,26 @@ impl App {
                         ui.label(tr(
                             "Turning on the server's pages is your job (on Codeberg, a branch named pages, or a pages repository); WebCraft changes no setting of the repository.",
                         ));
-                        edited |= labelled(ui, tr("Server address"), tr("The web address of the server that holds the repository."), &mut dialog.git_base, 360.0, None);
+                        edited |= labelled(
+                            ui,
+                            tr("Server address"),
+                            tr("The web address of the server that holds the repository."),
+                            &mut dialog.git_base,
+                            360.0,
+                            None,
+                        );
                     }
                     edited |= labelled(ui, tr("Owner"), tr("The person or group that owns the repository."), &mut dialog.git_owner, 240.0, None);
                     edited |= labelled(ui, tr("Repository"), tr("The name of the repository."), &mut dialog.git_repo, 240.0, None);
                     edited |= labelled(ui, tr("Branch"), tr("The branch the site is written to."), &mut dialog.git_branch, 200.0, None);
-                    edited |= labelled(ui, tr("Folder in the repository (empty: the top)"), tr("The folder in the repository the site goes into."), &mut dialog.git_folder, 240.0, None);
+                    edited |= labelled(
+                        ui,
+                        tr("Folder in the repository (empty: the top)"),
+                        tr("The folder in the repository the site goes into."),
+                        &mut dialog.git_folder,
+                        240.0,
+                        None,
+                    );
                     let label = ui.label(tr("Access token"));
                     let token = ui
                         .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
@@ -1267,7 +1329,8 @@ impl App {
                     ui.label(tr(
                         "Netlify's tokens can't be limited to one site: this token can do everything your Netlify account can. Make a separate Netlify account for this site and make the token there (User settings, Applications, Personal access tokens). WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
-                    edited |= labelled(ui, tr("Site id or name"), tr("The id or name of the site on this host."), &mut dialog.netlify_site, 300.0, None);
+                    edited |=
+                        labelled(ui, tr("Site id or name"), tr("The id or name of the site on this host."), &mut dialog.netlify_site, 300.0, None);
                     let label = ui.label(tr("Access token"));
                     let token = ui
                         .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
@@ -1289,7 +1352,14 @@ impl App {
                         "A draft's link is private to whoever has it. Going live is approved on n3xu5.art by an owner of the site; an editor can make drafts and ask.",
                     ));
                     egui::CollapsingHeader::new(tr("Advanced")).id_salt("webcraft-publish-n3xu5-advanced").show(ui, |ui| {
-                        edited |= labelled(ui, tr("Sign-in address"), tr("The web address of the page where you sign in."), &mut dialog.n3xu5_issuer, 360.0, None);
+                        edited |= labelled(
+                            ui,
+                            tr("Sign-in address"),
+                            tr("The web address of the page where you sign in."),
+                            &mut dialog.n3xu5_issuer,
+                            360.0,
+                            None,
+                        );
                         edited |= labelled(ui, tr("n3xu5 address"), tr("The web address of the n3xu5 server."), &mut dialog.n3xu5_api, 360.0, None);
                     });
                     if dialog.tested.is_some() {
@@ -1301,9 +1371,17 @@ impl App {
                         "In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
                     let label = ui.label(tr("Account id"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.account).desired_width(360.0)).labelled_by(label.id).tip(tr("The id of your account on this host.")).changed();
+                    edited |= ui
+                        .add(TextEdit::singleline(&mut dialog.account).desired_width(360.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The id of your account on this host."))
+                        .changed();
                     let label = ui.label(tr("Worker name"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.worker).desired_width(240.0)).labelled_by(label.id).tip(tr("The name of the worker that serves the site.")).changed();
+                    edited |= ui
+                        .add(TextEdit::singleline(&mut dialog.worker).desired_width(240.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The name of the worker that serves the site."))
+                        .changed();
                     let label = ui.label(tr("API token"));
                     let token = ui
                         .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
@@ -1320,26 +1398,48 @@ impl App {
                 ui.label(tr("Public address: WebCraft fills this in when you test the connection, so Status can check the site."));
             } else if let Some(address) = reported.as_ref().filter(|_| provider_knows(dialog.kind)) {
                 ui.add(egui::Label::new(format!("{} {}", tr("Public address:"), address)).wrap_mode(egui::TextWrapMode::Wrap));
-                if ui.checkbox(&mut dialog.public_other, tr("Use another address")).tip(tr("Lets you type a different public address from the one the host reported.")).changed() && dialog.public_other && dialog.public.is_empty() {
+                if ui
+                    .checkbox(&mut dialog.public_other, tr("Use another address"))
+                    .tip(tr("Lets you type a different public address from the one the host reported."))
+                    .changed()
+                    && dialog.public_other
+                    && dialog.public.is_empty()
+                {
                     dialog.public = address.clone();
                 }
             }
             if !provider_knows(dialog.kind) || reported.is_none() && dialog.tested.is_some() || dialog.public_other {
                 // Typing here changes nothing that was tested, so the test stands.
-                labelled(ui, tr("Public address (optional)"), tr("The address where people see the site, so Status can check it."), &mut dialog.public, 360.0, None);
+                labelled(
+                    ui,
+                    tr("Public address (optional)"),
+                    tr("The address where people see the site, so Status can check it."),
+                    &mut dialog.public,
+                    360.0,
+                    None,
+                );
                 ui.label(tr("Where people see the site, so Status can check it. WebCraft can't tell where this host shows it."));
             }
             if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5) {
-                edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).tip(tr("Puts the live site at the top of the folder, not in a folder of its own.")).changed();
+                edited |= ui
+                    .checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder"))
+                    .tip(tr("Puts the live site at the top of the folder, not in a folder of its own."))
+                    .changed();
                 let noun = match dialog.kind {
                     Kind::S3 => tr("bucket folder"),
-                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5 => tr("folder"),
+                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5 => {
+                        tr("folder")
+                    }
                 };
                 ui.label(where_it_shows(dialog.live_at_top, noun, dialog.live_at_top || dialog.kind != Kind::Folder));
             }
             if dialog.kind != Kind::N3xu5 {
                 let label = ui.label(tr("Shared word (optional)"));
-                edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).tip(tr("A word people must type before a draft shows.")).changed();
+                edited |= ui
+                    .add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0))
+                    .labelled_by(label.id)
+                    .tip(tr("A word people must type before a draft shows."))
+                    .changed();
                 ui.label(tr("Drafts ask for this word before they show. It is a door, not a lock: the word is written in the draft's pages."));
             }
             if let Some((ok, text)) = &dialog.result {
@@ -1347,16 +1447,24 @@ impl App {
                 ui.label(RichText::new(text.as_str()).color(colour));
             }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 let test = if dialog.kind == Kind::N3xu5 { tr("Sign in with n3xu5") } else { tr("Test the connection") };
                 if ui
                     .add_enabled(!busy, Button::new(test))
-                    .tip(if dialog.kind == Kind::N3xu5 { tr("Opens your browser so you can sign in.") } else { tr("Tries the connection and does not publish anything.") })
+                    .tip(if dialog.kind == Kind::N3xu5 {
+                        tr("Opens your browser so you can sign in.")
+                    } else {
+                        tr("Tries the connection and does not publish anything.")
+                    })
                     .clicked()
                 {
                     mv = Move::Test;
                 }
-                if ui.add_enabled(dialog.tested.is_some() && !busy, Button::new(tr("Connect"))).tip(tr("Keeps this host for the site. It works once the connection test has passed.")).clicked() {
+                if ui
+                    .add_enabled(dialog.tested.is_some() && !busy, Button::new(tr("Connect")))
+                    .tip(tr("Keeps this host for the site. It works once the connection test has passed."))
+                    .clicked()
+                {
                     mv = Move::Keep;
                 }
                 if ui.button(tr("Cancel")).tip(tr("Closes this window and connects nothing.")).clicked() {
@@ -1603,7 +1711,7 @@ impl App {
         } else {
             (title.to_owned(), question)
         };
-        egui::Modal::new(Id::unique("webcraft-publish-confirm")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-publish-confirm", |ui| {
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::AlertDialog);
                 node.set_modal();
@@ -1616,7 +1724,7 @@ impl App {
             ui.label(question.as_str());
             ui.label(detail);
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 // The keyboard starts on Cancel, so a stray Enter changes nothing.
                 let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and changes nothing."));
                 if std::mem::take(&mut fresh) {

@@ -671,3 +671,57 @@ pub fn reveal_entry(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
     }
     panic!("the list of {combo:?} never showed {item:?}: {:?}", picker_entries(harness, combo));
 }
+
+/// The dialog that is open, seen in the smallest phone's window (`docs/editor.md` §13.2): nothing of it goes past the window's sides, its
+/// controls are high enough for a finger, and the buttons that answer it show, also over the phone's keyboard. The window then has its size again.
+pub fn fits_a_phone(harness: &mut Harness<'_, App>) {
+    let desktop = harness.ctx.content_rect().size();
+    for (size, covered) in [(egui::vec2(320.0, 568.0), 0.0), (egui::vec2(320.0, 568.0), 250.0), (egui::vec2(568.0, 320.0), 0.0)] {
+        harness.state_mut().set_whole_size(Some(size));
+        let window = size - egui::vec2(0.0, covered);
+        harness.set_size(window);
+        harness.run_steps(4);
+        let dialog = harness
+            .root()
+            .children_recursive()
+            .find(|n| matches!(n.accesskit_node().role(), Role::Dialog | Role::AlertDialog))
+            .expect("a dialog is open");
+        let layer = harness.ctx.memory(egui::Memory::top_modal_layer).expect("a dialog is open");
+        let area = egui::AreaState::load(&harness.ctx, layer.id).expect("a dialog is open").rect();
+        let mut wrong = Vec::new();
+        let mut answers = 0;
+        for node in dialog.children_recursive() {
+            let at = node.accesskit_node();
+            let (role, label) = (at.role(), at.label().unwrap_or_default());
+            let Some(b) = at.raw_bounds() else { continue };
+            let rect = egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+            if matches!(role, Role::GenericContainer | Role::ScrollView | Role::ScrollBar | Role::TextRun) || !rect.is_positive() {
+                continue;
+            }
+            if rect.left() < 17.0 || rect.right() > window.x - 17.0 {
+                wrong.push(format!("{role:?} {label:?} is at {rect:?}"));
+            }
+            let least = match role {
+                Role::Button | Role::TextInput | Role::PasswordInput | Role::MultilineTextInput => 44.0,
+                Role::CheckBox | Role::RadioButton | Role::ComboBox | Role::ListBoxOption => 44.0,
+                _ => 0.0,
+            };
+            // The part of it that shows can be less, where the dialog scrolls.
+            let whole = rect.top() > 60.0 && rect.bottom() < window.y - 80.0;
+            if whole && rect.height() < least - 0.5 {
+                wrong.push(format!("{role:?} {label:?} is {} high", rect.height()));
+            }
+            if role == Role::Button && matches!(label.as_str(), "Cancel" | "Close" | "Back" | "No" | "Not now") {
+                answers += 1;
+                if !area.contains_rect(rect) || rect.top() < 0.0 || rect.bottom() > window.y || rect.height() < 43.5 {
+                    wrong.push(format!("{label:?} is at {rect:?}"));
+                }
+            }
+        }
+        assert!(answers > 0, "{size} less {covered}: a button that closes it");
+        assert!(wrong.is_empty(), "{size} less {covered}: {wrong:#?}");
+    }
+    harness.state_mut().set_whole_size(None);
+    harness.set_size(desktop);
+    harness.run_steps(4);
+}

@@ -9,7 +9,7 @@
 //! gave it.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, InputState, Key, Modifiers, Pos2, RichText, TextEdit};
+use egui::{Context, InputState, Key, Modifiers, Pos2, RichText, TextEdit};
 use webcraft_edit::{Command, ElementPath, next_drawn_rect};
 use webcraft_model::{Layout, MAX_DRAWN, Rect as Drawn};
 
@@ -268,7 +268,7 @@ impl App {
     pub(crate) fn box_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.box_dialog.take() else { return };
         let (mut add, mut cancel) = (false, false);
-        egui::Modal::new(Id::unique("webcraft-box-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-box-dialog", |ui| {
             let name = tr("Draw a box");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -306,7 +306,7 @@ impl App {
                 }
             }
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.button(tr("Add box")).tip(tr("Adds the box to the drawing.")).clicked() {
                     add = true;
                 }

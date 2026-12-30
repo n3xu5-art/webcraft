@@ -354,6 +354,7 @@ fn the_image_item_asks_for_alt_text_and_cancel_inserts_nothing() {
     common::insert_item(&mut harness, "Image");
 
     harness.get_by_role_and_label(Role::Dialog, "Insert an image");
+    common::fits_a_phone(&mut harness);
     let field = harness.get_by_role_and_label(Role::TextInput, "Alt text: what the image shows");
     assert!(field.accesskit_node().is_focused(), "the alt text field has the keyboard when the dialog opens");
     let insert = harness.get_by_role_and_label(Role::Button, "Insert");

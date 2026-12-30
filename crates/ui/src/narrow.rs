@@ -1,16 +1,23 @@
 //! The narrow layout (`docs/editor.md` §13): the window at a phone's size. One area shows at a time, the one that has the keyboard, and
 //! a bar of tabs at the bottom opens the others.
 
+use std::sync::{Arc, LazyLock};
+
+use craft_theme::AppSizes;
 use egui::{Context, Id, Rect, Ui, Vec2, style::ScrollAnimation, vec2};
 
 use crate::tabs::tabs;
+use crate::tips::Tip as _;
 use crate::{App, Region, tr};
 
 /// The smallest window that has room for the desktop layout, in points. It is also the smallest the desktop app's window goes, so
 /// that layout doesn't change there.
-const ROOM: Vec2 = vec2(720.0, 480.0);
+pub(crate) const ROOM: Vec2 = vec2(720.0, 480.0);
 /// The height of a control for a finger, in points.
-const TARGET: f32 = 44.0;
+pub(crate) const TARGET: f32 = 44.0;
+/// The sizes of craft-ui's drop-downs and menus, which are its own: a control, and the rows of a list, are high enough for a finger. Only in the
+/// larger of its densities, which nothing but the narrow layout uses.
+pub(crate) static MENU_SIZES: LazyLock<Arc<AppSizes>> = LazyLock::new(|| Arc::new(AppSizes::parse_or_default(include_bytes!("sizes.json"))));
 /// What a phone's keyboard covers is higher than this, in points. A browser's own bars are lower.
 const KEYBOARD: f32 = 100.0;
 /// With less than this above the keyboard, only the open area shows, in points.
@@ -28,7 +35,7 @@ pub(crate) fn is_low(window: Vec2) -> bool {
 
 /// Makes the controls drawn in `ui` high enough for a finger: buttons and fields, and the rows of lists and trees, whose height is their
 /// text and a button's padding.
-fn for_a_finger(ui: &mut Ui) {
+pub(crate) fn for_a_finger(ui: &mut Ui) {
     let text = ui.text_style_height(&egui::TextStyle::Body).min(ui.text_style_height(&egui::TextStyle::Button));
     let spacing = ui.spacing_mut();
     spacing.interact_size.y = TARGET;
@@ -143,7 +150,19 @@ impl App {
         // The open tab scrolls into view when another opens, and when the phone is turned.
         let at = (open, ui.available_width() as i32);
         let moved = self.bar_at.replace(at) != Some(at);
-        let (opened, keyboard) = egui::ScrollArea::horizontal().show(ui, |ui| tabs(ui, tr("Areas"), &shown, open, true, moved)).inner;
+        let bar = |ui: &mut Ui| egui::ScrollArea::horizontal().show(ui, |ui| tabs(ui, tr("Areas"), &shown, open, true, moved)).inner;
+        let (opened, keyboard) = if self.has_a_low_size(ui) {
+            // The tabs come first for the Tab key, and take the width that the two buttons leave.
+            let row = |ui: &mut Ui| {
+                let width = ui.available_width() - self.steps_width - ui.spacing().item_spacing.x;
+                let tabs = ui.allocate_ui(vec2(width.max(TARGET), TARGET), bar).inner;
+                self.steps(ui);
+                tabs
+            };
+            ui.horizontal(row).inner
+        } else {
+            bar(ui)
+        };
         self.on_bar = keyboard;
         if let Some(opened) = opened {
             self.focus = Some(opened.tab);
@@ -153,8 +172,52 @@ impl App {
         }
     }
 
+    /// Undo and Redo, at the end of a row: the menu that has them is two taps away.
+    fn steps(&mut self, ui: &mut Ui) {
+        ui.add_space((ui.available_width() - self.steps_width).max(0.0));
+        let width = ui.horizontal(|ui| {
+            if ui.add_enabled(self.doc.can_undo(), egui::Button::new(tr("Undo"))).tip(tr("Takes back the last change.")).clicked() {
+                self.step_back = Some(true);
+            }
+            if ui.add_enabled(self.doc.can_redo(), egui::Button::new(tr("Redo"))).tip(tr("Does again what Undo took back.")).clicked() {
+                self.step_back = Some(false);
+            }
+        });
+        let width = width.response.rect.width();
+        if (width - self.steps_width).abs() > 0.5 {
+            self.steps_width = width;
+            ui.ctx().request_discard("Undo and Redo have another width");
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// The heading of an area, with Undo and Redo beside it. On a phone on its side they are in the bar of areas, which has the width, because
+    /// the page needs the height.
+    pub(crate) fn narrow_heading(&mut self, ui: &mut Ui, heading: egui::Label) -> egui::Response {
+        if self.has_a_low_size(ui) {
+            return ui.add(heading);
+        }
+        ui.horizontal(|ui| {
+            let heading = ui.add(heading);
+            self.steps(ui);
+            heading
+        })
+        .inner
+    }
+
+    /// Whether the window is lower than the desktop layout's, without a phone's keyboard.
+    fn has_a_low_size(&self, ui: &Ui) -> bool {
+        self.whole_size.unwrap_or(ui.ctx().content_rect().size()).y < ROOM.y
+    }
+
     /// The one area that shows.
     pub(crate) fn narrow_area(&mut self, ui: &mut Ui) {
+        // A frame after the press: a field that was typed in has put its text in the site, and that is what Undo takes back.
+        match self.step_back.take() {
+            Some(true) => self.undo(),
+            Some(false) => self.redo(),
+            None => {}
+        }
         let mut open = self.open_area();
         self.focus = Some(open);
         // A dialog that closes gives the keyboard to the layers or the pages. When that area doesn't show, the one that does takes it.

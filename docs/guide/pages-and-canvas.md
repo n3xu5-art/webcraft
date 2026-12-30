@@ -176,7 +176,8 @@ One edit is one undo step.
 ## On a phone, and with a finger
 
 When the window is less than 720 px wide or less than 480 px high, WebCraft shows one area at a time. The bar at the bottom has a tab for each
-area. Tap a tab to open its area. If you do not see a tab, move the bar to the side. View in the menu bar turns more areas on.
+area. Tap a tab to open its area. If you do not see a tab, move the bar to the side. View in the menu bar turns more areas on. **Undo** and **Redo** are at
+the top right, or at the bottom right when you hold the phone on its side.
 
 With a finger on the canvas, at each window size:
 

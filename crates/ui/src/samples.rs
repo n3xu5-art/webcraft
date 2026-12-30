@@ -6,7 +6,7 @@ mod files;
 use std::path::Path;
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers};
+use egui::{Context, Key, Modifiers};
 use webcraft_edit::Document;
 
 use crate::App;
@@ -66,7 +66,7 @@ impl App {
     pub(crate) fn samples_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.samples_dialog.take() else { return };
         let mut answer: Option<Option<usize>> = None;
-        egui::Modal::new(Id::unique("webcraft-samples-dialog")).show(ctx, |ui| {
+        crate::dialog::show(ctx, "webcraft-samples-dialog", |ui| {
             let title = tr("New from a sample");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -81,7 +81,7 @@ impl App {
             ui.label(tr("Each is a whole site to change and make yours. The people and places in them are made up."));
             ui.add_space(4.0);
             let fresh = std::mem::take(&mut dialog.fresh);
-            egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+            crate::dialog::list(ui, egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]), |ui| {
                 for event in ListBox::new(tr("Samples"), &dialog.rows, Some(dialog.active)).request_focus(fresh).reveal_active(true).show(ui) {
                     match event {
                         Event::Move(index) => dialog.active = index,
@@ -91,7 +91,7 @@ impl App {
                 }
             });
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            crate::dialog::last_row(ui, |ui| {
                 if ui.button(tr("Open")).tip(tr("Opens a copy of the chosen sample as a new site.")).clicked() {
                     answer = Some(Some(dialog.active));
                 }
