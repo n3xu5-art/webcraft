@@ -14,6 +14,7 @@ use webcraft_model::{Breakpoint, Element, Length, Mode, Tag};
 
 use super::{Act, App, Laid, Page, accent, bounds, lay_out, scope_at, tag_chip};
 use crate::layers::element_at;
+use crate::narrow::TARGET;
 use crate::properties::{MAX_PX, SizeChange, number_text, size_command, size_values};
 use crate::tips::Tip;
 use crate::tr;
@@ -99,6 +100,8 @@ pub(crate) struct Sizing {
     pointer: bool,
     /// Where the pointer was pressed, for a drag.
     origin: Pos2,
+    /// The drag went far enough to be one. A finger never lifts where it was put down, and round a handle it may only tap what is there.
+    far: bool,
     /// The value the preview was last laid out for.
     laid_for: Option<i64>,
 }
@@ -269,8 +272,16 @@ impl App {
             let announce = match next {
                 Some(handle) => {
                     let start = target.start(handle, laid);
-                    self.canvas.sizing =
-                        Some(Sizing { path: target.path.clone(), handle, start, wanted: None, pointer: false, origin: Pos2::ZERO, laid_for: None });
+                    self.canvas.sizing = Some(Sizing {
+                        path: target.path.clone(),
+                        handle,
+                        start,
+                        wanted: None,
+                        pointer: false,
+                        origin: Pos2::ZERO,
+                        far: true,
+                        laid_for: None,
+                    });
                     format!(
                         "{} {}. {}",
                         handle.name(),
@@ -360,18 +371,24 @@ impl App {
             }
         }
         let id_base = ui.scope_id().with("webcraft-size-handle");
+        // A finger doesn't hover, so the handles show for it at once, where they leave room for the element between them.
+        let finger = super::handles_for_a_finger(ui, self.narrow);
+        let roomy = finger && rect.width() >= 3.0 * TARGET && rect.height() >= 3.0 * TARGET;
+        let shown = |handle: Handle, using: bool| handle == Handle::Width || near || using || roomy;
+        let grips: Vec<(Handle, Rect)> = target
+            .offered()
+            .into_iter()
+            .filter(|handle| shown(*handle, using.is_some()))
+            .map(|handle| (handle, grip_rect(handle, rect, band, page_rect)))
+            .collect();
         let mut label: Option<(Pos2, String)> = None;
-        for handle in target.offered() {
-            if !(handle == Handle::Width || near || using.is_some()) {
-                continue;
-            }
+        for &(handle, grip) in &grips {
             let value_now = match self.canvas.sizing.as_ref() {
                 Some(s) if s.handle == handle => s.value(),
                 _ => target.start(handle, p.w),
             };
-            let grip = grip_rect(handle, rect, band, page_rect);
             let id = id_base.with(handle.index());
-            let response = ui.interact(grip, id, Sense::drag());
+            let response = ui.interact(if finger { touch_area(handle, &grips) } else { grip }, id, Sense::drag());
             ui.ctx().accesskit_node_builder(id, |node| {
                 node.set_role(Role::Slider);
                 node.set_label(handle.name());
@@ -397,10 +414,9 @@ impl App {
                     wanted: None,
                     pointer: true,
                     origin: ui.input(|i| i.pointer.press_origin()).unwrap_or(grip.center()),
+                    far: false,
                     laid_for: None,
                 });
-                self.status = tr("Dragging a size handle. Let go to keep it, Escape cancels. Without a pointer: H on the page, then the arrow keys.")
-                    .to_owned();
             }
             if response.dragged()
                 && let Some(sizing) = self.canvas.sizing.as_mut().filter(|s| s.pointer && s.handle == handle)
@@ -409,8 +425,14 @@ impl App {
                 // From where it was pressed, so that the value is where the pointer is whatever the frames in between did.
                 if let Some(now) = pointer {
                     let by = now - sizing.origin;
+                    if !sizing.far && (!finger || by.length() > TAP) {
+                        sizing.far = true;
+                        self.status =
+                            tr("Dragging a size handle. Let go to keep it, Escape cancels. Without a pointer: H on the page, then the arrow keys.")
+                                .to_owned();
+                    }
                     let moved = f64::from(if sideways { by.x } else { by.y }) / f64::from(scale.max(0.01));
-                    sizing.wanted = Some((sizing.start + moved * sign).clamp(0.0, MAX_PX));
+                    sizing.wanted = sizing.far.then_some((sizing.start + moved * sign).clamp(0.0, MAX_PX));
                 }
             }
             if response.drag_stopped()
@@ -418,7 +440,21 @@ impl App {
                 && let Some(done) = self.canvas.sizing.take()
             {
                 self.canvas.size_laid = None;
-                if done.changed() {
+                if !done.far {
+                    // A tap: on what is under the handle, as beside it.
+                    let under = page
+                        .items
+                        .iter()
+                        .rev()
+                        .map(|i| &i.placed)
+                        .find(|p| Rect::from_min_max(at(p.x, p.y), at(p.x + p.w, p.y + p.h)).contains(done.origin));
+                    let under = under.map(|p| p.path.clone());
+                    let twice = ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
+                    acts.push(match under {
+                        Some(path) if twice && self.editable_text(&path) => Act::Edit(path),
+                        under => Act::Select(under),
+                    });
+                } else if done.changed() {
                     acts.extend(self.size_act(&target, handle, done.value()));
                 } else {
                     self.status = tr("Nothing changed.").to_owned();
@@ -456,6 +492,32 @@ impl App {
             tag_chip(ui, ui.painter(), at, &text, accent);
         }
     }
+}
+
+/// How far a finger goes, in points, before it drags a handle and doesn't tap: egui's own distance for a click.
+const TAP: f32 = 6.0;
+
+/// Where a finger takes `handle`: [`TARGET`] in each direction round its grip, less what is nearer to the grip of another handle.
+fn touch_area(handle: Handle, grips: &[(Handle, Rect)]) -> Rect {
+    let Some((_, grip)) = grips.iter().find(|(h, _)| *h == handle) else { return Rect::NOTHING };
+    let around = |grip: &Rect| Rect::from_center_size(grip.center(), grip.size().max(egui::Vec2::splat(TARGET)));
+    let mut area = around(grip);
+    for (_, other) in grips.iter().filter(|(h, _)| *h != handle) {
+        if !around(other).intersects(around(grip)) {
+            continue;
+        }
+        // Half of the way to the other, in the direction in which they are farther from each other.
+        let (here, there) = (grip.center(), other.center());
+        let middle = here + (there - here) / 2.0;
+        if (there.x - here.x).abs() >= (there.y - here.y).abs() {
+            if there.x > here.x { area.max.x = area.max.x.min(middle.x) } else { area.min.x = area.min.x.max(middle.x) }
+        } else if there.y > here.y {
+            area.max.y = area.max.y.min(middle.y);
+        } else {
+            area.min.y = area.min.y.max(middle.y);
+        }
+    }
+    area
 }
 
 /// Where a handle's grip is on the screen: the width's straddles the right edge; a padding's has its inner side on the padding

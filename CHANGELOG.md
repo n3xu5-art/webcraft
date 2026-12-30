@@ -7,8 +7,8 @@ a minor version can change the site file or the command line, and when it does, 
 
 **WebCraft on a phone.** When the window is as small as a phone, WebCraft shows one area at a time and gives it the full window. A bar at the bottom opens the others: Pages, Layers, Canvas, Properties, and each area
 that you turn on in View. Buttons, fields and rows are large enough for a finger. On the canvas, tap to select, tap two times to edit a text, and drag to scroll. To move the selected element, press it for about one
-second and then drag. While you edit a text, **Done** and **Cancel** are above the page, and the line stays in view when the keyboard of the phone opens. Dialogs fill the window, and their buttons stay in view. **Undo** and **Redo** are one tap away. The note above the browser version has a button that closes it. This is for the browser version. Zoom comes next. Nothing changes in a window of 720 by 480 or larger, except that
-a finger on a touch screen now scrolls the page there too.
+second and then drag. While you edit a text, **Done** and **Cancel** are above the page, and the line stays in view when the keyboard of the phone opens. Dialogs fill the window, and their buttons stay in view. **Undo** and **Redo** are one tap away. The note above the browser version has a button that closes it. **Zoom** the page with two fingers, or with **Zoom in**, **Zoom out** and **Fit** above it. Two fingers also move the zoomed page. The handles of the selected element accept a finger that is near them. This is for the browser version. Nothing changes in a window of 720 by 480 or larger, except that
+a finger on a touch screen now scrolls the page there too, and two fingers zoom it.
 
 **Sign-in and sign-up on your own pages.** Insert has two new widgets, **Sign in** and **Make an account**. The server draws them on your page, with no script. **Make an account** shows the recovery code one time. If a person makes a
 mistake, the form comes back with all the problems and with the text that the person typed. A password never comes back. Properties shows what each part protects and what it does not protect. A person who

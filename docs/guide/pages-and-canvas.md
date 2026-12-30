@@ -186,6 +186,8 @@ With a finger on the canvas, at each window size:
 - **Drag** to scroll the page.
 - **Press the selected element until its name shows above your finger, then drag** to move it. In a drawing, the same action draws a box.
 - **Drag a handle** of the selected element to change its width or its padding.
+- **Move two fingers apart** to see the page larger, and together to see it smaller. Move them side by side to move the page. **Zoom in**, **Zoom out** and
+  **Fit** above the page do the same work. The zoom does not change your site or the width of the page.
 
 While you edit a text in a small window, **Done** and **Cancel** are above the page. Done keeps the new words. Cancel puts the old words back. When the
 keyboard of the phone opens, the line that you edit stays in view, and the bar at the bottom goes away until the keyboard closes.
