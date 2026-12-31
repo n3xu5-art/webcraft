@@ -27,7 +27,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `README.md` | 1,102 | rewrite |  | 2026-12-31 |
 | `ROADMAP.md` | 1,583 | shorten |  | 2026-12-31 |
 | `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | 2026-12-31 |
-| `docs/flatpak.md` | 416 | rewrite |  | |
+| `docs/flatpak.md` | 416 | rewrite |  | 2026-12-31 |
 | `docs/guide/agents.md` | 892 | rewrite |  | 2026-12-31 |
 | `docs/guide/backend.md` | 1,025 | rewrite |  | 2026-12-31 |
 | `docs/guide/command-line.md` | 1,132 | rewrite |  | 2026-12-31 |
@@ -48,11 +48,11 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/styles.md` | 536 | rewrite |  | 2026-12-31 |
 | `docs/guide/translating.md` | 777 | rewrite |  | 2026-12-31 |
 | `docs/guides/claude-desktop.md` | 788 | rewrite |  | 2026-12-31 |
-| `docs/nightly.md` | 538 | rewrite |  | |
+| `docs/nightly.md` | 538 | rewrite |  | 2026-12-31 |
 | `docs/status.md` | 2,672 | rewrite | for people who run a server | 2026-12-31 |
-| `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
+| `packaging/web/HOSTING.md` | 1,506 | rewrite |  | 2026-12-31 |
 | `presets/blueprint/README.md` | 1,098 | rewrite |  | 2026-12-31 |
-| `samples/README.md` | 4,411 | rewrite |  | |
+| `samples/README.md` | 4,411 | rewrite |  | 2026-12-31 |
 
 ## Group 3: rules for the work
 
@@ -64,7 +64,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/cycle.md` | 345 | rewrite |  | 2026-12-31 |
 | `docs/cycle/WEEK-TEMPLATE.md` | 168 | rewrite |  | 2026-12-31 |
 | `docs/hygiene.md` | 706 | rewrite |  | 2026-12-31 |
-| `docs/redundancy.md` | 516 | shorten | keep only the open items | |
+| `docs/redundancy.md` | 516 | shorten | keep only the open items | 2026-12-31 |
 
 ## Group 4: the designs, in quiet weeks
 
