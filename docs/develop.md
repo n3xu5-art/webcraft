@@ -9,8 +9,8 @@ We tested the steps on a clean Ubuntu 24.04 on 2026-12-30.
 
 ## 1. Set up the computer
 
-You need 8 GB of memory and 30 GB of free disk. On macOS and Windows, you need [Rust](https://rustup.rs), Git and a C
-compiler: the Xcode Command Line Tools on macOS, the Visual Studio C++ Build Tools on Windows. We did not test these two.
+You need 8 GB of memory and 40 GB of free disk. On macOS and Windows, you need [Rust](https://rustup.rs), Git and a C
+compiler. On macOS, this is the Xcode Command Line Tools. On Windows, it is the Visual Studio C++ Build Tools. We did not test these two.
 
 1. On Ubuntu or Debian, install the system packages:
 
@@ -19,6 +19,8 @@ compiler: the Xcode Command Line Tools on macOS, the Visual Studio C++ Build Too
    sudo apt install -y build-essential pkg-config git curl rustup \
      libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev libgtk-3-dev libdbus-1-dev
    ```
+
+   The packages with `-dev` in their name are for the window of the editor. In one test, the checks passed without them.
 
    If your system has no `rustup` package, get it from [rustup.rs](https://rustup.rs).
 
@@ -93,7 +95,8 @@ The same works for `webcraft-edit` and for the schemas of `webcraft-mcp`. Never 
 4. Change the code until the test passes.
 5. Change the page of the guide that describes this function. If people see the change, add it to `CHANGELOG.md`, below "Unreleased".
 6. Run `cargo xtask ci`, or let GitHub do it.
-7. Push, and open a pull request. The description has a form. Two of its lines have a fixed format, and a check reads them:
+7. Push, and open a pull request. If you are not a maintainer, you cannot push to our repository. Make a fork on GitHub first, and push
+   to that. The description has a form. Two of its lines have a fixed format, and a check reads them:
    - `Cycle:` with `nigredo` (new work), `albedo` (criticism and corrections), `rubedo` (other people use it), `exit` or `upkeep`
      (maintenance). If you do not know, write `upkeep`.
    - `Deploy review:` with the risk for a release, or `nothing to weigh`.

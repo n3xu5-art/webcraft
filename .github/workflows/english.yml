@@ -1,0 +1,13 @@
+# Simple English: warnings for the text that a pull request changes. It stops nothing.
+# The check and its word list are in n3xu5-rs (docs/ENGLISH.md), so that both projects use the same ones.
+name: english
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  english:
+    uses: n3xu5-art/n3xu5-rs/.github/workflows/english.yml@main
