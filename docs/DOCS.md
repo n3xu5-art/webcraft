@@ -25,7 +25,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 |---|---|---|---|---|
 | `CONTRIBUTING.md` | 682 | rewrite | also the list of open briefs, which is old | 2026-12-31 |
 | `README.md` | 1,102 | rewrite |  | 2026-12-31 |
-| `ROADMAP.md` | 1,583 | shorten |  | |
+| `ROADMAP.md` | 1,583 | shorten |  | 2026-12-31 |
 | `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | 2026-12-31 |
 | `docs/flatpak.md` | 416 | rewrite |  | |
 | `docs/guide/agents.md` | 892 | rewrite |  | 2026-12-31 |
@@ -51,7 +51,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/nightly.md` | 538 | rewrite |  | |
 | `docs/status.md` | 2,672 | rewrite | for people who run a server | 2026-12-31 |
 | `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
-| `presets/blueprint/README.md` | 1,098 | rewrite |  | |
+| `presets/blueprint/README.md` | 1,098 | rewrite |  | 2026-12-31 |
 | `samples/README.md` | 4,411 | rewrite |  | |
 
 ## Group 3: rules for the work

@@ -1,24 +1,27 @@
 # Blueprint
 
-A workshop look: cyanotype blueprint panels on blue-grid paper in light mode, a charcoal shop floor
-in dark mode, and one hazard-yellow accent in both. Condensed all-caps headlines, stencil type for
-the logo, mono labels, and cards that read like spec plates.
+This preset looks like a workshop. In light mode it has blue panels, as old technical drawings have, on paper with a blue grid. In dark mode it has the dark gray floor of a
+workshop. Both have one strong yellow. The headings are narrow capital letters, the logo looks like a stencil, the labels have a typewriter font, and the cards look like the metal plates
+on machines.
 
-- `blueprint.webcraft` is the preset: a site to start from. Open it in WebCraft, or run
+- **`blueprint.webcraft`** is the preset: a site to start from. Open it in WebCraft, or run
   `webcraft-cli export presets/blueprint/blueprint.webcraft <folder>`.
-- `demo/` is what export writes for it today. Run `just preset-fonts` once to fetch its font files
-  into `demo/fonts/` (they stay out of the repository), then open `demo/index.html` with the system
-  set to light, then to dark, and try the switch in the top bar. A test
-  (`crates/export/tests/presets.rs`) keeps the demo equal to what export writes and checks contrast
-  in both modes.
+- **`demo/`** is what the export writes for it today. To look at it:
+  1. Run `just preset-fonts` one time. It gets the fonts into `demo/fonts/`. They are not in the repository.
+  2. Open `demo/index.html` with your system in light mode, and then in dark mode.
+  3. Try the switch in the top bar.
 
-## What the preset holds now
+  A test (`crates/export/tests/presets.rs`) makes sure that the demo is the same as what the export writes. It also checks the contrast in both modes.
 
-Colour tokens with a light and a dark value and the page and text paints (`docs/design.md` §9);
-fonts, text properties and the light/dark switch (§13). Blueprint uses: the tokens below, the
-theme `paper` behind `ink` in the body font at line height 1.6, the four fonts and their type
-below, a switch in the top bar that saves the reader's choice under `blueprint:theme`, and one
-breakpoint (`wide`, 900 px) where the three-up grids and the two-column hero open.
+## What the preset has now
+
+- the color tokens below, each with a value for light and for dark (`docs/design.md` §9)
+- the theme: `ink` on `paper`, in the font for text, with a line height of 1.6
+- the four fonts below, and how to use them (§13)
+- a switch in the top bar. It saves the choice of the reader with the name `blueprint:theme`
+- one breakpoint (`wide`, 900 px). From there, the grids have three columns and the first section has two.
+
+"Not drawn yet" means that the token is in the file, but no page uses it. The export writes only the tokens that a page uses.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
@@ -41,17 +44,12 @@ breakpoint (`wide`, 900 px) where the three-up grids and the two-column hero ope
 | `stripe-a` | `#f5b700` | same | Hazard stripe, light band (not drawn yet) |
 | `stripe-b` | `#111111` | `#17191c` | Hazard stripe, dark band (not drawn yet) |
 
-Tokens marked "not drawn yet" are in the file so the look is whole; export writes only the tokens a
-page uses.
+## The full look
 
-## The whole look
+This is the full plan for the look. The preset has the type and the switch already. The components need a change of the model first: edges, patterns and decoration (brief WC-15 in
+`docs/gaps.md`).
 
-The look is specified here so it isn't lost. The type and the light/dark switch are held; the
-components below need a model change first (brief WC-15 in `docs/gaps.md`: edges, patterns,
-decoration).
-
-**Type** (held). Four fonts, all under the SIL Open Font License; their files are fetched by
-`just preset-fonts` from google/fonts at a pinned commit (they aren't in craft-fonts yet):
+**Type** (done). Four fonts, all with the SIL Open Font License. `just preset-fonts` gets them from google/fonts, always at the same commit. They are not in craft-fonts yet.
 
 | Role | Family | Fallback | Where |
 |---|---|---|---|
@@ -62,35 +60,25 @@ decoration).
 
 **Components.**
 
-- **Panel (`.bp`):** the `panel` background with two grids over it, lines of `panel-grid` every
-  80 px and of `panel-grid-fine` every 16 px. The page itself has a `paper-grid` every 32 px.
-- **Hazard stripe:** a 10 px band of 45° stripes, `stripe-a` and `stripe-b`, 14 px each, under the
-  top bar and over the footer. Decorative (hidden from assistive technology). The preset draws it
-  as a plain `accent` bar for now.
-- **Figure with crop marks:** a 1 px `panel-line` frame with 14 px padding, two 22 px corner marks
-  in 3 px `accent` (top left, bottom right), a mono caption split left and right, and a dimension
-  line to its left: a 1 px vertical line with end ticks and a label rotated −90° on the panel
-  colour. The dimension line is decorative and hides below 900 px.
-- **Spec plate (card):** `card` background, 1 px `line` border with a 4 px `mark` top border,
-  radius 2 px, padding 28/26/26, and two rivets: 2.5 px `line` dots 10 px in from each top corner.
-  On a panel: `panel-2`, `panel-line` border, `accent` top border, no rivets.
-- **Step stamp:** "STEP 01", "STEP 02", … numbered by a CSS counter, in the headline family 700 at
-  15 px, letter-spacing 0.14 em, `accent-ink` on `accent`, padding 6/10, rotated −2°.
-- **Eyebrow:** mono 500 13 px, all caps, letter-spacing 0.12 em, `mark` on paper and `accent` on a
-  panel, after a 28 × 2 px rule in the same colour.
-- **Buttons:** headline family 700 17 px, all caps, letter-spacing 0.08 em, padding 13/22, radius
-  2 px, 2 px border. Primary: `accent` with `accent-ink` and a hard 4 px shadow of black at 35 %
-  that grows to 5 px and lifts 1 px on hover (no movement with reduced motion). Ghost: `panel-line`
-  border, `panel-ink` text, `panel-ink` border on hover.
-- **Focus:** a 3 px `accent` outline, 2 px out, on everything focusable.
-- **Other details:** a 4 px `accent` left rule on credential items and the quote; an 8 px hard
-  shadow in `mark` behind a photo; bullets as a `mark` "▸"; dashed `line` rules between rows of a
-  spec list.
+- **Panel (`.bp`):** the background `panel` with two grids on it: lines of `panel-grid` each 80 px, and of `panel-grid-fine` each 16 px. The page itself has `paper-grid` each 32 px.
+- **Yellow and black stripes (hazard stripe):** a band of 10 px, below the top bar and above the footer. The stripes are at 45°, `stripe-a` and `stripe-b`, 14 px each. They are only decoration, so screen
+  readers do not get them. Today the preset draws a simple `accent` bar there.
+- **Figure with corner marks:** a frame of 1 px in `panel-line`, with 14 px padding. It has two corner marks of 22 px, 3 px thick, in `accent`: top left and bottom right. The caption has the label font,
+  with one part on the left and one on the right. On the left of the frame there is a line with a measurement: 1 px, vertical, with a short mark at each end, and a label at −90° on the color of
+  the panel. This line is only decoration, and it is not there below 900 px.
+- **Card, like a metal plate (spec plate):** the background `card`, a border of 1 px in `line`, and a top border of 4 px in `mark`. The radius is 2 px, and the padding 28/26/26. It has two rivets: dots of 2.5 px in `line`,
+  10 px from each top corner. On a panel it has `panel-2`, a border in `panel-line`, a top border in `accent`, and no rivets.
+- **Number of a step (stamp):** "STEP 01", "STEP 02" and the next numbers, from a CSS counter. The heading font 700 at 15 px, letter-spacing 0.14 em, `accent-ink` on `accent`, padding 6/10, turned by −2°.
+- **Small label above a heading (eyebrow):** the label font 500 at 13 px, capital letters, letter-spacing 0.12 em. It is `mark` on paper and `accent` on a panel. Before it there is a line of 28 × 2 px in the same color.
+- **Buttons:** the heading font 700 at 17 px, capital letters, letter-spacing 0.08 em, padding 13/22, radius 2 px, border 2 px.
+  - The main button is `accent` with `accent-ink`. It has a hard shadow of 4 px, black at 35%. When the pointer is on it, the shadow is 5 px and the button goes up by 1 px. With "reduced motion", it does not move.
+  - The other button has a border in `panel-line` and text in `panel-ink`. When the pointer is on it, the border is `panel-ink`.
+- **Focus:** an outline of 3 px in `accent`, 2 px outside, on each element that can have the focus.
+- **Other details:** a line of 4 px in `accent` on the left of qualifications and of the quote. A hard shadow of 8 px in `mark` behind a photo. A "▸" in `mark` in lists. Dashed lines in `line` between the rows of a
+  list of data.
 
-**Light, dark and the override** (held: the switch, `Theme.remember`). With nothing chosen the page follows the system setting. A
-button in the top bar ("Dark mode" / "Blueprint mode") sets `data-theme="light"` or `"dark"` on the
-root element and saves the choice in `localStorage`; a one-line script in `<head>` reads it back
-before the first paint so the page never flashes the other mode. The stylesheet writes the dark
-values twice: under `@media (prefers-color-scheme: dark)` for `:root:not([data-theme="light"])`,
-and for `:root[data-theme="dark"]`. The button keeps its label in step when the system setting
-changes.
+**Light and dark** (done: the switch, `Theme.remember`). If the reader chose nothing, the page follows the system. A button in the top bar ("Dark mode" / "Blueprint mode") sets `data-theme="light"` or
+`"dark"` on the root element, and saves this in `localStorage`. A small script in `<head>`, `mode.js`, reads it before the browser draws the page. So the page never shows the wrong mode for a moment.
+
+The stylesheet has the dark values two times: in `@media (prefers-color-scheme: dark)` for `:root:not([data-theme="light"])`, and for `:root[data-theme="dark"]`. If the system changes its mode, the label of the
+button changes too.

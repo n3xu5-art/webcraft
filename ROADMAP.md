@@ -1,130 +1,122 @@
-# WebCraft roadmap: where help is wanted
+# WebCraft roadmap: where we want help
 
-**Where it's going:** the front end should feel like an image editor that writes clean code; the backend like
-a node editor (or snap-together blocks) over one typed graph; and it should be possible to build anything from
-a one-page site to a service platform, a hidden service with no JavaScript, or a platform at very large scale
-(`docs/design.md` §17). Proposals that move toward that range, a thin slice at a time, are the most welcome.
+**What WebCraft is for:** you draw pages, and you get simple, semantic, responsive and accessible HTML and CSS that belongs to you (`docs/design.md` §1).
 
-What WebCraft is for: draw pages and get plain, semantic, responsive, accessible HTML and CSS you own
-(`docs/design.md` §1). This page says where it's going, what's open for anyone to pick up or propose, and
-what's out of scope, so you can write an issue we can say yes to.
+**Where it goes.** The editor for pages must feel like an image editor that writes clean code. The editor for the backend must feel like a node editor, or like blocks that you
+put together. The nodes and the blocks show the same graph. You must be able to build all kinds of sites: a page, a service, an onion site with no JavaScript, or a very large
+platform (`docs/design.md` §17). We like proposals that go in this direction in small steps.
 
-**How work moves:** an idea becomes an issue (use the *Proposal* form), a maintainer accepts it and writes or
-approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a comment, and a pull request lands
-it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
-pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
+This page says what is open, and what we will not do. So you can write a proposal that we can accept.
 
-**The first alpha is out** since 2026-12-24. [`docs/alpha.md`](docs/alpha.md) lists what WebCraft cannot do yet.
+**How work moves:**
 
-## Where things stand (2026-12-09)
+1. An idea becomes an issue. Use the form **Proposal**.
+2. A maintainer accepts it, and writes or approves a brief in `docs/gaps.md`. The issue gets the label `brief`.
+3. A person takes it, with a comment.
+4. We merge the pull request when `just check` passes on GitHub and each line had a review. An agent of the project reads each line, and Nova decides what goes in.
 
-WebCraft now works end to end in each of the three areas opened on 12-03 (`docs/design.md` §16):
+You can send a small and clear correction as a pull request immediately. If it adds a function, a dependency or a new file format, start with an issue.
 
-- **The canvas is the editor:** text in place, moving, and sizes and spacing handles.
-- **The backend is built in the editor:** collections and flows in the Backend area, with a block view and a
-  node view of each flow. `webcraft-cli serve` runs it.
-- **Live sites can be watched:** the health check (`webcraft-cli check <url>`), the Status tab, the client's
-  status page, and an operator status listener on `serve`.
+## What there is now
 
-Next is **tier 3** (§17.2, §20): sign-in through OpenID Connect providers, roles, and pages and flows for
-signed-in people (WC-24). After that came the onion profile (§21, done). Next is **tier 5** (§22): one site as several services, with messages between them that don't get lost, and AsyncAPI, OpenAPI, SQL and OCI out.
+The first alpha is out since 2026-12-24, and there is a [nightly](docs/nightly.md) with the newest code. The [README](README.md#what-it-makes) says what works today, and
+[`docs/alpha.md`](docs/alpha.md) says what WebCraft cannot do yet.
 
-## Now (claim these)
+## Take one of these now
 
-The open issues labelled [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief) and
-[`good first`](https://github.com/n3xu5-art/webcraft/labels/good%20first). Each says what done means.
+- Issues with the label [`good first issue`](https://github.com/n3xu5-art/webcraft/labels/good%20first%20issue) or
+  [`help wanted`](https://github.com/n3xu5-art/webcraft/labels/help%20wanted). The label [`no code`](https://github.com/n3xu5-art/webcraft/labels/no%20code) shows
+  those that need no programming.
+- Issues with the label [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief). Each says when it is complete.
 
-## Open areas: propose work here
+## Areas where you can propose work
 
-Each area has a pattern that's already in the code, so a new piece follows it and needs no new design.
+In each area, the code has an example. If a new piece follows it, it needs no new design.
 
-| Area | The pattern to follow | What a good proposal adds |
+| Area | The example | A good proposal adds |
 |---|---|---|
-| **Rated building blocks** (`catalogue/`) | Each entry is a folder: `entry.json`, `fragment.webcraft`, `rating.json` (`docs/design.md` §15) | A common page part (tabs, breadcrumbs, a pricing table, a cookie notice without tracking) with its rating run and the tests that prove it |
-| **Presets** (`presets/`) | `presets/blueprint/`: colours, type, a light/dark switch (§9, §13) | A preset for a kind of site (portfolio, small shop, zine, community group), fonts from `storytold/craft-fonts` only |
-| **Export targets** (`crates/export`) | The template and component targets (WC-12b, WC-12c) | Another static-site generator or framework, built for real in a test the way the existing ones are |
-| **Opening projects** (`crates/import`) | WC-14c to WC-14e: reading a framework's project back into a site | The importer for a target the export already writes |
-| **Publishing hosts** (`crates/publish`) | The `Store` trait (`store.rs`) and its folder, SFTP, WebDAV, S3 and git providers (WC-16f) | Another place people put sites, with stand-in tests; credentials only through the keychain |
-| **The web build** (`apps/webcraft-web`) | WC-18a2 | What the browser build still can't do that the desktop can |
-| **Backend nodes** (`crates/model/src/backend.rs`, `crates/serve`) | The node library of §18.3: a kind in the model, its checks, its export (OpenAPI, SQL), its run in `serve`, its block and node drawing | A node a common site needs (sort a list, count rows, format a date, a page of results), with a test in each layer |
-| **Operator tools** (`crates/serve`, `docs/status.md`) | The status listener (WC-22d) | Something an operator needs to keep a served site healthy, without tracking visitors (#68 alerts, #69 the Status tab reading it) |
-| **Accessibility of the editor** | `AGENTS.md`, Accessibility; kittests that drive by keyboard | A keyboard path or screen-reader name that's missing or wrong, with a test |
+| **Rated parts** (`catalogue/`) | Each part is a folder: `entry.json`, `fragment.webcraft`, `rating.json` (`docs/design.md` §15) | A usual part of a page, for example tabs, a path of links, a table of prices, or a notice about cookies without tracking. It comes with its rating and the tests that prove it |
+| **Presets** (`presets/`) | `presets/blueprint/`: colors, type, a switch for light and dark (§9, §13) | A preset for one kind of site: a portfolio, a small shop, a zine, a local group. Fonts come only from `storytold/craft-fonts` |
+| **Formats for the export** (`crates/export`) | The formats that are there (WC-12b, WC-12c) | One more site generator or framework. A test really builds it, as the tests of the others do |
+| **Opening projects** (`crates/import`) | WC-14c to WC-14e | The way back for a format that the export already writes |
+| **Hosts** (`crates/publish`) | The trait `Store` (`store.rs`), and its hosts: a folder, SFTP, WebDAV, S3 and git (WC-16f) | One more place where people put sites, with a stand-in server for the tests. Passwords, keys and tokens go only through the keychain |
+| **The browser version** (`apps/webcraft-web`) | WC-18a2 | Something that only the desktop app can do today |
+| **Nodes** (`crates/model/src/backend.rs`, `crates/serve`) | The list of nodes in §18.3: its kind in the model, its checks, its export (OpenAPI, SQL), how `serve` runs it, and how the block and the node look | A node that a usual site needs, with a test in each layer |
+| **Tools for operators** (`crates/serve`, [`docs/status.md`](docs/status.md)) | The status (WC-22d) | Something that helps an operator to keep a site healthy, without tracking visitors |
+| **Accessibility of the editor** | `AGENTS.md`, rule 21, and the kittests that use the keyboard | A path for the keyboard or a name for the screen reader that is not there or is wrong, with a test |
 
-## Designed: slices to claim
+These subjects have a design, and you can take a part. Write a comment on the issue first:
 
-A narrow-screen menu, carousels and an events calendar (#206, `docs/design.md` §36.6); math, LaTeX pages, a sitemap, feeds and
-OPML (#203, §37.7). Comment on the issue to claim a slice; a briefed issue follows for each.
+- a menu for narrow screens (#206, §36.6)
+- mathematics and LaTeX pages (#203, §37.7)
+- what a CRM still needs (#217, §39.6 and §39.7)
+- the editor on a phone: a person with a real phone must try it (WC-18b5, `docs/editor.md` §13.8).
 
-Sample sites from one page to a platform (`samples/`), and what a CRM still needs: changing and removing rows, rows that link to each
-other, a board, search and CSV (#217, `docs/design.md` §39.7).
+**This waits for other people:** we want to open FigCraft documents (WC-09), and the ArtCraft maintainers must first say how.
 
-The editor on a phone and with a finger (WC-18b1 to WC-18b5, `docs/editor.md` §13.8).
+## What we will not do
 
-## Needs a design first (comment, don't code yet)
+We close an issue that asks for one of these:
 
-Live-preview editing (#3), sign-in and roles (WC-24, `docs/design.md` §20: the slices are taken by the maintainers; ideas welcome), the onion profile (#28), reading FigCraft
-documents (WC-09, waiting on the ArtCraft maintainers).
+- Telemetry, analytics, or anything that sends data home. Also tests that use the network without the mark `#[ignore]`.
+- JavaScript or TypeScript that somebody wrote by hand in the app, a webview, Electron or Tauri (shared rule 11). The pages that WebCraft *writes* can have the small, rated scripts of
+  the catalogue.
+- A dependency on the crates of a different Craft app, FigCraft included. Shared code comes from `storytold/craft-libs`.
+- Dependencies or assets with a license that is not on the list (`AGENTS.md`).
+- Output that the designer did not choose: a `div` only to wrap something, a layout with `position: absolute`, a class with no rules.
+- Product names of other companies in the interface (`standards/naming.md` in `storytold/craft-contrib`).
 
-## Out of scope (an issue for these will be closed)
+## Later
 
-- Telemetry, analytics, or anything that phones home; network access in tests that aren't `#[ignore]`.
-- Handwritten JavaScript or TypeScript in the app, webviews, Electron, Tauri (Rust house rule 4). Pages
-  WebCraft *writes* may carry the small, rated scripts the catalogue allows.
-- Depending on another Craft app's crates (FigCraft's included); shared code comes from `storytold/craft-libs`.
-- Dependencies or assets under a licence outside the allowlist in `AGENTS.md`.
-- Output that isn't the designer's choice: wrapper `div`s, `position: absolute` layouts, classes with no rules.
-- Another company's product names in the interface (`standards/naming.md` in `storytold/craft-contrib`).
+These are on the list. They are not open yet, apart from the parts that are complete.
 
-## Later (on the list, not open yet)
+### Parts for cryptography and identity (Nova, 2026-12-11)
 
-**Parts for cryptography and identity, rated like every other part** (Nova, 2026-12-11). Sealing (`docs/design.md` §27) began with a journalist's
-tipline, and the need is everyone's: a clinic's intake form, a job application, a club's member list, a developer's security contact, anyone
-signing in. These are the screens people most often get wrong and most often lock disabled people out of, so they belong in the catalogue,
-each with its accessibility and security rating (§15):
-- **Identity:** signing in and making an account, a passkey, a one-time code, a recovery code shown once, the list of places you're signed in,
-  leaving for good;
-- **Cryptography:** a form that says it is sealed and to whom, comparing a key's fingerprint, offering a public key, checking a signature or a
-  signed file, the state of a canary;
-- **Consent:** what a site asks for, what it keeps and until when.
+They get a rating, as each other part does. Sealing (§27) started with a place for tips to a journalist. But many people need it. Examples are the form of a clinic, a job application, the members of
+a club, the security contact of a developer, and each person who signs in. Makers of sites frequently build these pages in a wrong way, and this frequently locks disabled people out. So the parts belong in the catalogue, with
+a rating for accessibility and for security (§15):
 
-A rating says a part can be used by everyone and contacts no one it doesn't name. It **doesn't say the cryptography is right**, so each of these also
-says in a sentence what it protects against and what it doesn't. The parts work with any provider and any key. n3xu5 is one provider that will
-offer the services behind them, beside the others and never required. WC-36 in `docs/gaps.md` is the design.
+- **Identity:** sign in and make an account, a passkey, a code for one use, a recovery code that a person sees one time, the list of places where you are signed in, and how to leave permanently.
+- **Cryptography:** a form that says that it is sealed and to whom, a fingerprint to compare, a public key to give away, a check of a signature or of a signed file, and the state of a canary.
+- **Consent:** what a site asks for, what it keeps, and until when.
 
-**Crypto nodes, and guided setup for anything sensitive** (Nova, 2026-12-10; see `docs/dogfood/quiet-ledger.md` gap 23). People will
-want nodes for cryptocurrency:
-- accepting a payment, with a fresh address per order;
-- watching for it;
-- escrow states and release;
-- refunds;
-- verifying a signature.
+A first group is in the catalogue since 2026-12-30: sign in, sign up, a lost password, the recovery code, the list of sessions, a sealed form and the canary. WC-36 in `docs/gaps.md` has the rest.
 
-Monero comes first, since it fits the privacy and onion sites WebCraft is aimed at. Other chains follow as the same node shapes over
-other wallets.
+A rating says that each person can use the part, and that it contacts nobody whom it does not name. **It does not say that the cryptography is correct.** So each of these parts says in one sentence what
+it protects from, and what it does not. The parts work with any provider and any key. n3xu5 is one provider that will have the services behind them, beside the others. You do not have to use it.
 
-These need **guided setup**: a step-by-step assistant for anything that holds a secret. It is the sidecar (`docs/design.md` §28): a small
-app for the offline machine, which a parcel of needs is carried to and only public material comes back from.
-- What it covers:
-  - a wallet, and its watch-only view key;
-  - the operator's canary signing key;
-  - the dead-man switch's held secret;
-  - a tipline's encryption key.
-- The rule throughout: **secrets are made offline and never reach the server**. The guide prepares a key ceremony on an air-gapped
-  machine, a live USB or an offline laptop. It moves only public material to the server: a watch-only wallet, a public key, a signed
-  statement. It checks each step before going on, and says in plain words what each piece is and what losing it means.
+### Nodes for cryptocurrency, and help with secrets (Nova, 2026-12-10)
 
-**Fiat money is never handled by the site itself** (Nova, 2026-12-10). Card payments, bank transfers and other regulated money go
-through a provider that carries the regulation:
-- a **hosted checkout redirect**: the buyer goes to the provider's page and comes back, and the site checks the result with the
-  provider before trusting it;
-- or the **provider's own embedded widget**.
+`docs/dogfood/quiet-ledger.md`, gap 23, has the start of this. People will want nodes:
 
-No card number or bank detail ever reaches a WebCraft site or `serve`. Crypto, handled well first, is where WebCraft learns to do
-payments; fiat stays a hand-off.
+- to accept a payment, with a new address for each order
+- to see when it arrives
+- for escrow: its states, and the payment out of it
+- to pay money back
+- to check a signature.
 
-These are designed first. They'll be shaped by the payments gap and by §23's grants, since a wallet RPC on the same machine needs a
-narrow local grant, and they'll be built once data pages (§24) land. Schedules (§25) have.
+Monero is first, because it fits the private sites and the onion sites that WebCraft is made for. Other chains follow, with the same nodes and a different wallet. Today there is only an escrow with test coins, in the sample
+[`samples/market`](samples/README.md).
 
-A component library people share (built on the ratings), editing a live site as a temporary content editor,
-and a mobile layout of the web build. Ideas toward these are welcome as Proposals; they'll be briefed when
-what they stand on is done.
+Each thing that holds a secret needs **help step by step**: a wallet and its watch-only key, the key that signs the canary, the secret of a dead-man switch, and the key of a place for tips. WebCraft
+Offline (§28) will be this help. It is a small app for a computer with no network. You carry a parcel to it, and only public data comes back. Today it makes and checks keys, and opens
+tips.
+
+**The rule: people make secrets offline, and secrets never go to the server.** The app helps you to make the keys on a computer with no network: an old laptop that is offline, or a
+system that starts from a USB stick. Only public data goes to the server: a watch-only wallet, a
+public key, a signed statement. It checks each step before it continues, and says in simple words what each piece is and what happens if you lose it.
+
+### A site never handles fiat money itself (Nova, 2026-12-10)
+
+Cards, bank transfers and other money with rules from the state go through a company that has the duties for it. There are two ways:
+
+- The buyer goes to the **page of that company** and comes back. The site asks the company if the payment is real before it trusts it.
+- The site shows the **embedded widget of that company** in its page.
+
+No card number and no bank data ever reaches a WebCraft site or `serve`. WebCraft learns to handle payments with cryptocurrency, and does that well first. The site always gives fiat payments to such a company.
+
+We make a design for payments first. A wallet on the same machine needs a small, exact right to connect to it (§23).
+
+### More ideas
+
+A library of parts that people share, with ratings. A temporary editor for the text of a live site. A proposal about one of these is welcome. It gets a brief when the things that it needs are complete.
