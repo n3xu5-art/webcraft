@@ -1,73 +1,79 @@
 # Publishing, drafts and handing over
 
-This page shows how to put a site on a host, make a draft before anything goes live, get reviewers' notes back, and hand a site to
-the person who will look after it.
+On this page, you learn to put a site on a host. You also make a draft before people can see it, get notes from readers, and give the site to
+another person.
 
-## What you need
+You need these:
 
-- A saved site. Drafts need the site's folder, so choose File › Save first.
-- A place to publish: a folder, a server, or an account with a host. WebCraft keeps passwords and tokens in your computer's keychain.
-  It never writes them into the site file.
+- A saved site. A draft needs the folder of the site, so select File › Save first.
+- A place for the site: a folder, a server, or an account with a host.
+
+WebCraft keeps passwords and tokens in the keychain of your computer. It never writes them into the site file.
 
 ## Connect a host
 
-1. Choose View › Publish.
-2. Choose Connect a host…, then Publish to and pick one: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, a GitHub
-   Pages branch, a Forgejo or Gitea Pages branch, Netlify, n3xu5 or Cloudflare.
-3. Fill in the fields. Each host asks for what it needs. Secrets go in password fields.
-4. Choose Test the connection, then Connect. Save the site to keep the connection.
+1. Select View › Publish.
+2. Select Connect a host…. In Publish to, select one:
+   - a folder
+   - a server with SFTP, a WebDAV folder, or a bucket with the S3 protocol
+   - a branch for GitHub Pages, or for the Pages of Forgejo or Gitea
+   - Netlify, n3xu5 or Cloudflare
+3. Fill in the fields. Each host asks only for what it needs.
+4. Select Test the connection, then Connect.
+5. Save the site, to keep the connection.
 
-<!-- screenshot: the Publish area with a host connected -->
+**Host details…** shows the public address, where people see the site. You can change it there. If there is one, the export writes `sitemap.xml`, so that
+search engines find your pages. It lists only the pages that all people can see. It does not list pages with sign-in or the pages of single rows. To
+turn it off, use Site settings › Sitemap.
 
-Host details… shows and changes the public address, which is where people see the site. With one, export writes `sitemap.xml`, which
-lists every page anyone may see so that search engines find them. Pages behind sign-in and item pages aren't listed. Site settings ›
-Sitemap turns it off. Disconnect removes the host's password and
-token from the keychain. What is published stays where it is.
+**Disconnect** removes the password and the token of the host from the keychain. The published site stays there.
 
-## Drafts and going live
+## Drafts, and the live site
 
-1. Choose Make a draft. WebCraft writes the site to the host as a draft and shows its link. Copy link copies it.
-2. For most hosts, the link has a random name in it, and anyone who has the link can see the draft. On a host that can't do that, a
-   draft's folder is named only by its number, so anyone who can reach the folder can see it. WebCraft says which.
-3. Look at the draft. When it is right, find it under Versions and choose Make live. A confirmation names exactly what will happen.
-   It starts on Cancel, so a stray Enter does nothing.
-4. To go back, pick an earlier version that was live and choose Put back. The version that is live now is kept.
+1. Select Make a draft. WebCraft writes the site to the host as a draft and shows its link. Copy link copies it.
+2. Look at the draft.
+3. If it is correct, find it below Versions, and select Make live. WebCraft asks you, and says exactly what it will do. Cancel is selected first,
+   so Enter by accident does nothing.
 
-On n3xu5, an owner approves going live. WebCraft opens a page in your browser where an owner makes it live, and it looks every few
-seconds for the answer.
+**Who can see a draft?** On most hosts, the link has a random name in it, and each person with the link can see the draft. Some hosts cannot do that. There, the
+folder of the draft has only a number, so each person who can open the folder can see it. WebCraft tells you which of the two it is.
 
-Only a person can make a draft live or put a version back. No menu item, shortcut, command or agent tool does it.
+**To go back,** select an old version that was live, and select Put back. WebCraft keeps the version that is live now.
 
-## Review notes
+**On n3xu5,** an owner must agree. WebCraft opens a page in your browser where an owner makes the site live. It asks for the answer again and again, after
+some seconds.
 
-A review draft is a draft with a layer that lets a reader leave notes: fill in blanks, answer questions, comment on a section,
-and add pictures.
+Only a person can make a draft live, or put a version back. No menu item, shortcut, command or agent tool does it.
 
-1. Choose File › Export…, then Review draft, and Next.
-2. Optionally set where notes are sent, where files are put, and a shared word. The shared word is a door, not a lock: it is written
-   in the page, so it keeps a draft out of the way, not private. Left empty, the draft saves the notes as a file to email.
-3. When a reader's notes arrive, choose File › Open Notes… (or Open Notes Folder…).
-4. Open View › Notes. Each note says what accepting it will do. Choose Accept to apply it, as an ordinary change you can undo, or
-   Dismiss to put it away. Nothing is applied on its own.
+## Notes from readers
 
-Placing blanks, questions, comment buttons and picture slots on a page is done today with an [agent](agents.md) or the
-[command line](command-line.md), not from Properties.
+A review draft is a draft on which a reader can write notes. They can fill in blanks, answer questions, write about a section, and add pictures.
 
-## Hand a site over
+1. Select File › Export…, then Review draft, and Next.
+2. If you want, set where the notes go, where the files go, and a shared word. If you do not say where the notes go, the draft saves them as a file, which
+   the reader sends to you by mail.
+3. When the notes arrive, select File › Open Notes…, or Open Notes Folder….
+4. Open View › Notes. Each note says what happens if you accept it. Select Accept to do it. You can undo it, as each change. Select Dismiss to put
+   the note away. Nothing changes without you.
 
-1. In Properties, pick a part of the page. Under Who may change this, choose Anyone, Words and pictures only, or Locked. Keep
-   Include everything inside it ticked, so a locked section stays locked all the way down. Colours have the same choice in Site
-   settings.
-2. Choose Site › Hand over…. The dialog lists what stays changeable and what is locked. Fill in Who to ask, and a note to the person
-   who keeps the site.
-3. Choose Hand over. WebCraft writes `SITE-GUIDE.md` beside the site file. It needs a saved site.
-4. The person opens the site. View › Simple mode turns on by itself for a handed-over site. It shows pages, the canvas, words and
-   pictures, and Publish, and hides layout and code.
+**The shared word does not make a draft private.** It is written in the page. It only stops people who come by accident.
 
-Site › Take back the design asks first, then makes everything changeable again.
+To put blanks, questions, comment buttons and places for pictures on a page, use an [agent](agents.md) or the [command line](command-line.md). Properties
+cannot do it yet.
 
-[Keeping your site up with Claude](../guides/claude-desktop.md) is the page to give the person who looks after it.
+## Give the site to another person
 
-## Not yet
+1. In Properties, select a part of the page. In "Who may change this", select Anyone, Words and pictures only, or Locked.
+2. Keep the tick at "Include everything inside it". Then all parts of a locked section are locked. The colors have the same setting, in Site settings.
+3. Select Site › Hand over…. It lists what the person can change and what is locked. Fill in "Who to ask", and write a note to the person.
+4. Select Hand over. WebCraft writes `SITE-GUIDE.md` beside the site file. The site must be saved.
 
-- A file a reader's note says is on the host can't be fetched from there yet. Only files inside the note are read.
+When the person opens the site, View › Simple mode is on. It shows the pages, the canvas, words and pictures, and Publish. It hides layout and code.
+
+To change everything again yourself, select Site › Take back the design. WebCraft asks you first.
+
+Give the person the page [Keeping your site up with Claude](../guides/claude-desktop.md).
+
+## What it cannot do yet
+
+- A note can say that a file is on the host. WebCraft cannot get that file. It reads only files that are in the note.

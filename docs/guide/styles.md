@@ -1,54 +1,49 @@
-# Styles: colour, type and themes
+# Styles: colors, text and themes
 
-This page shows how to choose colours once and use them everywhere, give the site a light and a dark look, and set text size.
+On this page, you learn to set a color one time and use it on all pages. You also give the site a light and a dark look, and change its text.
+The window of WebCraft writes "colour".
 
-## What you need
+You need a site that is open in WebCraft. You set the colors in Site › Site settings…, and use them in Properties.
 
-A site open in WebCraft. Colours are set in Site › Site settings… and used in Properties.
+## Colors
 
-## Colours
+A color with a name is a *token*. If you change the token, each element that uses it changes. A new site has two tokens, `page` and `text`.
 
-A colour you name and reuse is called a token. Change the token and every element that uses it changes. A new site starts with two
-tokens, `page` and `text`.
+1. Select Site › Site settings… and find **Colours**.
+2. Add a color. Give it a name, an id and a light value. If you want a dark look too, give it a dark value. A value is a hex color such as
+   `#1d2a3a`. An id has only a to z, 0 to 9 and dashes.
+3. To change a name, an id or a value, type in its field. If you change an id, WebCraft changes it in each place that uses it.
+4. Below **Page colours**, select the Page background and the Page text from your colors.
 
-1. Choose Site › Site settings… and find Colours.
-2. Add a colour: give it a name and an id, a light value and, if you want one, a dark value. A value is a hex colour such as `#1d2a3a`.
-   An id uses a to z, 0 to 9 and dashes.
-3. Change a name, id or value by editing its field. Changing an id updates every place that uses it. Remove colour is refused while
-   something uses the colour, and says what.
-4. Under Page colours, choose the page's Page background and Page text from your colours.
+**Remove colour** does not work while something uses the color. WebCraft tells you what uses it.
 
-<!-- screenshot: Site settings with the Colours list -->
-
-To use a colour on an element, pick the element and open the Style group in Properties. Background and Text colour each offer your
-colours by name, a Custom colour (a hex value) and None.
+To use a color on an element, select the element and open the group Style in Properties. **Background** and **Text colour** each have your colors by name, a
+**Custom colour** (a hex value) and **None**.
 
 ## Light and dark
 
-A colour with a dark value gives the site a dark mode. The page follows the reader's own setting.
+If a color has a dark value, the site has a dark look. The page uses the setting of the reader's system.
 
-1. Give at least the page and text colours a dark value.
-2. On the canvas toolbar, use Light and Dark to see the page in each.
-3. Check Problems. It tests contrast in both modes: 4.5 to 1 for text, or 3 to 1 for large text (24 px and up, or 18.66 px and up in
-   bold).
+1. Give a dark value to the page color and the text color, or to more colors.
+2. Above the canvas, use Light and Dark to see the page in the two looks.
+3. Open Problems. It checks the contrast in the two looks. Text needs 4.5 to 1. Large text needs 3 to 1: 24 px or more, or 18.66 px or more
+   in bold.
 
-## Type
+## Text
 
-- Properties › Style › Font size sets a size in pixels for the element and what is inside it. Tick Default to go back to the inherited
-  size.
-- Properties › Text style sets the weight, the line height, the letter spacing, capitals, and whether the lines stand at the start, in the middle
-  or at the end. "Same as around it" leaves each to what the element is in. What is inside the element follows it.
-- The fonts of the site are on the same list, but making one is still done in the site file. See Not yet.
+- **Size:** Properties › Style › Font size sets the size in pixels, for the element and all that is in it. To use the size of the parent again,
+  tick Default.
+- **Look:** Properties › Text style sets the weight, the height of the lines, the distance between the letters, and capitals. It also sets the side where
+  the lines start. "Same as around it" uses the value of the parent.
+- **Fonts:** Text style has the fonts of the site on its list. You cannot add a font there yet.
 
 ## Presets
 
-A preset is a site to start from. `presets/blueprint/blueprint.webcraft` is one: a workshop look with colour tokens in light and
-dark, four fonts, and a breakpoint. Open it with File › Open…, then change the words and colours. Its folder has a README that says
-what it holds.
+A preset is a site to start from. `presets/blueprint/blueprint.webcraft` is one. It looks like a workshop, and has colors in light and dark, four fonts, and
+a breakpoint. Open it with File › Open…, then change the words and the colors. The README in its folder says what it has.
 
-## Not yet
+## What it cannot do yet
 
-- Making a font in the editor. Today a font comes from a preset or is set by a command from the
-  agent tools; Properties › Text style then has it on its list.
-- A button that lets readers switch between light and dark is in the model, but the Insert menu doesn't offer it yet.
+- You cannot add a font in the editor. A font comes from a preset, or from a command of the [agent tools](agents.md).
+- The Insert menu does not have a button for the reader to change between light and dark. The site file can have one.
 - More presets (a portfolio, a small shop, a zine) are on the [roadmap](../../ROADMAP.md).

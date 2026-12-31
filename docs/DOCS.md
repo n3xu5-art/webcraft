@@ -33,15 +33,15 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/command-line.md` | 1,132 | rewrite |  | |
 | `docs/guide/escrow.md` | 1,043 | rewrite |  | |
 | `docs/guide/exporting.md` | 1,755 | rewrite |  | |
-| `docs/guide/forms.md` | 871 | rewrite |  | |
+| `docs/guide/forms.md` | 871 | rewrite |  | 2026-12-31 |
 | `docs/guide/getting-started.md` | 723 | rewrite |  | 2026-12-31 |
 | `docs/guide/index.md` | 279 | rewrite |  | 2026-12-31 |
 | `docs/guide/onion.md` | 870 | rewrite |  | |
-| `docs/guide/pages-and-canvas.md` | 2,685 | rewrite |  | |
-| `docs/guide/publishing.md` | 800 | rewrite |  | |
+| `docs/guide/pages-and-canvas.md` | 2,685 | rewrite |  | 2026-12-31 |
+| `docs/guide/publishing.md` | 800 | rewrite |  | 2026-12-31 |
 | `docs/guide/serving.md` | 6,549 | shorten | divide it: start, sign-in, sealing, services | |
 | `docs/guide/sign-in.md` | 1,088 | rewrite |  | |
-| `docs/guide/styles.md` | 536 | rewrite |  | |
+| `docs/guide/styles.md` | 536 | rewrite |  | 2026-12-31 |
 | `docs/guide/translating.md` | 777 | rewrite |  | |
 | `docs/guides/claude-desktop.md` | 788 | rewrite |  | |
 | `docs/nightly.md` | 538 | rewrite |  | |
