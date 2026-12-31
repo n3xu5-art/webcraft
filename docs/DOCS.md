@@ -32,7 +32,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/backend.md` | 1,025 | rewrite |  | 2026-12-31 |
 | `docs/guide/command-line.md` | 1,132 | rewrite |  | 2026-12-31 |
 | `docs/guide/escrow.md` | 1,043 | rewrite |  | 2026-12-31 |
-| `docs/guide/exporting.md` | 1,755 | rewrite |  | |
+| `docs/guide/exporting.md` | 1,755 | rewrite |  | 2026-12-31 |
 | `docs/guide/forms.md` | 871 | rewrite |  | 2026-12-31 |
 | `docs/guide/getting-started.md` | 723 | rewrite |  | 2026-12-31 |
 | `docs/guide/index.md` | 279 | rewrite |  | 2026-12-31 |
