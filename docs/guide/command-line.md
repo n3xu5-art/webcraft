@@ -1,6 +1,6 @@
 # The command line
 
-`webcraft-cli` does from a shell what the editor does, so scripts, CI and agents can too:
+With `webcraft-cli` you can do from a shell what the editor does. So scripts, CI and agents can do it too:
 
 ```sh
 webcraft-cli export site.webcraft out/            # HTML and CSS files
@@ -22,15 +22,25 @@ webcraft-cli gather site.webcraft pages --data DIR --about https://…   # the p
 
 `rows` is in [serving.md](serving.md#rows-out-to-a-spreadsheet-and-in-from-one).
 
-`outline read` prints one `add` command that puts the outline at the top of a page as a nested list. Each outline's words are a
-list item. Its page (`htmlUrl`) is a link named "Page link". Its feed (`xmlUrl`) is a link named "Feed link", and is the only link
-when the outline has no page. What a list item can't keep, such as a category, is said on stderr. `outline write` writes the list at
-`--path` back the same way, so a list read in is written out unchanged. Nothing an outline names is fetched.
+## Outlines
 
-`apply` reads an array of edit commands and applies them in order, all or nothing: the first command
-the document refuses is printed with its index and nothing is written. Element paths are child
-indices from the page body down, on the first page unless `--page` names another by its slug. A
-command is JSON tagged by `command`:
+`outline read` prints one `add` command. That command puts the outline at the top of a page as a nested list:
+
+- The words of each outline are a list item.
+- Its page (`htmlUrl`) is a link with the name "Page link".
+- Its feed (`xmlUrl`) is a link with the name "Feed link". If the outline has no page, this is the only link.
+- If a list item cannot keep something, such as a category, `outline read` says so on stderr.
+
+`outline write` writes the list at `--path` back in the same way. So a list that you read in goes out with no change. WebCraft does not
+fetch the addresses in an outline.
+
+## Commands that change a site
+
+`apply` reads an array of edit commands, and applies them in order. It applies all of them or none. If the document refuses a command,
+`apply` prints that command with its index, and writes nothing.
+
+The path of an element is a list of child indices, from the page body down. It is on the first page, unless `--page` gives the slug of
+another page. A command is JSON, and `command` says which one it is:
 
 ```json
 [
@@ -41,18 +51,19 @@ command is JSON tagged by `command`:
 ]
 ```
 
-The formats are published as JSON Schema (draft 2020-12) in `docs/schema/`:
-`webcraft-command.schema.json` (one command) and `webcraft-file.schema.json` (a `.webcraft` file).
-A schema says what to write; a command or file that matches it can still be refused, by the same
-checks the editor makes.
+The formats are JSON Schema (draft 2020-12), in `docs/schema/`: `webcraft-command.schema.json` (one command) and
+`webcraft-file.schema.json` (a `.webcraft` file). A schema says what to write. WebCraft can still refuse a command or a file that matches
+the schema, because it makes the same checks as the editor.
 
 ## Limits on this machine
 
-WebCraft keeps some limits so that a hostile or damaged file, or a host that answers badly, can't use up the computer. They are
-yours to set, in the `[limits]` section of WebCraft's settings file, `config.toml` in its settings folder (`~/.config/webcraft`,
-or the folder `WEBCRAFT_CONFIG_DIR` names). The desktop app, the web build and `webcraft-cli` read them when they start. Each is
-a whole number; 0 is no limit, so only the machine bounds that work. A key you leave out keeps today's value, and a section that
-can't be understood keeps all of today's values.
+WebCraft has some limits. Because of them, a hostile or damaged file, or a host that answers badly, cannot use all of the computer. You can
+change them in the `[limits]` section of the settings file. The file is `config.toml` in the settings folder: `~/.config/webcraft`, or the folder
+in `WEBCRAFT_CONFIG_DIR`. The desktop app, the web build and `webcraft-cli` read the limits when they start.
+
+- Each limit is a whole number. 0 is no limit, and then only the machine sets a limit.
+- If you leave out a key, it keeps the value below.
+- If WebCraft cannot understand one part of `[limits]`, all limits keep the values below.
 
 ```toml
 [limits.files]
@@ -110,8 +121,9 @@ file_bytes = 40000000      # the largest file of notes opened
 open_bytes = 200000000     # pictures the notes open at once may hold
 ```
 
-How deep code and markup may nest stays fixed: past the computer's stack WebCraft would stop rather than slow down.
+You cannot change some limits:
 
-The offline sidecar keeps its own limits fixed for now, because it reads no settings. `webcraft-cli serve` keeps its own, per server, in `limits.toml` (see the serving
-guide).
+- **How deep code and markup can nest:** without this limit, a file that is too deep could stop WebCraft.
+- **The limits of the offline sidecar:** it reads no settings yet.
 
+`webcraft-cli serve` has its own limits for each server, in `limits.toml`. See [Running a site with `serve`](serving.md).

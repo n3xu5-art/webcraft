@@ -1,59 +1,77 @@
 # The onion profile
 
-This page shows how to hold a site to the rules that make it fit for a Tor onion service, and where to go to run it.
+This page shows how to make a site obey the rules for a Tor onion service, and how to run it.
 
 ## What you need
 
-- A site open in WebCraft.
+- A site that is open in WebCraft.
 - To publish it, a Tor service of your own. [Running a site with `serve`](serving.md) has the settings.
 
 ## Turn it on
 
-1. Choose Site › Site settings… and find Profile.
-2. Choose Profile: Onion (Tor, no script). None turns it off.
-3. The dialog lists the rules in words.
+1. Choose Site › Site settings…, and find Profile.
+2. Choose Profile: Onion (Tor, no script). To turn it off, choose None.
+3. Read the rules in the dialog.
 
 <!-- screenshot: Site settings, Profile, with the rules listed -->
 
-## What it enforces
+## The rules
 
-Breaking a rule is a problem. The site can't be exported or served until you mend it.
+If the site breaks a rule, WebCraft shows a problem. You cannot export or serve the site until you correct the problem.
 
-- **No script runs.** No code in the pages, no video player, and no review layer. The light and dark switch follows the reader's own
-  setting, with no button.
-- **Nothing loads from another origin.** Pictures, fonts and styles come from the site's own files. Forms post to the site itself.
-- **No sign-in on another origin,** because it would send readers off Tor. Use accounts kept by the site
-  ([Sign-in](sign-in.md)).
+- **No script runs.** The pages have no code, no video player and no review layer. The light and dark colours follow the setting of the
+  reader. There is no button for them.
+- **Nothing loads from another origin.** Pictures, fonts and styles come from the files of the site. Forms post to the site itself.
+- **No sign-in on another origin,** because that sends readers off Tor. Use accounts that the site keeps ([Sign-in](sign-in.md)).
 
-`serve` also sends a strict content policy and headers that keep the page from being framed or leaking where a reader came from.
+`serve` also sends a strict content policy. More headers prevent two things: another site cannot show the page in a frame, and other sites
+do not learn where a reader came from.
 
-The profile proves what WebCraft writes and serves. It can't prove your Tor setup, your server or your habits. The dialog says so.
+The profile proves only what WebCraft writes and serves. It cannot prove that your Tor settings, your server or your habits are safe. The dialog says so.
 
 ## Links to other sites
 
-Links to other sites are allowed, because they load nothing until someone follows them. Under the rules, the dialog lists each one by
-page and address, so you can see exactly where readers may leave from.
+You can have links to other sites, because they load nothing until a person follows them. Below the rules, the dialog lists each
+link with its page and its address. So you can see each place where a reader can leave the site.
 
 ## Serve it
 
-Run `webcraft-cli serve site.webcraft --onion`. `--onion` and the profile always go together. [serving.md](serving.md) covers:
+Run `webcraft-cli serve site.webcraft --onion`. A site with the profile needs `--onion`, and `--onion` needs the profile.
+[Running a site with `serve`](serving.md) tells you about:
 
-- the Tor setting that lets limits apply per circuit, and `--print-torrc`, which prints the lines to add;
-- the signed canary and mirrors list, served at `/canary.txt` and `/mirrors.txt` from files you sign yourself;
-- local accounts and the codes for them.
+- the Tor setting that lets `serve` limit each circuit, and `--print-torrc`, which prints the lines to add
+- the signed canary and the list of mirrors. You sign the files yourself, and `serve` shows them at `/canary.txt` and `/mirrors.txt`
+- local accounts, and their codes.
 
-In Site settings, Canary is stale after (days) sets when the status report calls the canary old (at least 1 day; no upper limit). The setting is there
-with the onion profile and without it.
+In Site settings, "Canary is stale after (days)" sets when the status report says that the canary is too old. The minimum is 1 day, and
+there is no maximum. You can use this setting with or without the onion profile.
 
-Your visitors can see this too. Insert has **The operator's signed statement**: it says when you signed the canary, if it is too old, and how a person can check the file without your site. If you remove the file, the page says
-that no signed statement is there.
+Your visitors can see this too. Insert has **The operator's signed statement**. It says when you signed the canary, and if it is too
+old. It also says how a person can check the file without your site. If you remove the file, the page says that no signed statement is there.
 
-## An ordinary site with an onion mirror
+## A usual site with an onion mirror
 
-One design can be published as both. The site itself stays as it is, and a **mirror** is another version of it, with its own profile, name and
-ways to sign in. An element can be shown on one version only, for a line like "Read us over Tor".
+You can publish one design as a usual site and as an onion site. The site itself does not change. A **mirror** is another version of the
+site, with its own profile, its own name and its own ways to sign in. You can show an element on one version only, for example the line
+"Read us over Tor".
 
-1. Add the mirror, and say what is shown where, with commands (`webcraft-cli schema command` describes them):
+### Make the mirror in the editor
+
+1. Choose **Site settings › Mirrors**, and then **Add a mirror**.
+2. Set its id, name, address, profile and sign-in. For the sign-in, use "the site's" or a list of its own.
+   The address is where people see that version, such as `http://….onion`. For the commands below, use the id `onion` and the profile Onion.
+3. To show an element on one version only, select it and find **Shown on** in Properties. There is a check box for the site and one for each
+   mirror. All of them are ticked at first. Clear the box of each version that must not show the element. You cannot clear the last one, because an element must show somewhere.
+4. To see one version of the page, use **Version**, next to the canvas width. It changes the canvas and the Code area. Layers still lists
+   all elements, and says "not shown here" for those that this version does not have.
+5. Choose **File › Export**. It asks which version to write.
+
+If the mirror has an address, its export writes its own `sitemap.xml` for that address. With no address, it writes no `sitemap.xml`. A
+mirror never lists its pages at the address of the site.
+
+### Make the mirror with commands
+
+1. Write the commands. `webcraft-cli schema command` describes them. `main` is the site itself.
 
    ```json
    [
@@ -64,29 +82,25 @@ ways to sign in. An element can be shown on one version only, for a line like "R
    ]
    ```
 
-   `webcraft-cli apply site.webcraft commands.json` applies them. `main` is the site itself.
+2. Run `webcraft-cli apply site.webcraft commands.json`.
 
-   In the editor, **Site settings › Mirrors** does the same: **Add a mirror**, then its id, name, address, profile and sign-in ("the
-   site's", or its own list). The address is where people see that version, such as `http://….onion`. With one, the mirror's export
-   writes its own `sitemap.xml` at that address; without one it writes none. A mirror never lists its pages at the site's address. Once the site has a mirror, the editor's Properties has **Shown on** for the selected element: a check box for the site and for each
-   mirror, all ticked to start with. The last ticked box can't be cleared, since an element is shown somewhere. **Version**, beside the
-   canvas width, shows the page as one version shows it, in the canvas and the Code area; Layers still lists every element, and says
-   "not shown here" of the ones that version leaves out. **File › Export** asks which version to write.
-2. `webcraft-cli check site.webcraft` says what is wrong with each version.
-3. Serve each one: `webcraft-cli serve site.webcraft`, and `webcraft-cli serve site.webcraft --mirror onion --onion` on another port.
-   `export` and `people` take `--mirror` too.
+### Check and serve both
 
-Give both the same `--data` folder and they share posts, orders and people. Give each its own and they share nothing. Sharing has a cost:
-anyone who breaks into the clearnet server can read what came in over Tor.
+1. Run `webcraft-cli check site.webcraft`. It shows the problems of each version.
+2. Serve the site: `webcraft-cli serve site.webcraft`.
+3. Serve the mirror on another port: `webcraft-cli serve site.webcraft --mirror onion --onion`.
 
-What only one version shows is never in what another writes. The `.webcraft` file holds them all, so keep it as private as its most private
-part.
+`export` and `people` also take `--mirror`.
 
-## Not yet
+If you give both the same `--data` folder, they share posts, orders and people. If each has its own folder, they share nothing. There is
+a risk when they share: a person who breaks into the clearnet server can read what came in over Tor.
 
-- Making a mirror in the editor. Agents and `webcraft-cli apply` can, as above.
-- A site that links to a clearnet app, such as n3xu5's, sends the reader off Tor
-  ([gap 27](../dogfood/quiet-ledger.md)).
-- Peers on `.onion` addresses between services. `serve` can't reach them yet.
-- A dead-man switch. Scheduled flows run, but no node compares times or releases a held page yet
+If only one version shows a thing, the files of the other versions never contain it. But the `.webcraft` file has all versions. So keep
+that file as private as its most private part.
+
+## Not possible yet
+
+- If a site links to a clearnet app, such as n3xu5, the link sends the reader off Tor ([gap 27](../dogfood/quiet-ledger.md)).
+- `serve` cannot connect one service to another at an `.onion` address.
+- There is no dead-man switch. Scheduled flows run, but no node compares times or releases a held page
   ([gap 22](../dogfood/quiet-ledger.md)).
