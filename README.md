@@ -37,8 +37,8 @@ newest code. GitHub builds them each night, and no person tried them. Read [what
 |---|---|
 | macOS, Apple silicon and Intel | `.dmg` |
 | Linux, x86_64 and aarch64 | `.AppImage`, `.flatpak` or `.tar.gz` |
-| Windows, x64 and arm64 | `.zip` |
-| A web server, for the browser version | `.zip` with `web` in its name |
+| Windows, x64 and arm64 | `-portable.zip` |
+| A web server, for the browser version | the `.zip` that starts with `webcraft-web-` |
 
 Each download for a desktop has the editor, `webcraft`, and the command line, `webcraft-cli`.
 

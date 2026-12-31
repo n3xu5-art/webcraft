@@ -22,7 +22,8 @@ WebCraft has one window. At the top is a menu bar: File, Edit, Insert, Site, Vie
 | Code (bottom) | The HTML and CSS that the export writes. It marks the lines of the selected element. You cannot type here. |
 | Problems (bottom) | What to correct before the site is ready. This includes accessibility. |
 
-The View menu opens other areas: Notes, Publish, Files and Backend. Each one has its own page in the [guide](index.md).
+The View menu opens other areas: Notes, Publish, Files and Backend. The [guide](index.md) describes Notes, Publish and
+Backend. Help › Take the tour shows the window in short steps.
 
 The width of the text on the canvas is not exact. The status line says so: "Preview: text widths are approximate." To see the exact page,
 export it and open it in a browser.
@@ -83,4 +84,3 @@ Preferences also has the switch that permits an AI agent to use the window ([Wor
 
 - The browser version is a preview. It cannot publish or run agents, and a person with a screen reader cannot use it
   ([gap 8](../dogfood/quiet-ledger.md)). The desktop app can do all of this.
-- Short explanations beside the buttons, and a tour for the first start, are planned ([`docs/alpha.md`](../alpha.md), section 3).
