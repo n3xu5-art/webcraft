@@ -10,7 +10,10 @@ const WORKER_JS: &str = include_str!("../assets/cloudflare/worker.js");
 /// The harness is test code for the Worker, which is itself JavaScript output, run only here.
 const HARNESS: &str = r#"
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import worker from "./worker.mjs";
+
+globalThis.crypto ??= webcrypto; // Node 18, which Ubuntu 24.04 has, does not make it global
 
 class FakeR2 {
   constructor() { this.map = new Map(); this.clock = 1700000000000; }
