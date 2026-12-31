@@ -5985,7 +5985,11 @@
                       "type": "text",
                       "max": 44
                     },
-                    "required": true
+                    "required": true,
+                    "looks": {
+                      "letters": "base64",
+                      "min": 44
+                    }
                   }
                 ]
               },
@@ -6370,7 +6374,11 @@
                       "type": "text",
                       "max": 44
                     },
-                    "required": true
+                    "required": true,
+                    "looks": {
+                      "letters": "base64",
+                      "min": 44
+                    }
                   },
                   {
                     "name": "about",
@@ -6508,7 +6516,11 @@
                       "type": "text",
                       "max": 44
                     },
-                    "required": true
+                    "required": true,
+                    "looks": {
+                      "letters": "base64",
+                      "min": 44
+                    }
                   },
                   {
                     "name": "about",

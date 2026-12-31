@@ -4011,7 +4011,7 @@ a title from an item page's row; and 16, when a row was saved (`time.now`).
 | 14 | Words of the site's own when a value two rows can't share is refused | The help desk's list of fixers | Pressing "Put me on the list" twice says "person is the same as one that is already here" |
 | 15 | Mail to the person a row belongs to | The help desk | Someone who asked looks at the page to see whether theirs has moved. `notify` writes to the site's owner alone |
 | 17 | Breaking a long word in a heading | The VPN's devices | A device's name is at most 24 characters. Values break after 30 characters without a space, and a big heading on a phone holds about 20 |
-| 18 | A field that says what its text must look like. Built since, in WC-45 (§44); the VPN hasn't taken it up | The VPN's keys | Any text of up to 44 characters is taken. `peers.py` leaves out what isn't a key |
+| 18 | A field that says what its text must look like. Built since, in WC-45 (§44); the VPN has taken it up | The VPN's keys | A key must be 44 base64 characters or the form refuses it. A text of 44 correct characters can still be a key of nobody, so `peers.py` still leaves out what isn't a key |
 
 ### 39.10 The big ones (Nova, 2026-12-24)
 

@@ -1380,8 +1380,15 @@ async fn a_device_gets_an_address_of_its_own_until_it_is_taken_off() {
     assert!(s.read("/desk.html", &kit).await.contains("Devices: 5") && s.read("/desk.html", &kit).await.contains("Addresses left: 2"));
     assert_eq!((s.get("/desk.html", &sam).await.status, s.get("/devices.html", "").await.status), (403, 303));
 
+    // A key that cannot be a WireGuard key is refused by the form, and takes no address.
+    let refused = s.sent("/devices/add", &sam, &[("name", "Sly"), ("key", "x= PostUp = sh")]).await;
+    assert!(refused.contains("key must hold only digits, the letters a to z, and + / ="), "{refused}");
+    let short = s.sent("/devices/add", &sam, &[("name", "Sly"), ("key", "abc")]).await;
+    assert!(short.contains("key must be at least 44 characters long"), "{short}");
+    assert_eq!(s.count("devices").await, 5);
     // What the operator gives the servers: every device that has a key, and nothing of what isn't one.
-    assert_eq!(s.post("/devices/add", &sam, &[("name", "Sly"), ("key", "x= PostUp = sh")]).await.header("location"), Some("/devices.html"));
+    // 44 letters pass the form but are not a key, so the script still leaves that device out.
+    assert_eq!(s.post("/devices/add", &sam, &[("name", "Sly"), ("key", &"A".repeat(44))]).await.header("location"), Some("/devices.html"));
     let csv = rows(None).await;
     let script = file.with_file_name("peers.py");
     let (peers, left_out) = tokio::task::spawn_blocking(move || {

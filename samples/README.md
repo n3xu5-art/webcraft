@@ -235,8 +235,10 @@ servers that you run, and this sample stops at their door: it has no server in i
 what a VPN has to know, and it is also what someone may ask you for. The page "What it keeps" is a promise made in your name: change it until it is true for the
 servers you run. In many places a VPN service has duties of its own, so ask someone who knows the law where you are.
 
-**What it can't do yet:** take a payment ([`docs/design.md`](../docs/design.md) §41), check that a key is a key while the person is still there, or hand out the settings
-as one file or a code to scan (§39.10).
+**What it can't do yet:** take a payment ([`docs/design.md`](../docs/design.md) §41), or hand out the settings
+as one file or a code to scan (§39.10). A key is checked while the person is still there: it must be 44 characters of
+the kind a WireGuard key is made of. A text of 44 correct characters can still be a key of nobody, and only
+WireGuard itself finds that out.
 
 ## The marketplace
 
