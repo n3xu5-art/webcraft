@@ -52,7 +52,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/status.md` | 2,672 | rewrite | for people who run a server | |
 | `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
 | `presets/blueprint/README.md` | 1,098 | rewrite |  | |
-| `samples/README.md` | 4,411 | rewrite |  | |
+| `samples/README.md` | 4,411 | rewrite |  | 2026-12-31 |
 
 ## Group 3: rules for the work
 
