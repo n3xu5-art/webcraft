@@ -71,4 +71,3 @@ Site › Take back the design asks first, then makes everything changeable again
 ## Not yet
 
 - A file a reader's note says is on the host can't be fetched from there yet. Only files inside the note are read.
-- Release builds of WebCraft are not published yet ([`docs/alpha.md`](../alpha.md), section 4).
