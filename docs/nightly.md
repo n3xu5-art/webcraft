@@ -1,44 +1,53 @@
 # Nightly builds
 
-Until the beta, the newest code is built every night and published as a pre-release named "WebCraft nightly" on
-[the releases page](https://github.com/n3xu5-art/webcraft/releases). A night is skipped when nothing changed on `main`, or when a test
-or a build of it fails. The newest 14 are kept.
+Until the beta, GitHub builds the newest code each night. It publishes this as a pre-release with the name "WebCraft nightly" on
+[the releases page](https://github.com/n3xu5-art/webcraft/releases). There is no nightly if `main` did not change, or if a test or a build
+fails. We keep the newest 14.
 
 <!-- notes -->
 ## Before you use one
 
-- **Work on copies of your site files.** Saving writes over the file, WebCraft keeps no backup, and nothing is saved until you save.
-- **Going back can lose work.** A nightly may add something new to the site file. An older build either refuses that file, or opens it,
-  leaves out the part it doesn't know and drops it for good when you save, without telling you. Keep a copy from before you moved to a
-  nightly, and open only that copy in the older build.
-- **It shares its settings with any other WebCraft on the machine:** recent files, preferences and the answer about AI agents. The
-  Flatpak doesn't: it keeps its own.
-- **Don't run a live site on one.**
+- **Work on copies of your site files.** When you save, WebCraft replaces the content of the file, and keeps no copy of the old content. It saves nothing before
+  you press save.
+- **You can lose work if you go back to an older version.** A nightly can add something new to the site file. An older version then refuses the
+  file. Or it opens the file without the part that it does not know. When you save, that part is gone, and nothing tells you. Keep a copy from
+  before the nightly, and open only that copy in the older version.
+- **It uses the same settings as each other WebCraft on the computer:** recent files, preferences, and your answer about AI agents. Only the
+  Flatpak keeps its own settings.
+- **Do not run a live site on a nightly.**
 
-## Installing and updating
+## Install and update
 
-A nightly never updates by itself. To move to a newer one, download it and replace the old one:
+A nightly never updates itself. Download the newer one, and put it in the place of the old one:
 
-- **Windows:** unzip the new one, and delete the old folder. Your site files aren't in it unless you put them there.
-- **Mac:** drag it to Applications and choose Replace. It takes the place of the alpha, and macOS asks about it again, as it did the first
-  time.
-- **Linux:** replace the AppImage, or let an AppImage update tool fetch only what changed. The Flatpak is an app of its own,
-  WebCraft Nightly: it installs over the last nightly, and beside the alpha.
+- **Windows:** unzip the new one and delete the old folder. Your site files are not in that folder, unless you put them there.
+- **Mac:** drag it to Applications and press Replace. It takes the place of the alpha. macOS asks you about it again, as it did the first time.
+- **Linux:** replace the AppImage, or let an update tool for AppImages get only the parts that changed. The Flatpak is an app of its own,
+  WebCraft Nightly. It takes the place of the last nightly, and stays beside the alpha.
 
-Help › About WebCraft says which one you have, as `webcraft-cli --version` does. These builds are unsigned, as the alpha is. `SHA256SUMS.txt` lists each
-file's checksum, and `gh attestation verify <file> -R n3xu5-art/webcraft` shows that this repository built it.
+Help › About WebCraft shows which version you have, and `webcraft-cli --version` shows it too. These builds have no signature, and the alpha has
+none too. `SHA256SUMS.txt` has the checksum of each file. `gh attestation verify <file> -R n3xu5-art/webcraft` shows that this repository
+built it.
 <!-- /notes -->
 
-## How it's made
+## How we make it
 
-The Release workflow (`.github/workflows/release.yml`) does it each night, and by hand with `nightly` ticked. `packaging/nightly-pick.sh`
-decides whether there is one to make, the tests of CI run on that commit, `packaging/nightly-version.sh` gives the build its version (`0.1.0-nightly.20261225`), and
-`packaging/nightly.sh` publishes it and deletes the ones past the fourteenth. It is all of the downloads or none: if a test fails, or one doesn't build or
-doesn't open, the last nightly stays the newest. One check may be missing: opening the Mac download on Apple silicon. GitHub sometimes has no
-such machine free, so the workflow asks up to 3 times. If no request gets a machine, the nightly still goes out. The notes say so, and the
-same download was opened on an Intel Mac. If a machine gets the Mac download and cannot open it, the nightly stops.
+The workflow `Release` (`.github/workflows/release.yml`) does it each night. A person can also start it, with `nightly` ticked.
 
-The workflow asks GitHub for two starts each night, at 01:17 and 07:17 UTC. GitHub starts them hours late: 7 to 11 hours in December 2026. The
-second start does nothing if `main` did not change after the first one published. If the first one failed, the second one tries again.
+1. `packaging/nightly-pick.sh` decides if there is something to build.
+2. The tests of CI run on that commit.
+3. `packaging/nightly-version.sh` gives the version, for example `0.1.0-nightly.20261225`.
+4. The workflow builds each download and opens it on a clean computer.
+5. `packaging/nightly.sh` publishes all of them, and deletes those after the fourteenth.
 
-To stop them, turn the Release workflow's schedule off: remove `schedule` from that file.
+If a test or a build fails, or if a download does not open, nothing goes out. The last nightly then stays the newest.
+
+**Sometimes one check does not run:** to open the Mac download on Apple silicon. Sometimes GitHub has no such computer free. The workflow asks up to 3
+times. If it gets none, the nightly still goes out, and its notes say so. The same download was opened on an Intel Mac. If it gets a computer and
+the download does not open, the nightly stops.
+
+**The time:** the workflow asks GitHub for two starts each night, at 01:17 and 07:17 UTC. In December 2026, GitHub started them 7 to 11 hours
+late. The second start does nothing if the first one published and `main` did not change after that. If the first one failed, the second one tries
+again.
+
+**To stop the nightlies,** remove `schedule` from the file of the workflow.

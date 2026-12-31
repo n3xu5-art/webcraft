@@ -4569,7 +4569,7 @@ A person who did not build it opens the web build on an Android phone and on an 
 down each problem in `docs/dogfood/`. This part needs a person and two phones. No emulator can do it.
 Look also at these: two taps on a slow phone (egui measures their time when it draws, so a slow phone can miss the second one), a palm that touches the
 screen while a finger moves an element, and a zoom that starts at the edge of the screen.
-The web build can go on GitHub Pages for this (`.github/workflows/web-page.yml`, `packaging/web/HOSTING.md`). Pages is off, and only Nova turns it on.
+The web build can go on GitHub Pages for this (`.github/workflows/web-page.yml`, `packaging/web/HOSTING.md`). Nova turned Pages on, on 2026-12-30.
 
 ### WC-21: first run asks whether an AI agent may use WebCraft · any · brief (C, 2026-12-03) · issue #4
 
