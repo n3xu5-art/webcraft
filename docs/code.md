@@ -67,8 +67,8 @@ that list.
 3. In `crates/export/src/check.rs`, find `VAGUE`. Add `"learn more"`, and change the number of items from 6 to 7.
 4. Run the test again. Now it passes.
 
-This is only an exercise. For a real change of this list, make the same change in `crates/rate/src/html.rs`, and propose it first in the
-[standards](https://github.com/n3xu5-art/standards): both lists must agree with the checker there.
+This is only an exercise. The list comes from the checker of our
+[standards](https://github.com/n3xu5-art/standards), so a real change starts there. Then it goes into this file and into `crates/rate/src/html.rs`.
 
 **Larger changes** go through more parts. The compiler finds most of the places: it stops at each `match` that does not know the new
 item.

@@ -10,7 +10,7 @@ We tested the steps on a clean Ubuntu 24.04 on 2026-12-30.
 ## 1. Set up the computer
 
 You need 8 GB of memory and 30 GB of free disk. On macOS and Windows, you need [Rust](https://rustup.rs), Git and a C
-compiler: the Xcode Command Line Tools on macOS, the Visual Studio C++ Build Tools on Windows. We did not test these two.
+compiler. On macOS, this is the Xcode Command Line Tools. On Windows, it is the Visual Studio C++ Build Tools. We did not test these two.
 
 1. On Ubuntu or Debian, install the system packages:
 
