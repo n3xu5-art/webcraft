@@ -48,7 +48,7 @@ Read [`develop.md`](develop.md) first. It tells how to build and test.
 | `apps/webcraft-offline` | The app for the offline computer |
 | `xtask` | The checks and the version number |
 
-`AGENTS.md`, "Layout", has more about most of the parts. Outside the code, `samples/`, `presets/`, `catalogue/` and `locales/` have the content that
+`AGENTS.md`, "Layout", has the rules for some of the parts. Outside the code, `samples/`, `presets/`, `catalogue/` and `locales/` have the content that
 comes with WebCraft, and `packaging/` makes the downloads.
 
 ## 3. An example: a better check

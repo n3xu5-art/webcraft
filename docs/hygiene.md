@@ -1,66 +1,71 @@
-# Workflow and branch hygiene
+# CI, merging and branches
 
-How CI, merging and branches are kept tidy while many agents merge in parallel. n3xu5-rs has the
-same page (`docs/HYGIENE.md` there). Merging to `main` is not shipping: release day decides what
-goes out (`docs/cycle.md`).
+Many agents and people work here at the same time. This page tells how we keep CI, merges and branches in order. n3xu5-rs has the same
+page (`docs/HYGIENE.md` there). A merge to `main` is not a release. Release day decides what goes out ([`cycle.md`](cycle.md)). Only the
+[nightly](nightly.md) and the browser version go out by themselves.
 
 ## CI
 
-| Workflow | What | Time |
+| Workflow | What it does | Time |
 |---|---|---|
-| `CI` | `gate` (`cargo xtask ci` through craft-common-actions' shared gate), `house-rules`, `git-sources` | gate about 7 to 9 min |
-| `Cycle` | `description`: the PR description's `Cycle:` and `Deploy review:` lines | about a minute |
-| `Cache prune` | after each `main` CI run, deletes cache entries a newer one replaced (as FigCraft does) | seconds |
-| `Release` | our own (`docs/gaps.md`, WC-29): builds and opens every download on a pull request that touches `packaging/`; publishes a [nightly](nightly.md) when `main` has changed; makes a draft, which only Nova publishes, when run by hand on `main` with `draft` ticked; either needs all of `CI` to pass on its commit, in the same run, and each file has a build proof | about 75 min |
-| `Mac check` | opens a `Release` run's Mac download on Apple silicon; `Release` starts it, up to 3 times. A run marked as failed with no steps means only that GitHub had no Mac free | about a minute, or 15 without a Mac |
+| `CI` | `gate`: `cargo xtask ci`, through the shared gate of craft-common-actions. `house-rules`: the shared block in `AGENTS.md`. `git-sources`: Git dependencies come only from storytold | `gate` needs about 7 to 9 minutes |
+| `Cycle` | `description`: the lines `Cycle:` and `Deploy review:` in the description of the pull request | about a minute |
+| `English` | Warnings for the text that you changed. It stops nothing | less than a minute |
+| `Release` | Builds each download, and opens it on a clean computer. See below | about 75 minutes |
+| `Mac check` | Opens the Mac download of a `Release` run on Apple silicon. `Release` starts it, up to 3 times. If a run failed and has no steps, GitHub only had no free Mac | about a minute, or 15 with no Mac |
+| `Cache prune` | After each CI run on `main`, deletes parts of the cache that a newer one replaced | some seconds |
 
-- A newer push to a PR's branch cancels its older run. On `main`, the shared gate's `main CI turn`
-  lets the newest push's run finish and cancels an older one still waiting, so a `main` run
-  showing "cancelled" right after a merge is expected.
-- The gate's caching, sharding and lint legs are inputs of the shared workflow
-  (`storytold/craft-common-actions/.github/workflows/gate.yml`). Changes to how the gate itself
-  works go upstream there, not into a copy here (shared rule 17).
+`Flatpak` and `Web page` are parts of a release. They also run alone when their own files change.
 
-## Merging
+`Release` runs in these cases:
 
-Merge only when every check on the PR's **current head commit** has passed, and merge that commit:
+- **On a pull request that changes `packaging/` or the workflow.** It publishes nothing. On such a pull request, wait for all of its checks too.
+- **Each night on `main`,** if `main` changed. It publishes a nightly.
+- **By hand on `main`,** with `nightly` ticked: it publishes a nightly now, if `main` changed. With `draft` ticked: it makes a draft, and
+  only Nova publishes it.
+
+A nightly or a draft needs all checks of `CI` on its commit, in the same run. Each file has a build proof.
+
+- A newer push to the branch of a pull request cancels its older run. On `main`, the newest push can also cancel an older run that still
+  waits. So a `main` run that says "cancelled" directly after a merge is normal.
+- The shared workflow has the settings for the cache, the parts and the lints of the gate
+  (`storytold/craft-common-actions/.github/workflows/gate.yml`). To change how the gate itself works, change it there, and do not make a copy
+  here (shared rule 17).
+
+## Merge
+
+Merge only when each check on the **current head commit** of the pull request passed. Merge that commit:
 
 ```sh
-scripts/ci-wait.sh <PR number>     # blocks up to 9 min; prints the head SHA it checked
+scripts/ci-wait.sh <PR number>     # waits up to 9 minutes, and prints the SHA that it checked
 ```
 
 | Exit | Meaning |
 |---|---|
-| 0 | green: merge with that SHA (`gh api -X PUT repos/n3xu5-art/webcraft/pulls/<n>/merge -f sha=<sha> -f merge_method=squash`) |
-| 1 | a check failed or was cancelled; the failing ones are listed |
-| 2 | still running at the timeout: run it again instead of stopping the task |
-| 3 | no checks appeared within 3 minutes |
+| 0 | Green. Merge with that SHA: `gh api -X PUT repos/n3xu5-art/webcraft/pulls/<n>/merge -f sha=<sha> -f merge_method=squash` |
+| 1 | A check failed, or was cancelled. The script lists it |
+| 2 | The checks still run. Run the script again, and do not stop the task |
+| 3 | No checks started in 3 minutes |
 
-It uses only `gh api` REST calls, so it works in cloud sessions where `gh pr checks --watch`
-(shared rule 7) is refused; where that command works, it does the same job. A cloud session that
-can subscribe to the PR's activity should do that instead of waiting. A failure that also happens
-on `main` isn't the PR's to fix (shared rule 36): link the `main` run.
+- The script uses only REST calls of `gh api`. So it works in cloud sessions, which refuse `gh pr checks --watch` (shared rule 7).
+- If a cloud session can subscribe to the activity of the pull request, do that, and do not wait.
+- If a failure also occurs on `main`, do not repair it in this pull request (shared rule 36). Put a link to the run on `main` there.
+
+**What GitHub itself stops:** `main` is protected. The necessary checks are `gate`, `house-rules`, `git-sources` and `description`. But GitHub
+does not stop an admin, and our agents use an admin account. So obey the rule above for each check. Auto-merge is on, and it waits only for
+the necessary checks. So use it only if the pull request has no other checks than these and `English`. Do not turn on "require branches to be up to date": each merge would then need a new CI run.
 
 ## Branches
 
-- After a merge, delete the PR's branch (shared rule 4 asks the operator first; Nova has asked for
-  merged branches to be cleared). Until the repository deletes merged branches by itself
-  (proposal below), cloud sessions can't delete branches, so it's a laptop job.
-- Safe to delete: a branch whose tip is the head of a merged PR and that has no open PR. Delete it
-  only if its tip hasn't moved, so a branch someone pushed to since is kept:
-  `git push --force-with-lease=refs/heads/<name>:<sha> origin :refs/heads/<name>`.
-  A deleted branch can be restored from its PR page, or with
-  `git push origin <sha>:refs/heads/<name>` (the PR keeps the commits).
-- Keep: `wip/*` hand-off branches until their work is merged or dropped (`wip/craft-libs-*`
-  belongs to the craft-libs port), and any branch with an open PR.
+GitHub deletes the branch of a pull request after the merge. A cloud session cannot delete a branch, so delete an old one on the laptop:
 
-## Proposals (repository settings; Nova's call)
+1. Its last commit must be the head of a merged pull request, and no pull request can be open for it.
+2. Delete it only if nobody pushed to it after that:
 
-1. **Delete head branches after merge** (`delete_branch_on_merge`).
-2. **Protect `main` with required checks**: `gate / gate (ubuntu-24.04)`,
-   `house-rules / House rules match craft-contrib`, `git-sources / Git dependencies come from
-   storytold` and `description`. Not "require up to date": with this many parallel merges it would
-   force a rebase and a fresh CI run before every merge.
-3. **Allow auto-merge.** With 2 in place, an agent turns on auto-merge (squash) when it opens a PR
-   and moves on; GitHub merges the head commit once the required checks pass. No thread has to
-   stop and wait for CI.
+   ```sh
+   git push --force-with-lease=refs/heads/<name>:<sha> origin :refs/heads/<name>
+   ```
+
+To get a deleted branch back, use the page of its pull request, or `git push origin <sha>:refs/heads/<name>`. The pull request keeps the commits.
+
+Keep the branches `wip/*` until their work is merged, or until we stop that work. Keep each branch with an open pull request.

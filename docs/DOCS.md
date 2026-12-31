@@ -58,12 +58,12 @@ run the check on the full file. A second reader compares the meaning of old and 
 
 | Document | Words | Decision | Note | State |
 |---|---|---|---|---|
-| `.github/pull_request_template.md` | 153 | rewrite |  | |
-| `AGENTS.md` | 3,037 | rewrite | only "This repository". The first part belongs to ArtCraft | |
-| `crates/htmlread/README.md` | 230 | rewrite |  | |
-| `docs/cycle.md` | 345 | rewrite |  | |
-| `docs/cycle/WEEK-TEMPLATE.md` | 168 | rewrite |  | |
-| `docs/hygiene.md` | 706 | rewrite |  | |
+| `.github/pull_request_template.md` | 153 | rewrite |  | 2026-12-31 |
+| `AGENTS.md` | 3,037 | rewrite | only "This repository". The first part belongs to ArtCraft | 2026-12-31 |
+| `crates/htmlread/README.md` | 230 | rewrite |  | 2026-12-31 |
+| `docs/cycle.md` | 345 | rewrite |  | 2026-12-31 |
+| `docs/cycle/WEEK-TEMPLATE.md` | 168 | rewrite |  | 2026-12-31 |
+| `docs/hygiene.md` | 706 | rewrite |  | 2026-12-31 |
 | `docs/redundancy.md` | 516 | shorten | keep only the open items | |
 
 ## Group 4: the designs, in quiet weeks
