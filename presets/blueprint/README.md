@@ -54,8 +54,8 @@ This is the full plan for the look. The preset has the type and the switch alrea
 | Role | Family | Fallback | Where |
 |---|---|---|---|
 | Headline | Barlow Condensed 600/700 | Arial Narrow, sans-serif | Headings, buttons, nav links, all caps, letter-spacing 0.01–0.1 em |
-| Body | Barlow 400/500/600 | system-ui, sans-serif | Body text, 17 px, line height 1.6 |
-| Label | IBM Plex Mono 500 | ui-monospace, monospace | Eyebrows, plate numbers, captions, all caps, letter-spacing 0.1–0.16 em |
+| Body | Barlow 400/500/600 | system-ui | Body text, 17 px, line height 1.6 |
+| Label | IBM Plex Mono 500 | ui-monospace | Eyebrows, plate numbers, captions, all caps, letter-spacing 0.1–0.16 em |
 | Logo | Saira Stencil One 400 | the headline family | The logo and feature titles |
 
 **Components.**
