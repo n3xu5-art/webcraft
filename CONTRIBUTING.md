@@ -1,72 +1,64 @@
-# Contributing to WebCraft
+# Help with WebCraft
 
-Thanks for helping. WebCraft is a visual web editor that writes plain, semantic, accessible HTML and
-CSS you own. It is built to ArtCraft's house rules while the ArtCraft maintainers decide whether it
-becomes one of their apps (storytold/artcraft#2220). Contributions are MIT OR Apache-2.0, like the
-rest of the code.
+Thank you for your help. WebCraft is a visual web editor. It writes plain, accessible HTML and CSS that belong to you. It follows the house
+rules of ArtCraft while the ArtCraft maintainers decide if it becomes one of their apps (storytold/artcraft#2220).
 
-You are welcome to work by hand, with an AI agent, or both. Whoever opens the pull request is
-accountable for it: read what your agent wrote before you send it. The house rules in
-[`AGENTS.md`](AGENTS.md) are ArtCraft's (from `storytold/craft-contrib`) and apply here as written,
-including claiming before you build (rule 2) and keeping pull requests moving (rule 14).
+You can work by hand, with an AI agent, or both. The person who opens a pull request is responsible for it. So read what your agent wrote
+before you send it. Your work gets the license of the code: MIT OR Apache-2.0.
 
 ## The short version
 
-1. **Pick an open brief** from the list below, or an issue labelled `brief`.
-2. **Claim it** with a comment on its issue ("I'll take this"), so two people (or two agents) don't
-   build the same thing. Our own agents work from the same list and skip claimed issues.
-3. **Read the rules:** [`AGENTS.md`](AGENTS.md) (the house rules, written for people and agents
-   alike) and the brief itself in [`docs/gaps.md`](docs/gaps.md). The brief says what to build,
-   which files to touch, the tests, and what "done" means.
-4. **Run the gate** before you push: `just check` (or `cargo xtask ci`). It runs formatting, clippy
-   with warnings as errors, every test, the wasm32 check of the web build's crates, and the
-   catalogue records. CI runs the same thing on your pull request, through ArtCraft's shared gate
-   (`storytold/craft-common-actions`); don't change CI in a feature pull request (shared rule 17).
-5. **Open a pull request on GitHub** that names the brief (`WC-19: ...`) and says what you checked
-   by hand, if anything (the desktop window, a browser).
+1. **Select an issue** with the label [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief). The label
+   [`good first`](https://github.com/n3xu5-art/webcraft/labels/good%20first) shows the small ones.
+2. **Say that you do it,** in a comment on the issue ("I'll take this"). Then two people do not do the same work. Our own agents use the same
+   list, and leave these issues alone.
+3. **Read the rules** in [`AGENTS.md`](AGENTS.md). They are for people and for agents. Read the brief too, in [`docs/gaps.md`](docs/gaps.md) or in
+   the issue. It says what to build, which files to change, which tests to write, and when the work is complete.
+4. **Set up your computer** and make the change: [`docs/develop.md`](docs/develop.md). [`docs/code.md`](docs/code.md) tells where the code is.
+5. **Run the gate** before you push: `cargo xtask ci`, or `just check`, which is the same. GitHub runs it too.
+6. **Open a pull request.** Put the name of the brief in the title (`WC-19: …`). Say what you tried by hand, for example the desktop window
+   or a browser.
 
-## Proposing your own work
+Do not change the checks on GitHub (`.github/`) in a pull request that also changes something else. This is shared rule 17.
 
-[`ROADMAP.md`](ROADMAP.md) lists the open areas, each with an existing pattern to follow, and what's out of
-scope. Open an issue with the **Proposal** form: it asks for exactly what a brief needs (what a person gets, the
-pattern it follows, done when, dependencies and licences, accessibility). Once a maintainer accepts it, it gets
-the `brief` label and you can claim it. Bugs use the **Bug** form; small, clear fixes can go straight to a
-pull request.
+## A change also changes its document
 
-## Pointing an agent at it
+**Nova, 2026-12-30:** *"Documentation should always be sufficient for developers/operators to iterate without AI"*.
 
-An agent needs no setup beyond a Rust toolchain (1.98 or newer, with the `wasm32-unknown-unknown`
-target) and `just`. Give it something like:
+If your pull request changes how something works, change the document about it in the same pull request. If there is no document, write
+a short one. Write what it does, how to use it, and why you made it in this way. Test the commands in it.
+
+Write in simple English: short sentences, usual words, one word for one thing. The rules and the word list are in n3xu5's
+[`docs/ENGLISH.md`](https://github.com/n3xu5-art/n3xu5-rs/blob/main/docs/ENGLISH.md). Is English not your first language? Write as you can. We correct
+the text with you.
+
+## Your own idea
+
+[`ROADMAP.md`](ROADMAP.md) lists the open subjects, with an example to follow for each one, and what we will not do. To propose something, open an
+issue with the **Proposal** form. It asks what a person gets, which example it follows, when it is complete, which libraries it needs, and
+how it stays accessible. When a maintainer accepts it, it gets the label `brief`, and you can start.
+
+For a fault, use the **Bug** form. For a small and clear correction, open a pull request immediately.
+
+## With an AI agent
+
+An agent needs the same computer as you do. Tell it something like this:
 
 > Read AGENTS.md and CONTRIBUTING.md in this repository, then implement brief WC-NN from
 > docs/gaps.md exactly as written. Don't add crates the brief doesn't name. Run `just check` until it
 > passes. Don't commit anything else.
 
-The briefs are written to be finished in one run by a capable model. If a brief needs a judgment the
-text doesn't settle, stop and ask on the issue rather than deciding.
+If the brief does not answer a question, the agent must stop and ask in the issue. It must not decide.
 
-## Open briefs
+## The review
 
-| Brief | What | Size | Notes |
-|---|---|---|---|
-| — | Web build follow-ups: wasm-opt, asking before discarding, preferences | S each | #7, #8, #9 |
-| WC-19 | A Files area: the site's own files and a host's remote files | M | #2 |
-| WC-20 | Editing text directly in the live preview | design | Needs a design before code |
-| WC-21 | First run asks whether an AI agent may use WebCraft; off by default | S | #4, a good first one |
+A maintainer reads each line before the merge. These parts get a second, slower review: passwords and tokens, the hosts for publishing,
+and the import of files from strangers. Expect questions. You get an answer in a few days.
 
-`docs/gaps.md` has every brief, done and open; the open ones are also GitHub issues.
+- A new library needs a reason in the commit. Look in `storytold/craft-libs` first.
+- WebCraft sends no data home and counts nothing.
+- Tests do not use the network. The exceptions have the mark `#[ignore]`.
 
-## What review means
+## Where the code is
 
-A maintainer reads every line before merging, and some areas get a line-by-line review by the
-strongest reviewer we have: anything touching credentials or the keychain, the publishing hosts,
-and the importer's parsing of untrusted files. Expect questions, and a reply within a few days.
-
-New dependencies need a reason in the commit (house rule: check `storytold/craft-libs` first).
-Nothing that phones home, no telemetry, no network access in tests except the ones already marked
-`#[ignore]`.
-
-## Where the code lives
-
-GitHub (`n3xu5-art/webcraft`) is where pull requests land. The project also keeps a mirror at
-`git.n3xu5.art/n0v4p4x/webcraft`; merged work is pushed to both.
+Pull requests go to GitHub (`n3xu5-art/webcraft`). There is a copy at `git.n3xu5.art/n0v4p4x/webcraft`, which gets the merged work.
