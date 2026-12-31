@@ -20,7 +20,7 @@ you run all of it with one command, or export plain HTML and CSS, or export a pr
 | Members and roles | Sign-in with n3xu5, Google or any OpenID provider, or accounts of the site itself. Some pages are only for some people | Works. Sign-in with GitHub does not run yet |
 | A site that must work over Tor | The onion profile: no script, nothing from other sites, a signed canary, and limits for each Tor circuit | Works |
 | A site that is too large for one server | Services that send signed messages to each other, with a `Containerfile` and a `compose.yaml` | Works |
-| Pages that show data, such as the list of a blog | Rows and item pages that `serve` fills | Works. You cannot make a new one in the editor yet |
+| Pages that show data, such as the list of a blog | Rows and item pages that `serve` fills | Works |
 | Something that the blocks cannot do | Your own nodes, as WebAssembly components in a sandbox | We build it now |
 
 Everything that WebCraft writes has a standard form: HTML and CSS, OpenAPI and JSON Schema, AsyncAPI, SQL migrations, CloudEvents, OCI and
