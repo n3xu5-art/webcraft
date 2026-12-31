@@ -63,12 +63,12 @@ With a field of the type Picture, a person selects a picture on their device, or
 3. On the page for the people who have a key, add a value of the row. The page shows it as a link to the locked file. An image cannot show it.
 4. Tell your visitors what this protects: put **This form is sealed** on the page. A person who controls the server when a picture arrives can see that picture. After that, no person can open it without a key.
 
-To make the keys and open the files, refer to [Sealing](serving.md#sealing-what-visitors-send).
+To make the keys and open the files, refer to [Sealing](sealing.md).
 
 ## Answers are not sealed at first
 
 The server keeps answers as plain text. To seal them, select the form and press **Seal what this form sends** in Properties. The settings of the flow have
-the same button. It is one step, and Ctrl+Z takes it back ([Sealing](serving.md#sealing-what-visitors-send)).
+the same button. It is one step, and Ctrl+Z takes it back ([Sealing](sealing.md)).
 
 ## What it cannot do yet
 

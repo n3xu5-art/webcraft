@@ -140,7 +140,7 @@ A form for telling a paper something, with a photo if there is one. What is sent
 and the person who runs the server cannot open a tip after it is saved. A person who controls the server when a tip arrives can read that tip. The site has the onion profile: no script, nothing from anywhere else, and it is served to Tor only.
 
 1. On a computer that isn't the server, make a key and a spare, and write the public halves to one file. Steps 1 to 3 of
-   [Sealing what visitors send](../docs/guide/serving.md#sealing-what-visitors-send) have the commands.
+   [Sealing what visitors send](../docs/guide/sealing.md) have the commands.
 2. Put that file at `tipline-data/seal/tips.pub.asc`. The site isn't served without it.
 3. Ask for the lines Tor needs: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion --print-torrc /var/lib/tor/tipline`.
 4. Run it: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion`.

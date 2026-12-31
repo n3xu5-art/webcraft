@@ -16,7 +16,8 @@ If you want to start from a complete site, look at the [samples](../../samples/R
 5. [The backend](backend.md): collections, flows, triggers, the list of nodes, blocks and nodes, services.
 6. [Sign-in and roles](sign-in.md): providers, roles, and who can see a page or use a flow.
 7. [The onion profile](onion.md): a site for a Tor onion service.
-8. [Run a site with `serve`](serving.md): the server, sign-in, people, services and containers.
+8. [Run a site with `serve`](serving.md): the server, sign-in, people and limits. Also [services and containers](services.md), and how to
+   [seal what visitors send](sealing.md).
 
 ## Give it to other people
 

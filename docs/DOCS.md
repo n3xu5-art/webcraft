@@ -39,7 +39,9 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/onion.md` | 870 | rewrite |  | 2026-12-31 |
 | `docs/guide/pages-and-canvas.md` | 2,685 | rewrite |  | 2026-12-31 |
 | `docs/guide/publishing.md` | 800 | rewrite |  | 2026-12-31 |
-| `docs/guide/serving.md` | 6,549 | shorten | divide it: start, sign-in, sealing, services | |
+| `docs/guide/sealing.md` | 1,250 | rewrite | new: from `serving.md` | 2026-12-31 |
+| `docs/guide/services.md` | 1,280 | rewrite | new: from `serving.md` | 2026-12-31 |
+| `docs/guide/serving.md` | 4,700 | shorten | sealing and services are pages of their own now. Still to do: the part about data pages | |
 | `docs/guide/sign-in.md` | 1,088 | rewrite |  | 2026-12-31 |
 | `docs/guide/styles.md` | 536 | rewrite |  | 2026-12-31 |
 | `docs/guide/translating.md` | 777 | rewrite |  | 2026-12-31 |

@@ -1,215 +1,133 @@
 # Running a site with `serve`
 
-`webcraft-cli serve <site.webcraft> [--listen ADDR] [--data DIR]` serves a site's pages and runs its backend flows. Add
-`--status 127.0.0.1:8081` to open a second listener that answers `GET /.well-known/webcraft-status` with counts as JSON (flow runs
-and failures, rows per collection, the files Notify wrote (`storage.mail`), posts refused by the rate limit) and nothing else. It is off unless given, has no
-password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
-says what is in it and what never is.
+`webcraft-cli serve` shows the pages of a site, and runs its backend flows. This page tells you how to start it, and how to manage people, alerts
+and limits.
 
-**Alerts.** Put an `alerts.toml` in `--data` and `serve` tells you when something needs a look (a flow failing, a folder filling, the
-canary going stale), through an ntfy topic, the mail folder, or both. `--alerts-test` checks the setup. "Alerts" in `docs/status.md` has
-the file, what raises an alert and how often.
+More about the server is on these pages:
 
-**As a Tor onion service.** A site with the onion profile (Site settings, Profile) is served only with `--onion`, and `--onion` is
-refused for any other site, so the two always go together. `--listen` and `--status` must be loopback, and `--status-public` and
-`--public-url` are refused. Tor must be told `HiddenServiceExportCircuitID haproxy`: it then starts every connection with a PROXY
-protocol version 1 line (one text line) whose source address carries the circuit's id, and `serve` closes, sending nothing, a
-connection that doesn't begin with exactly that line (at most 107 bytes, read within 5 seconds). Posts are limited per circuit, since
-every visitor reaches the server from Tor's own address; the circuit id lives only in the limiter's memory, only while its bucket isn't
-full, and is never logged, and no address is kept. Answers carry the onion page policy, `Referrer-Policy: no-referrer`,
-`X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`, and no `Server` header. `webcraft-cli serve site.webcraft --onion
---print-torrc /var/lib/tor/my-site` prints the `torrc` lines to add (each with a comment; proof of work needs Tor 0.4.8) and starts
-nothing. The signed canary and mirrors list (WC-25c) and local accounts (WC-25d) come later.
+- [Sealing what visitors send](sealing.md): encrypt what a form sends, so that only you can read it.
+- [Services](services.md): messages between services, services on different machines, and containers.
 
-A site with sign-in providers needs one more thing: `--public-url https://example.org`, the address people reach it at, where providers
-send them back (it can be left out on a loopback `--listen` address, which then stands for itself, and it is `https` unless it is
-loopback). Each provider's client id and secret are read from the environment as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and
-`WEBCRAFT_AUTH_<ID>_SECRET`, with the provider's id in capitals, and the site file never holds them.
+## Start it
 
-Who has which role is kept with the people, in the data folder's `site.db`, and is read at every request, so a change is seen by the
-next one. `webcraft-cli people <site.webcraft> --data DIR list` prints each person as an opaque id, a name, the provider's id and
-their roles (never the `sub` or the issuer's address; `--json` gives the same as JSON). `grant <ID> <ROLE>` and `revoke <ID> <ROLE>` take
-one of the site's roles and an id as `list` printed it, or its first 8 or more characters when they name one person. `forget <ID>`
-deletes the person and their sessions; rows they wrote keep the id, which then names no one. These work with no server running; if one
-is, a command waits up to 5 seconds for the file. To start a new site with someone able to moderate, add `--owner <provider-id>:<sub>`
-to `serve`: that person is given every role of the site at start, or at their first sign-in if they haven't signed in yet. A `Store`
-node can wire `person.id` into a `person` field to keep who wrote a row.
-
-**When a flow runs.** Every flow's trigger also gives `time.now` (a date and time) and `time.today` (a date, in the site's time zone), from the
-server's clock. Wire one into a field to keep when a row was saved. A form can't say it.
-
-**Accounts on the site itself.** A site whose sign-in provider is the `local` kind keeps names and passwords in `site.db`, with no email
-(a person who loses both their password and their recovery code loses the account), under `/_webcraft/auth/local/`. Who may make one is
-the provider's `signUp` setting. `webcraft-cli people <site.webcraft> --data DIR add <NAME> [--role ROLE]...` prints a code that lets that one name make
-an account (with `--role`, repeated, one of the site's roles it is given at sign-up): it works once, for 7 days, and is the only way in on a `closed` site. `people ... invite` prints a code that works once for
-any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
-shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
-
-The forms can also stand on the site's own pages (WC-36, the element `served`). `serve` draws them for each visit, and sends a mistake, a
-closed code or the recovery code back to the same page. If a page has the sign-in part, `/_webcraft/auth/sign-in` leads there, and so does a
-page that is only for signed-in people. With no such page, `serve` shows its own plain pages, as before. A page with a part is never stored
-by a browser or a cache (`Cache-Control: no-store`).
-
-**Messages between services.** A site that lists services (WC-26a) runs them all in the one `serve` process, each with its own database:
-`--data DIR/services/<id>/site.db`, made from that service's own migration, instead of one `site.db` (a site with no services is one
-service, `site`, with its `site.db` as before; the people and sessions of sign-in are in the front service's database, and
-`webcraft-cli people` looks there). A `Send` node writes the message into its service's outbox in the same transaction as the flow that
-sends it, so a flow that fails sends nothing. Then a dispatcher hands it to the flow that takes it, in that flow's transaction, which also
-records the message's id in the receiving service's inbox: an id already there has run, so it is only cleared from the outbox. That is
-delivery that is exactly once in effect, and is **not ordered**. A fault (a node fault, a busy database) is tried again after 1 s, 2 s,
-4 s and so on up to 5 minutes, and after 7 days the message is dead; data that doesn't fit the receiving trigger's fields, or a message no
-flow takes, is dead at once. At most 10,000 messages wait per service; past that the flow that sends fails ("the outbox of service X is
-full") and nothing is dropped. `GET /.well-known/webcraft-status` (the status listener) has a `services` entry with each outbox's waiting,
-oldest age and dead messages and each inbox's count. The dead stay in the table for you: `webcraft-cli messages <site.webcraft> --data DIR
-list` prints each one's id, service, name, tries and reason (never its data, which may hold what a visitor sent), `retry <ID>` puts one
-back with a fresh 7 days, and `drop <ID>` deletes it. They work with no server running, like `people`.
-
-**Services apart.** `webcraft-cli serve site.webcraft --service orders --peer mail=https://mail.example.org` runs one service of the site on
-its own, possibly on another machine: its request triggers, its message triggers, its database (`--data DIR/services/orders/site.db`),
-its outbox and its dispatcher. Pages and files are served only by the front service, and a site with sign-in providers can only run its
-front service apart (the people live there). `--peer <service-id>=<address>`, repeated, says where each other service is, and every
-service this one sends a message to needs one (start is refused naming it, "mail has no --peer"). An address is `https://…`, or
-`http://` on this machine (loopback; the only kind the onion profile allows, since an `.onion` peer needs Tor's SOCKS proxy, which serve can't use yet); any other is refused, and
-a refusal never repeats the address. `WEBCRAFT_CLUSTER_KEY` must be set in the environment of every `--service` process, the same in
-all of them: at least 32 random bytes in base64 (`openssl rand -base64 32`). It is read from the environment only, is never printed or
-logged, and a start without it, or with a short one, is refused. Without `--service`, `serve` runs every service in the one process, as
-before, with no key and no peers. A message for a service run elsewhere is POSTed to `<peer>/_webcraft/events` as a
-[CloudEvent](https://cloudevents.io) (structured mode, `application/cloudevents+json`, `specversion` 1.0, `type`
-`webcraft.message.<name>`, `source` `/services/<sender>`, `id` the outbox id, `data` the fields), with `X-WebCraft-Timestamp` (unix seconds)
-and `X-WebCraft-Signature` (`v1=` and the hex of HMAC-SHA256 over `timestamp + "." + body`). A 2xx, or a 409 `{"seen": true}` (the peer ran
-it before), is delivered; a 4xx other than 408, 409 or 429 is dead at once; anything else, or no answer, is tried again with the backoff
-above. The receiver checks, in this order and refusing in a few words: the body (at most 132 KiB) and its content type (413, 415), the
-timestamp (within 300 s of its own clock), the signature (in constant time), and only then reads the JSON: a CloudEvent 1.0 whose `type`
-begins `webcraft.message.` and whose message this service takes (400 for a bad event or data, 404 for a message it doesn't take). A bad
-signature and a bad timestamp get the same 401, and each counts against the sender's address in the rate limit; a good event doesn't.
-Then it runs the flow exactly as in one process: 202, or 409 `{"seen": true}` for an id it has run, or 503 if it is busy and the sender
-should try again. Any other system that speaks CloudEvents and holds the key can send to a service. The status gains, for each service,
-`peers` (when each peer was last delivered to, how many tries failed and the last reason) and `refused` (events refused, by kind), and
-the log gets one line when a peer starts failing and one when it answers again. Neither the key, a signature, a body nor a message's data
-is in any log, status or answer. Mutual TLS and the editor come later (WC-26e).
-
-**Inside a private network** (`--private-network`, WC-26d). Services in containers reach each other by name over plain http
-(`--peer mail=http://mail:8080`), which the rule above refuses. `--private-network` (with `--service`) also allows `http://` to a host that
-is a single DNS label with no dot (a container's or a Compose service's name), or to a private address: RFC 1918 (`10/8`, `172.16/12`,
-`192.168/16`), RFC 4193 (`fc00::/7`) or loopback. A public name, a name with a dot and any other address are still refused, `https://` peers
-are allowed with or without it, and every message stays signed and timestamped. It is a relaxation: without TLS, anyone who can read that
-network can read the messages, so the flag says the operator keeps it private, and one line in the log says so at every start. It is
-refused for a site with the onion profile. A site that lists services is exported with a `deploy/` folder for this: a `Containerfile`, a
-`compose.yaml` (one service for each service, each with its own volume, `--peer` and `--private-network`; only the front service publishes a
-port, on `127.0.0.1:8080`), an `.env.example` with every variable empty, and a `README.md` that says what to do and what is not done (no
-TLS, no orchestrator files). A site with the onion profile gets none, and the export says why.
-
-## Sealing what visitors send
-
-A form can take things that should never be readable on the server: a tip, a health question, a job application. A flow with a Seal node
-encrypts them to your OpenPGP key before anything is stored. `serve` never has the key that opens them, and WebCraft has no way to.
-
-**What it does for you:** someone who copies the disk or a backup, or breaks in later, can't read what was sent. **What it doesn't:** someone
-who controls the server while a message arrives can read that one. And it can't hide that something was sent, or which keys open it.
-
-In the editor, select the form and choose **Seal what this form sends** in Properties, or the same button in the flow's settings. The
-flow then seals everything the form sends as soon as it arrives, stores only the sealed text, and its notice carries the sealed text too.
-The button names the list of keys `tips`; a Seal node's settings change it. The sentence beside the button says what sealing does and
-doesn't promise, and that it is not yet post-quantum.
-
-Tell your visitors too. Insert has **This form is sealed**: put it on the page of the form. It says what the lock protects, how many keys open what a person sends, and until when. If no key can be used, it says that the
-form is closed. **This form is sealed, with its keys** also shows the fingerprint of each key. Think before you use that one: with a fingerprint, a person can often find a name and an address on a key server. WebCraft does not
-publish a page with one of them if a form of the page sends something that is not sealed.
-
-You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
-
-1. Make a key. It asks for a passphrase; choose a long one, and don't lose it.
-
-   ```bash
-   gpg --quick-generate-key "Tips 2027" default default 2y
-   ```
-
-2. Make a spare the same way, with another name, and keep it somewhere else. **If you lose every key, everything sealed is lost.**
-
-   ```bash
-   gpg --quick-generate-key "Tips 2027 spare" default default 2y
-   ```
-
-3. Write both public keys to one file. This file is safe to copy anywhere. Never copy the secret keys to the server: `serve` refuses to
-   start if it finds one.
-
-   ```bash
-   gpg --armor --export "Tips 2027" "Tips 2027 spare" > tips.pub.asc
-   ```
-
-4. Check the file on the server, or on any computer with WebCraft, before you put it in place. It says, for each key, whether it can be used
-   and until when, by the same checks `serve` makes when it starts:
-
-   ```bash
-   webcraft-cli seal check tips.pub.asc
-   ```
-
-   It exits with 0 only when every key can be used. `--json` prints each key as the status does.
-5. Put the file in the site's data folder as `seal/tips.pub.asc`. `tips` is the name the Seal node gives.
-6. Start the site. The log says which keys can open what is sent; compare them with what `gpg --fingerprint` prints.
-7. **Before you tell anyone about the form, send yourself a message and open it.** Copy the sealed text to the computer with the key:
-
-   ```bash
-   gpg --decrypt message.asc
-   ```
-
-   A long line goes on in the next one after `  \ `. Anything a sender writes is indented, so a name at the very left, like `message:`, is always the
-   form's own. Use a window at least 80 columns wide.
-
-When a key ends, or you revoke it, put a new file in place: `serve` takes it up within a minute. The log says a month ahead that a key is
-ending. **With no key that works, the form is refused and says nothing was saved.** It never stores a message unsealed.
-
-**Getting them out.** A page that shows a sealed field, for people with a role, offers each message as a file: the link "Sealed message
-(.asc)" saves it as `<field>-<id>.asc`. Copy the files to the computer with the key and open each with `gpg --decrypt`.
-
-**Pictures.** The server also seals the pictures that a form sends. Each picture is a separate file. The link "Sealed picture (.gpg)" saves it as `<field>-<id>.gpg`. To open it on the computer with the key:
-
-```bash
-gpg --output photo.jpg --decrypt photo-0123456789abcdef0123456789abcdef.gpg
+```sh
+webcraft-cli serve site.webcraft --data ./webcraft-data
 ```
 
-- The file is a JPEG or a PNG. Most programs open it with one of these names.
-- The server removes the location, the time and the camera data before it seals a picture.
-- The operator of the server can see that a picture arrived, the approximate time and the approximate size. The operator cannot open the picture.
-- The server has the picture in memory for a moment when it arrives. A person who controls the server at that moment can see it.
-- The seal does not show who sent a picture, or that a picture and a message belong together. A person who controls the server can move a picture to a different message.
-- WebCraft Offline does not open pictures yet. If you made your keys with it, use `gpg --import` with the file of the secret key on the offline computer.
-- Each person who has your public key can seal a file to it. The file can be dangerous. Open pictures on a computer that has no other use.
+- The site is at `http://127.0.0.1:8080`. To use a different address, add `--listen ADDR`.
+- `--data DIR` is the folder for the database and the mail. If you do not give it, `serve` uses `./webcraft-data`.
+- `serve` has no TLS. If people on other machines must reach the site, put a reverse proxy with TLS in front of it. Then set
+  a limit for each visitor in the proxy, because all visitors share one limit in `serve` (see [Limits](#limits)).
+- To stop it, press Ctrl+C.
 
-**Or read them on the offline machine, with WebCraft Offline.** On the server, put the newest tips in a parcel. `tips` before the colon
-is the list of keys the Seal node names; `tips.tip` is the collection and its sealed field:
+**The time in a flow:** the trigger of each flow also gives `time.now` (a date and time) and `time.today` (a date, in the time zone of the site). They
+come from the clock of the server. To keep the time when a row was saved, connect one of them to a field. A form cannot set this value.
 
-```bash
-webcraft-cli parcel make site.webcraft --data ./webcraft-data --need open-tips=tips:tips.tip tips.parcel
-```
+## See how it runs
 
-Only sealed values go into the parcel, and only those sealed to the keys in `seal/tips.pub.asc`, at most the newest 256 (newest by when the server stored them; tips sent within a moment of each other may be stored in either order). When there are
-more, it says how many, and the command that carries the next ones (it ends in `:before=` and the oldest tip's id). Carry `tips.parcel` to the
-offline machine on a stick, open it in WebCraft Offline and choose **Start: read the tips of tips**. Unlock the key in use or the spare, and
-read the tips one at a time. Anyone with your public keys can seal a message, so a tip is someone's words, not the server's. **Save this tip
-as a file** keeps one as plain text in a folder you choose, never in the parcel. When you're done,
-you choose whether the parcel carries back which tips you marked read: only their numbers, nothing they said. Back on the server, `webcraft-cli
-parcel take tips.parcel --data ./webcraft-data` says so. Wipe the stick before it goes to the offline machine again.
+**The status.** Add `--status 127.0.0.1:8081`. A second listener then answers `GET /.well-known/webcraft-status` with counts as JSON. It answers nothing else.
+The status has, for example:
 
-**Not yet post-quantum.** Keys made this way are safe against anyone today. Someone who keeps a copy of what was sealed could open it with a
-large quantum computer, if one is ever built. There is no post-quantum key yet that GnuPG and the other OpenPGP programs all open, so WebCraft
-accepts today's keys and says so: in the log when it starts, and as `post_quantum: false` in the status. When that changes, this page will say
-which key to make. Until then, a key that ends after two years (as above) limits how much one key protects.
+- the runs and the failures of flows
+- the rows of each collection
+- the files that Notify wrote (`storage.mail`)
+- the posts that the rate limit refused.
 
-**If a reverse proxy is in front of the server.** The proxy gets each message and picture before the server seals it. Many proxies write a large request to a
-temporary file on the disk. That file is not sealed, and a person can find it again after the proxy deletes it. nginx does this by default. To stop it, put these lines in the `location` of the site:
+The status is off unless you give this option. It has no password. If its address is not on this machine, you must also give `--status-public`.
+[`docs/status.md`](../status.md) says what is in the status, and what is never in it. The format is in `docs/status.schema.json`.
 
-```nginx
-proxy_http_version 1.1;
-proxy_request_buffering off;
-```
+**Alerts.** Put the file `alerts.toml` in the `--data` folder. Then `serve` tells you when something needs your attention, for example when a flow fails, a
+folder fills, or the canary is too old. It uses an ntfy topic, the mail folder, or both. To test the settings, use `--alerts-test`. "Alerts" in
+[`docs/status.md`](../status.md) has the file, what starts an alert, and how frequently.
 
-- For a different proxy, find the setting for request buffering in its manual.
-- Do not use a proxy service of another company (a CDN) for this form. That company can read what the visitor sends.
-- The onion profile uses no reverse proxy.
+## Sign-in providers
 
-**On the server, encrypt the swap space and stop crash dumps.** Each message and picture is in memory, not sealed, for a moment. The system can copy that memory to the disk. A data folder that held messages from before
-you sealed them still holds them: start a new one.
+If a site has sign-in providers, `serve` needs two more things:
+
+1. **The address of the site.** Give `--public-url https://example.org`. The providers send people back to this address. It must be `https`, unless it is
+   a loopback address. You can leave it out only if you use the site on this machine alone. `serve` then uses the
+   `--listen` address. If there is a reverse proxy, always give `--public-url`.
+2. **The client id and the secret of each provider.** Set them in the environment, as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET`.
+   `<ID>` is the id of the provider, in capitals. The site file never holds them. A provider of the `local` type does not need them.
+
+## People and roles
+
+The roles of each person are in `site.db`, in the data folder. `serve` reads them at each request, so a change operates from the next request.
+
+| Command | What it does |
+|---|---|
+| `webcraft-cli people <site.webcraft> --data DIR list` | Prints each person: an id, a name, the id of the provider, and the roles. It never prints the `sub` or the address of the issuer. `--json` gives the same as JSON |
+| `… grant <ID> <ROLE>` | Gives a person one of the roles of the site |
+| `… revoke <ID> <ROLE>` | Takes the role away |
+| `… forget <ID>` | Deletes the person and their sessions. The rows that they wrote keep the id, but the id then names nobody |
+
+- For `<ID>`, use the id from `list`. Its first 8 or more characters are sufficient, if they fit only one person.
+- These commands work when no server runs. If a server runs, a command waits for the file for up to 5 seconds.
+
+**The first person with a role.** A new site needs a person who can moderate. Add `--owner <provider-id>:<sub>` to `serve`. That person gets all roles of
+the site at the start, or at their first sign-in.
+
+**Who wrote a row.** A `Store` node can connect `person.id` to a `person` field.
+
+## Accounts on the site itself
+
+If the provider of a site is the `local` type, the site keeps names and passwords in `site.db`, with no email. If a person loses both the password and
+the recovery code, the account is lost. A site can have one local provider at most. The onion profile allows it. The pages are under `/_webcraft/auth/local/`.
+
+The `signUp` setting of the provider says who can make an account. You make the codes:
+
+| Command | The code |
+|---|---|
+| `webcraft-cli people <site.webcraft> --data DIR add <NAME> [--role ROLE]...` | Lets this one name make an account. It works one time, for 7 days. Each `--role` is a role that the person gets at sign-up. On a `closed` site, this is the only way in |
+| `webcraft-cli people <site.webcraft> --data DIR invite` | Works one time, for any name. It is only for a site with the `invite` sign-up. A closed site and an open site refuse it. On a closed site, use `add` |
+
+`webcraft-cli` shows a code one time only. The site keeps only its SHA-256.
+
+**The forms on your own pages.** You can also put these forms on the pages of the site ([Sign-in and roles](sign-in.md)). `serve` draws them for each visit. It
+sends a mistake, a closed code or the recovery code back to the same page.
+
+If a page has the sign-in part, `/_webcraft/auth/sign-in` goes there. A
+page that is only for signed-in people also sends a person there. If no page has the part, `serve` shows its own plain pages. A browser or a cache
+never stores a page with one of these parts (`Cache-Control: no-store`).
+
+## As a Tor onion service
+
+You must serve a site that has the [onion profile](onion.md) with `--onion`. `serve` refuses `--onion` for all other sites.
+
+1. Print the lines for `torrc`. Each line has a comment. This command starts nothing:
+
+   ```sh
+   webcraft-cli serve site.webcraft --onion --print-torrc /var/lib/tor/my-site
+   ```
+
+   If you use `--listen`, give the same address here and in step 3, because the lines have this address.
+2. Add the lines to `torrc`, and restart Tor. The line for proof of work needs Tor 0.4.8. An older Tor does not start with that line, so remove the line or
+   update Tor.
+3. Run `webcraft-cli serve site.webcraft --onion`.
+
+With `--onion`:
+
+- `--listen` and `--status` must be loopback addresses. `serve` refuses `--status-public` and `--public-url`.
+- Tor must have the setting `HiddenServiceExportCircuitID haproxy`. The lines from step 1 have it. Tor then starts each connection with one line of text, a
+  PROXY protocol version 1 line. The source address in this line has the id of the circuit.
+- If a connection does not start with exactly that line, `serve` closes it and sends nothing. The line can have 107 bytes at most, and must arrive in 5
+  seconds.
+- `serve` limits the posts of each circuit, because all visitors come from the address of Tor itself. The id of a circuit is only in the memory of the
+  limiter, and only until the full limit of that circuit is available again. `serve` never logs the id, and keeps no address.
+- The answers have the page policy for onion sites, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and
+  `Cross-Origin-Opener-Policy: same-origin`. They have no `Server` header.
+
+## The signed canary and the list of mirrors
+
+Each site can have these files, with or without `--onion`. Do this on your own computer, and never put a secret key on the server:
+
+1. Write `canary.txt` and `mirrors.txt`.
+2. Sign each file with your own OpenPGP key: `gpg --clearsign canary.txt`, and the same for `mirrors.txt`. Other types of signature do not work.
+3. Export your public key to `operator.pub.asc`. This file must have only one key.
+4. Put `canary.txt.asc`, `mirrors.txt.asc` and `operator.pub.asc` in the data folder.
+5. Look at the status (`--status`). It says if each signature is correct, and how old it is.
+
+`serve` shows the two signed files at `/canary.txt` and `/mirrors.txt`. It also shows a file with a bad signature, and only the status tells you.
 
 ## Pages that show data
 
@@ -353,31 +271,47 @@ keeps their words as rows, so that a search on your site finds them (WC-44). Run
 
 ## Limits
 
-Every limit the server keeps against abuse is yours to set, in `limits.toml` in the `--data` folder. Without the file, the server
-keeps today's values. To see them all, each with what it is for:
+The server has limits against abuse. You can change all of them, in the file `limits.toml` in the `--data` folder. If there is no file, the server uses its
+default values.
 
-```sh
-webcraft-cli serve site.webcraft --data ./data --print-limits > ./data/limits.toml
-```
+1. Write a file with all limits. Each one says what it is for. Do this only one time. If `limits.toml` exists, this command replaces your values with the
+   default values:
 
-Then change what you like. Each line is `key = whole number`, and 0 means no limit, so only the machine bounds that work. A key you
-leave out keeps its value. An unknown key, a key given twice or a value that isn't a whole number stops the start, with the line's
-number. The server reads the file when it starts, and its log says so when the file changes anything.
+   ```sh
+   webcraft-cli serve site.webcraft --data ./webcraft-data --print-limits > ./webcraft-data/limits.toml
+   ```
 
-- `posts.burst` and `posts.per_hour`: posts in a row from one address, and how many an hour it gets back (60 and 3600). Either at 0
-  turns the post limit off. `posts.peers_remembered` is how many addresses it keeps count of.
-- `requests.*`: requests handled at once (256), the largest body (64 KiB), the fields read from a sign-in request (16), and the
-  seconds a client has to send its body (10).
-- `pictures.*`, for pictures that visitors send: the largest request with one (20 MiB), the pixels one is opened with (50 million, which takes 200 to 600 MB of memory while it is opened), the seconds it
-  may take to arrive (60), how many may arrive at once (16, each held in memory until it is whole) and be opened at once (1), and the bytes of all that are kept (10 GiB). On a small server, lower `pictures.pixels` first.
-- `sign_in.*`: the largest local sign-in form, the longest `next` or `code`, and how many names' failed sign-ins are remembered.
-- `pages.bytes` and `pages.rows`: where a filled page is cut short (1 MiB), and the rows one list or month grid reads (no limit).
-- `flows.*`: the steps one run takes, the times one For each goes round, how deep loops nest, the seals one run makes, and the
-  seconds it has.
-- `outbox.messages`, `messages.waiting`, `messages.wait_seconds`: how much mail and how many messages may wait, and how long.
-- `onion.waiting`: connections waiting to send their PROXY line, under the onion profile.
-- `outside.answer_bytes`: the largest answer read from a sign-in provider or another service.
+2. Change the values that you want. Each line is `key = whole number`. 0 means no limit, and then only the machine sets a limit.
+3. Start the server again. It reads the file only at the start. If the file changes a value, the log says so.
 
-Alerts have their own: `per_hour` in `alerts.toml` (10; 0 for no limit).
+If you leave out a key, it keeps its value. The server does not start if the file has an unknown key, the same key two times, or a value that is not a
+whole number. It gives you the number of the line.
 
-Raising or removing a limit lets one visitor cause more work, so think of who can reach the server before you do.
+| Key | What it limits |
+|---|---|
+| `posts.burst`, `posts.per_hour` | The posts in a row from one address (60), and how many it gets back in an hour (3600). If one of them is 0, there is no limit on posts |
+| `posts.peers_remembered` | The number of addresses that the server counts |
+| `requests.*` | The requests at one time (256), and the largest body (64 KiB). Also the fields that the server reads from a sign-in request (16), and the seconds that a client has to send its body (10) |
+| `pictures.*` | See below |
+| `sign_in.*` | The largest local sign-in form, the longest `next` or `code`, and the number of names whose failed sign-ins the server remembers. Also the places where one person can be signed in (100) |
+| `pages.bytes`, `pages.rows` | The size at which a filled page stops (1 MiB), and the rows that one list or month grid reads (no limit) |
+| `flows.*` | For one run: the steps, the times that one For each repeats, how deep loops nest, the seals, and the seconds |
+| `outbox.messages`, `messages.waiting` | How much mail and how many messages can wait. `messages.wait_seconds` has no effect yet: a message always waits for up to 7 days |
+| `onion.waiting` | With the onion profile: the connections that wait to send their PROXY line |
+| `outside.answer_bytes` | The largest answer that the server reads from a sign-in provider or another service |
+
+`pictures.*` is for the pictures that visitors send:
+
+- the largest request with pictures (20 MiB)
+- the pixels of one picture (50 million). To open such a picture, the server needs 200 to 600 MB of memory. On a small server, decrease `pictures.pixels` first
+- the seconds that a request with pictures has to arrive (60)
+- the requests with pictures that can arrive at one time (16). Each one is in memory until it is complete
+- the pictures that the server opens at one time (1)
+- the bytes of all pictures that the server keeps (10 GiB).
+
+**If there is a reverse proxy,** all visitors have the address of the proxy. So they share one limit on posts, and one visitor can block all others. Set a limit
+for each visitor in the proxy.
+
+Alerts have their own limit: `per_hour` in `alerts.toml` (10, and 0 for no limit).
+
+**If you increase or remove a limit, one visitor can cause more work.** Before you do this, think about who can reach the server.

@@ -53,7 +53,7 @@ To open the library, press Insert or `/` in the block view or the node view. To 
 | Respond | Answer (with a page, a redirect or JSON) |
 | Notify | Tell the owner of the site, with a subject |
 | Services | Send a message to a flow in another service |
-| Sealing | Encrypt what a form sends, so that only you can read it. It is not in the library yet. Agents and `webcraft-cli apply` can add one. [Keys](serving.md#sealing-what-visitors-send) |
+| Sealing | Encrypt what a form sends, so that only you can read it. It is not in the library yet. Agents and `webcraft-cli apply` can add one. [Keys](sealing.md) |
 
 Each node has inputs. An input can get its value from the request, from a node that ran before, or from what you type. WebCraft offers only what
 fits. If an input has no value, it says "empty" (when it is required) or "not set".
@@ -96,7 +96,7 @@ Both views change the same flow. You can undo each change.
 2. To move a collection or a flow into the service, use the inspector of that collection or flow.
 
 Services send messages to each other. One has a Send node, and the other has a flow with a message trigger. `serve` runs all of them in one
-process, or each one alone ([Running a site with `serve`](serving.md)). Export writes a folder for containers ([Exporting](exporting.md)).
+process, or each one alone ([Services](services.md)). Export writes a folder for containers ([Exporting](exporting.md)).
 
 ## Not possible yet
 

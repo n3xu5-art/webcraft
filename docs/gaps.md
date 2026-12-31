@@ -6498,3 +6498,11 @@ model.
   subkey's binding signature as a key expiration time subpacket, with tests that GnuPG and Sequoia read it. It goes up only with Nova's go. Once it is
   released, pin that rPGP, make sidecar keys expire after two years, and warn the operator when a list's key has under ninety days left.
 - **Not to do:** re-sign keys with hand-built signatures in our own code. That is a second way of making keys, and cryptography that belongs upstream.
+
+## Found while the guide was rewritten (open, 2026-12-31)
+
+- **Behind a reverse proxy, all visitors share one limit on posts.** `serve` counts by the address of the connection, and that is the proxy. So one visitor can
+  block all others. **Fix:** a setting that names the proxy that `serve` trusts, and then the address from its header. Without the setting, `serve` must
+  ignore the header, because a visitor can write any address in it. `docs/guide/serving.md` tells the operator to set a limit in the proxy until then.
+- **`messages.wait_seconds` has no effect.** Only `crates/serve/src/limits.rs` has the key. The real time is the fixed 7 days in the code for messages.
+  **Fix:** use the key, with 7 days as its default, or remove it.
