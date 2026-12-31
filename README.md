@@ -89,7 +89,7 @@ checks accessibility too.
 - [`docs/develop.md`](docs/develop.md): set up a computer, run, test, change and release WebCraft
 - [`docs/code.md`](docs/code.md): the parts of the code, and the reasons for them
 - [`docs/design.md`](docs/design.md): the full design
-- [`ROADMAP.md`](ROADMAP.md): what comes next. [`docs/alpha.md`](docs/alpha.md): what the first alpha still needs
+- [`ROADMAP.md`](ROADMAP.md): what comes next. [`docs/alpha.md`](docs/alpha.md): what WebCraft cannot do yet
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to help. Issues with the label
   [`good first issue`](https://github.com/n3xu5-art/webcraft/labels/good%20first%20issue) or
   [`help wanted`](https://github.com/n3xu5-art/webcraft/labels/help%20wanted) are ready for you. Write a comment there before you start

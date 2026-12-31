@@ -26,7 +26,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `CONTRIBUTING.md` | 682 | rewrite | also the list of open briefs, which is old | 2026-12-31 |
 | `README.md` | 1,102 | rewrite |  | 2026-12-31 |
 | `ROADMAP.md` | 1,583 | shorten |  | |
-| `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | |
+| `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | 2026-12-31 |
 | `docs/flatpak.md` | 416 | rewrite |  | |
 | `docs/guide/agents.md` | 892 | rewrite |  | 2026-12-31 |
 | `docs/guide/backend.md` | 1,025 | rewrite |  | 2026-12-31 |
@@ -49,7 +49,7 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/translating.md` | 777 | rewrite |  | 2026-12-31 |
 | `docs/guides/claude-desktop.md` | 788 | rewrite |  | 2026-12-31 |
 | `docs/nightly.md` | 538 | rewrite |  | |
-| `docs/status.md` | 2,672 | rewrite | for people who run a server | |
+| `docs/status.md` | 2,672 | rewrite | for people who run a server | 2026-12-31 |
 | `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
 | `presets/blueprint/README.md` | 1,098 | rewrite |  | |
 | `samples/README.md` | 4,411 | rewrite |  | |
