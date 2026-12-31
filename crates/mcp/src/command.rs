@@ -315,12 +315,24 @@ pub fn command_schema() -> Value {
             "Removes a field; refused while a node's input names it.",
         ),
         command("addFlow", json!({"flow": def("flow")}), &["flow"], "Adds a flow: a trigger and, optionally, its nodes."),
+        command(
+            "renameFlow",
+            json!({"from": string("The flow."), "to": string("The new name.")}),
+            &["from", "to"],
+            "Renames a flow, and every form and service that named it.",
+        ),
         command("removeFlow", json!({"id": string("The flow.")}), &["id"], "Removes a flow; refused while a form names it."),
         command(
             "addNode",
             json!({"flow": string("The flow."), "node": def("node")}),
             &["flow", "node"],
             "Adds a node to a flow. Its wires and exits must name nodes the flow already has.",
+        ),
+        command(
+            "renameNode",
+            json!({"flow": string("The flow."), "from": string("The node."), "to": string("The new name.")}),
+            &["flow", "from", "to"],
+            "Renames a node, and the start, exits and wires that named it.",
         ),
         command(
             "removeNode",

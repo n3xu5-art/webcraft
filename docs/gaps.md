@@ -6506,3 +6506,6 @@ model.
   ignore the header, because a visitor can write any address in it. `docs/guide/serving.md` tells the operator to set a limit in the proxy until then.
 - **`messages.wait_seconds` has no effect.** Only `crates/serve/src/limits.rs` has the key. The real time is the fixed 7 days in the code for messages.
   **Fix:** use the key, with 7 days as its default, or remove it.
+- **A canary that is gone gives a wrong "cleared" alert.** If the operator removes a stale canary, the alert says "the canary is fresh and verifies"
+  (`crates/serve/src/alerts.rs`: a missing file counts as `Canary::Fine`). There is also no alert when the file goes away. **Fix:** a state of its own for
+  "missing after it was there", with a sentence that says so.

@@ -419,8 +419,10 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::RenameField { .. }
         | Command::RemoveField { .. }
         | Command::AddFlow { .. }
+        | Command::RenameFlow { .. }
         | Command::RemoveFlow { .. }
         | Command::AddNode { .. }
+        | Command::RenameNode { .. }
         | Command::RemoveNode { .. }
         | Command::WireInput { .. }
         | Command::SetNext { .. }

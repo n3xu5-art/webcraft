@@ -29,7 +29,7 @@ The Backend area has the list on the left and an inspector on the right. The sel
 4. Set the limits of the field in the inspector: longest, smallest, largest, whole numbers only, options (one on each line), Required. With
    Unique, two rows cannot have the same value, for example one contact for each email.
 
-To rename the selected item in the list, press F2. To remove it, press Delete. If something uses it, WebCraft refuses to remove it and says why.
+To rename the selected item in the list, press F2. A name starts with a letter from a to z, and no other item of that kind may already have it. When you rename a flow, each form that named it now names the new name. When you rename a node, the start of the flow, the exits and the wires that named it use the new name. To remove the selected item, press Delete. If something uses it, WebCraft refuses to remove it and says why.
 
 ## Flows and triggers
 

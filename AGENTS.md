@@ -63,88 +63,80 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 ## This repository
 <!-- craft-agents:end -->
 
-WebCraft is a clean-room, pure-Rust visual web design app: you draw pages and get plain, semantic,
-responsive, accessible HTML and CSS files that you own. It is a candidate Craft app, not yet
-accepted; see `docs/design.md` for the plan and the open questions put to the ArtCraft maintainers.
+WebCraft is a visual web design app in Rust. You draw pages, and you get simple, accessible HTML and CSS files that you own. It is a
+clean-room project: rules 23 to 26 above are important here. It wants to be a Craft app, and ArtCraft did not accept it yet.
+
+Write all text in simple English, and change a document in the same pull request that makes it wrong
+([`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 ### Start every session here
 
-1. Read `docs/design.md` (what the MVP is) and `docs/gaps.md` (the ranked work, as briefs).
-2. The gate is `cargo xtask ci` (or `just check`, the same thing): `cargo fmt --check`, `cargo clippy -D warnings` and every
-   test. **Its run on GitHub is the gate for a branch:** push it, open the pull request (a draft while it is unfinished), and
-   take the result of `gate` on the head commit. Run the gate on your own machine only for what CI can't do, such as the desktop
-   window, a real publish, or a build tool CI doesn't have, and say in the PR what you ran there. Push seldom: each push reruns
-   CI, so check your work as far as you can without building and push it whole. (Nova, 2026-12-24: the machine the work is done
-   on may be serving other things.)
-3. Unless you're given a task, take the first brief in `docs/gaps.md`.
-4. Read `docs/cycle.md` and this week's record, `docs/cycle/weeks/<the coming Wednesday>.md`. The
-   day's focus (Thursday to Saturday build, Sunday critique and cut duplicates, Monday outside use
-   and friction, Tuesday release day) is the stage you prefer when you pick work; it never stops a
-   fix. Friction you see goes under `## Rubedo`, critique rulings under `## Albedo`.
+1. Read [`docs/develop.md`](docs/develop.md) (how to build and test) and [`docs/code.md`](docs/code.md) (the parts, and the main decisions).
+   `docs/design.md` has each decision with its reason. It is long, and parts of it are old.
+2. If you have no task, take the first open brief in `docs/gaps.md`.
+3. Read `docs/cycle.md` and the record of this week, `docs/cycle/weeks/<the next Wednesday>.md`. The focus of the day is only a
+   preference, and it never stops a repair. Write friction that you see below `## Rubedo`, and rulings of a critique below `## Albedo`.
+4. The gate is `cargo xtask ci`, or `just check`, which is the same: format, clippy and all tests. **For a branch, the run on GitHub is
+   the gate.** Push the branch and open the pull request, as a draft until it is complete. Then read the result of `gate` on the
+   head commit.
+   - Run the gate on your own computer only for things that CI cannot do. Examples are the desktop window, a real publish, or a build
+     tool that CI does not have. Write in the pull request what you ran there.
+   - Do not push frequently, because each push starts CI again. Check your work as far as you can without a build, and push it complete.
+     Nova's reason (2026-12-24): the computer can have other work at the same time.
 
 ### The weekly cycle
 
-- Every pull request's description has `Cycle: nigredo | albedo | rubedo | exit | upkeep` and
-  `Deploy review: …` (what release day should weigh, or "nothing to weigh"). CI fails without them.
-- A promotion is recorded in `docs/cycle/LEDGER.md` in the pull request that earns it, with its
-  evidence: a dated human witness for Albedo, a written critique for Rubedo, recorded outside
-  friction and 8/8 for an exit. `cargo xtask ci` checks the ledger and the week records
-  (`xtask/src/cycle.rs`, a copy of n3xu5-rs's `bins/cycle/src/cycle.rs`; change both together).
+- The description of each pull request has the lines `Cycle: nigredo | albedo | rubedo | exit | upkeep` and `Deploy review: …`. The second
+  line says what release day must think about, or "nothing to weigh". CI fails without them.
+- A promotion goes into `docs/cycle/LEDGER.md`, in the pull request that earns it, with its evidence. `cargo xtask ci` checks the
+  ledger and the records of the weeks (`xtask/src/cycle.rs`). n3xu5-rs has a copy of this file (`bins/cycle/src/cycle.rs`): change the
+  two together.
 
 ### Layout
 
-| Crate | What |
+[`docs/code.md`](docs/code.md), section 2, says what each folder does. These parts have rules of their own:
+
+| Part | Rules |
 |---|---|
-| `crates/model` (`webcraft-model`) | The site as WebCraft edits it: pages, real elements, layout, breakpoints. Plain data. |
-| `crates/export` (`webcraft-export`) | Writes a site as one HTML file per page and one `style.css`. Golden files in `tests/golden/`. |
-| `crates/htmlread` (`webcraft-htmlread`) | An element tree from HTML (tag soup, implicit closes, capped). With a stylesheet reader and cascade over it (`css`). Written to move into craft-html as its `tree` and `css` features; see `docs/upstream/craft-html-tree-and-css.md`. |
-| `crates/import` (`webcraft-import`) | Reads HTML files and a stylesheet into a site and lists what the model can't hold (`import`, `ImportReport`). Layout and sizes come back through `export::read_decls` and `style::unresolve`, the inverses of what export writes; a property test exports a site and reads it back. |
-| `crates/strings` (`webcraft-strings`) | Every English string the editor shows, which its `build.rs` reads from the `tr(…)`, `tf(…)` and `tc(…)` calls in `crates/ui/src` and the two apps around it, and the translator's tools over them (#17b): a `webcraft.tsv` to fill in and a check of one, for `webcraft-cli strings` and Preferences. The translations themselves are `locales/<language>/webcraft.tsv` (`docs/guide/translating.md`). |
-| `crates/catalogue` (`webcraft-catalogue`) | The rated catalogue as the editor, the CLI and the agent tools read it: the entries of `catalogue/` and their records embedded at build time, the structural signature, `rate_page`/`rate_site`, and the words of a rating. No browser or network code. |
-| `crates/edit` (`webcraft-edit`) | The document being edited: the site, the open page, the selection, commands (`Command`, also JSON data) and undo. `Document::apply` judges every command. |
-| `crates/publish` (`webcraft-publish`) | Publishing: the `Host` trait, a folder provider and a Cloudflare provider (with its Worker). The only crate that does network and keychain work; secrets only through `craft-suite-account`. `Approve` (go live, put back) is named only by the editor window. |
-| `crates/mcp` (`webcraft-mcp`) | What agents are told: the JSON Schemas of a command and of a `.webcraft` file, built with `craft-mcp-server`'s helpers and published in `docs/schema/` (bless with `WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp`). The MCP server comes in WC-11b. |
-| `crates/check` (`webcraft-check`) | A live site's health (WC-22a, `webcraft-cli check <url>`): finds pages (sitemap, else links, at most 500), fetches them one at a time with `robots.txt` obeyed, reports status, time, size, `main` and title, broken links and images; its JSON schema is `docs/schema/webcraft-site-check.schema.json` (built in `webcraft-mcp`). Network code, so it sits with `webcraft-publish` as the only crates that do any. Certificate expiry is "not available": `ureq` doesn't hand the certificate back. `webcraft-publish` runs it on its worker for the Status tab (`Request::Check`, WC-22b). |
-| `crates/serve` (`webcraft-serve`) | `webcraft-cli serve` (WC-13c): serves a site's pages and runs its backend flows on axum and SQLite (sqlx), against the export's own schema and migration. The only crate, with the CLI through it, that depends on the HTTP server and the database; never in the web build. Outbox files for `Notify`; no request value or address in a log. `--onion` (WC-25b, `proxy.rs`): Tor's PROXY v1 line read by hand before axum, rate limit per circuit, no circuit id or address logged. The operator's signed canary and mirrors list (WC-25c, `canary.rs`): `canary.txt.asc`, `mirrors.txt.asc` and `operator.pub.asc` in the data folder, served byte for byte, checked only by craft-libs' OpenPGP crate; WebCraft never holds a secret key. Local accounts (WC-25d, `local.rs`): name and password forms under `/_webcraft/auth/local/`, Argon2id, a recovery code kept as its SHA-256, codes from `people add` and `people invite` (`admin.rs`); never log a password, code, hash or failed name. Sealing (WC-35a, `seal.rs`, `sealing.rs`): what a `Seal` node takes is encrypted to the operator's OpenPGP keys before the flow writes anything; no code here decrypts, and a change to `seal.rs` is written or read line by line by the strongest model. |
-| `crates/seal` (`webcraft-seal`) | Sealing (WC-35a): encrypting to the operator's OpenPGP keys and judging a file of them. Encrypts, never decrypts. Changes are written or read line by line by the strongest model. |
-| `crates/parcel` (`webcraft-parcel`) | The parcel for the offline machine (§28): its format, the one table of what each need may bring in and send back, and `make` and `take` for the command line. No decryption. |
-| `crates/live` (`webcraft-live`) | Editing text in the person's own browser (WC-20b, `docs/design.md` §33): a small blocking `std::net` server on `127.0.0.1` that serves the edit build under a random 128-bit token, checks `Host` and `Origin`, and hands each change (page, path, version, words) to the editor, which applies it as `SetText`. Loopback only; no async runtime; only the desktop editor (`webcraft-ui`'s `live-edit` feature) depends on it, never the web build. |
-| `crates/offline` (`webcraft-offline`) | The sidecar's core (§28): makes and holds secret keys, opens what was sealed. **No network code, and nothing online depends on it**; `cargo xtask ci` checks both. |
-| `apps/webcraft` | The desktop editor; its binary is `webcraft`. |
-| `apps/webcraft-offline` (`webcraft-offline-app`) | WebCraft Offline, the sidecar's window (§28, WC-37b); its binary is `webcraft-offline`. Opens a parcel and walks each need a step at a time; keeps secret keys outside the parcel (`store.rs`); says when the machine is online (`network.rs`, reading `/sys/class/net`, no sockets). **No network code**: `cargo xtask ci` checks its tree on the desktop targets and every source file. |
-| `apps/webcraft-cli` | The command line; its binary is `webcraft-cli`: `export`, `check` (a site file, or a live site's address), `apply`, `import`, `schema`, `serve`. |
-| `xtask` | `cargo xtask ci`, the gate. |
+| `crates/edit` | `Document::apply` judges each command. Nothing changes a site without it |
+| `crates/publish`, `crates/check` | They connect to other computers. The other parts with network code are `serve`, `live` and `rate` (these two only on `127.0.0.1`), the channel to agents in `apps/webcraft`, and the wallet for escrow in the command line. Put no network code in a different part. `check` obeys `robots.txt` and gets one page at a time. `publish` is never in the web build. Secrets go only through `craft-suite-account`. Only the editor window can name `Approve` (deploy, put back) |
+| `crates/serve` | Together with the command line, the only part that needs the HTTP server and the database. It is never in the web build. **Never write these to a log:** a value from a request, an address, a circuit id of Tor, a password, a code, a hash, the name that a person typed in a failed sign-in. It keeps a password only as an Argon2id hash, and a recovery code only as its SHA-256. It never holds an OpenPGP secret key. It sends the signed canary and the list of mirrors byte for byte, and only the OpenPGP crate of craft-libs checks them |
+| `crates/seal`, and `sealing.rs` in `crates/serve` | They encrypt to the OpenPGP keys of the operator, and never decrypt. The strongest model writes each change, or reads it line by line |
+| `crates/parcel` | It never decrypts |
+| `crates/offline`, `apps/webcraft-offline` | **No network code, and nothing online depends on them.** They hold the secret keys, outside the parcel. `cargo xtask ci` checks both rules |
+| `crates/live` | Only on `127.0.0.1`, with a random token of 128 bits. It checks `Host` and `Origin`. It has no async runtime. Only the desktop editor uses it (`live-edit` in `webcraft-ui`), and never the web build |
+| `crates/catalogue` | No browser code and no network code |
+| `crates/htmlread` | It will move into craft-html, so it depends on no WebCraft crate (`docs/upstream/craft-html-tree-and-css.md`) |
+| `crates/import` | It reads back what `export` writes. A property test exports a site and reads it again |
+| `crates/export` | The expected files are in `tests/golden/` |
+| `crates/mcp` | It makes the schemas in `docs/schema/`. After a change, write them again: `WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp` |
+| `crates/strings` | Its `build.rs` finds each text in `tr(…)`, `tf(…)` and `tc(…)`. The translations are in `locales/<language>/webcraft.tsv` |
 
 ### Rules for this repository (stricter than, never weaker than, the shared rules above)
 
-- **Don't depend on another Craft app's crates** (FigCraft's included). Shared code comes from
-  `storytold/craft-libs`. Reading FigCraft documents waits on the maintainers' answer about how;
-  `docs/design.md` §6 has the options. Until then nothing here names a FigCraft crate.
-- **The output is the product.** Every element in the HTML is one the designer chose. No wrapper
-  `div`s, no `position: absolute`, no class on an element without rules, one class for identical
-  rules. A change to the output updates `crates/export/tests/golden/` (bless with
-  `WEBCRAFT_BLESS=1 cargo test -p webcraft-export`) and the diff is read before committing.
-- **Accessible by construction.** An image can't exist without alt text or being marked
-  decorative; a link can't exist without a target. Keep invalid states unrepresentable in the
-  model rather than checking for them later.
-- **Hostile input.** Designs come from files people send. Refuse unsafe link schemes, bad page
-  names, non-numbers and over-deep trees with an `ExportError`; never panic.
-- **Code skinny, tests fat.** Write the least code that does the job, and test its behaviour
-  thoroughly, including the ways it can fail. Fat means more behaviour covered, not more lines or
-  repeated tests (shared rule 27).
-- **Names users see** follow `standards/naming.md` in `storytold/craft-contrib`: no other
-  company's product names in the interface, only factual format statements ("opens .html files").
-- No new crates without saying why in the commit; check craft-libs first (shared rule 9).
-- **Kept from the retired house-rules blocks** (still how this repository works): production crate
-  roots deny `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic`, `clippy::unimplemented`,
-  `clippy::todo` and `clippy::unreachable`, and a crash fix comes with a test that panicked before
-  it; dependencies and assets use only licences on `standards/licences.md` in `storytold/craft-contrib`,
-  recorded in `ATTRIBUTION.md` in the same change; each new or changed control, dialog or keyboard
-  path gets a kittest test that drives it by keyboard and reads the accessibility tree.
-- **Merging:** only when every check on the PR's current head commit has passed (`docs/hygiene.md`).
-  `scripts/ci-wait.sh <PR>` waits for that and prints the SHA to merge; exit 2 means still running,
-  so run it again rather than stopping the task.
-- **Checks to run:** `cargo xtask ci` (or `just check`), on GitHub by default (Start every session here, step 2). CI also checks that the shared block at the
-  top of this file is an unchanged copy of `standards/app-agents.md` (`house-rules` in
-  `.github/workflows/check.yml`). Refresh it with `python3 actions/house-rules/house_rules.py
-  write-agents --directory . --source <craft-contrib checkout>` from `storytold/craft-common-actions`.
+- **Do not depend on a crate of a different Craft app,** FigCraft included. Shared code comes from `storytold/craft-libs`. We asked the
+  maintainers how to read FigCraft documents. `docs/design.md` §6 has the possible ways. Until they answer, nothing here names a
+  FigCraft crate.
+- **The output is the product.** The designer chose each element in the HTML. There is no `div` only to wrap something, no
+  `position: absolute`, and no class on an element without rules. Equal rules share one class. If you change the output, write the files in
+  `crates/export/tests/golden/` again (`WEBCRAFT_BLESS=1 cargo test -p webcraft-export`). Read the difference before you commit.
+- **Accessible by construction.** An image has a text for blind people, or a mark that says "decorative". A link has a target. Make
+  bad states impossible in the model, and do not check for them later.
+- **Hostile input.** People send designs to each other. Refuse unsafe kinds of links, bad names of pages, values that are not numbers,
+  and trees that are too deep, with an `ExportError`. Never panic.
+- **Code skinny, tests fat.** Write the smallest code that does the work. Test its behaviour well, and also the ways in which it can fail.
+  "Fat" means that the tests cover more behaviour. It does not mean more lines or the same test again (shared rule 27).
+- **Names that people see** follow `standards/naming.md` in `storytold/craft-contrib`. The interface has no product name of a different
+  company. It can only state a fact about a format ("opens .html files").
+- **New crates:** say in the commit why you need one. Look in craft-libs first (shared rule 9).
+- **No panics.** The roots of production crates deny `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic`,
+  `clippy::unimplemented`, `clippy::todo` and `clippy::unreachable`. The repair of a crash comes with a test that panicked before it.
+- **Licenses.** Dependencies and assets have a license that is in `standards/licences.md` in `storytold/craft-contrib`. Write each one in
+  `ATTRIBUTION.md` in the same change.
+- **Each new or changed control, dialog or path of the keyboard** gets a kittest test. The test uses it with the keyboard, and reads the
+  accessibility tree.
+- **Merge** only when each check on the current head commit of the pull request passed (`docs/hygiene.md`). `scripts/ci-wait.sh <PR>` waits
+  for that, and prints the SHA to merge. Exit 2 means that the checks still run: run it again, and do not stop the task.
+- **The shared block** at the top of this file is an exact copy of `standards/app-agents.md`. CI checks this (`house-rules` in
+  `.github/workflows/check.yml`). To get a newer one, run this from `storytold/craft-common-actions`:
+  `python3 actions/house-rules/house_rules.py write-agents --directory . --source <craft-contrib checkout>`.

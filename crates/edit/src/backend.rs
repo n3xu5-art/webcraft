@@ -3,7 +3,7 @@
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
 use webcraft_model::{
-    Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, RoleApart, Service, Site, ValueSource, inputs_of,
+    Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, RoleApart, Service, Site, Tag, ValueSource, inputs_of,
 };
 
 use crate::command::{After, Command};
@@ -208,6 +208,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             .field(name)
             .map(|_| ())
             .ok_or_else(|| refused(format!("collection {c}"), format!("the collection has no field {name:?}"))),
+        Command::RenameFlow { from: id, .. } => flow(site, id).map(|_| ()),
         Command::RemoveFlow { id } => {
             flow(site, id)?;
             // A form may name a flow not made yet (#61), but removing one a form sends to is refused: point the form elsewhere first.
@@ -220,7 +221,10 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             flow(site, f)?;
             starts_without_grants(&node.kind, None)
         }
-        Command::RemoveNode { flow: f, node } | Command::WireInput { flow: f, node, .. } | Command::SetNext { flow: f, node, .. } => {
+        Command::RenameNode { flow: f, from: node, .. }
+        | Command::RemoveNode { flow: f, node }
+        | Command::WireInput { flow: f, node, .. }
+        | Command::SetNext { flow: f, node, .. } => {
             flow(site, f)?.node(node).map(|_| ()).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))
         }
         Command::SetStart { flow: f, .. } | Command::SetTrigger { flow: f, .. } => flow(site, f).map(|_| ()),
@@ -380,8 +384,10 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::RenameField { .. }
             | Command::RemoveField { .. }
             | Command::AddFlow { .. }
+            | Command::RenameFlow { .. }
             | Command::RemoveFlow { .. }
             | Command::AddNode { .. }
+            | Command::RenameNode { .. }
             | Command::RemoveNode { .. }
             | Command::WireInput { .. }
             | Command::SetNext { .. }
@@ -451,6 +457,21 @@ fn each_kind(site: &mut Site, mut change: impl FnMut(&mut FieldKind)) {
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+/// Every form that named the flow `from` now names `to`. Walked without recursion, as [`webcraft_model::forms_naming`] is.
+fn rename_forms(site: &mut Site, from: &str, to: &str) {
+    for page in &mut site.pages {
+        let mut todo: Vec<&mut webcraft_model::Element> = page.body.iter_mut().collect();
+        while let Some(el) = todo.pop() {
+            if let Tag::Form { flow: Some(id), .. } = &mut el.tag
+                && id == from
+            {
+                *id = to.to_owned();
+            }
+            todo.extend(el.children.iter_mut());
         }
     }
 }
@@ -571,11 +592,39 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             }
             site.backend.flows.push(flow);
         }
+        Command::RenameFlow { from, to } => {
+            if let Some(flow) = site.backend.flows.iter_mut().find(|f| f.id == from) {
+                flow.id.clone_from(&to);
+            }
+            for s in &mut site.backend.services {
+                s.flows.iter_mut().filter(|f| **f == from).for_each(|f| f.clone_from(&to));
+            }
+            rename_forms(site, &from, &to);
+        }
         Command::RemoveFlow { id } => {
             site.backend.flows.retain(|f| f.id != id);
             site.backend.services.iter_mut().for_each(|s| s.flows.retain(|f| *f != id));
         }
         Command::AddNode { flow: f, node } => flow_mut(site, &f)?.nodes.push(node),
+        Command::RenameNode { flow: f, from, to } => {
+            let flow = flow_mut(site, &f)?;
+            if let Some(n) = flow.nodes.iter_mut().find(|n| n.id == from) {
+                n.id.clone_from(&to);
+            }
+            if flow.start.as_deref() == Some(from.as_str()) {
+                flow.start = Some(to.clone());
+            }
+            for n in &mut flow.nodes {
+                n.next.values_mut().filter(|id| **id == from).for_each(|id| id.clone_from(&to));
+                for input in n.wired_mut().values_mut() {
+                    if let Input::Wire { node, .. } = input
+                        && *node == from
+                    {
+                        node.clone_from(&to);
+                    }
+                }
+            }
+        }
         Command::RemoveNode { flow: f, node } => flow_mut(site, &f)?.nodes.retain(|n| n.id != node),
         Command::WireInput { flow: f, node, input, from } => {
             // A page answer's wires are its `values` (WC-28a); every other node's are its `inputs`.

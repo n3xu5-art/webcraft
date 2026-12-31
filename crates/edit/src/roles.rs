@@ -193,8 +193,10 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::RenameField { .. }
         | Command::RemoveField { .. }
         | Command::AddFlow { .. }
+        | Command::RenameFlow { .. }
         | Command::RemoveFlow { .. }
         | Command::AddNode { .. }
+        | Command::RenameNode { .. }
         | Command::RemoveNode { .. }
         | Command::WireInput { .. }
         | Command::SetNext { .. }

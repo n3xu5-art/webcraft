@@ -26,8 +26,8 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `CONTRIBUTING.md` | 682 | rewrite | also the list of open briefs, which is old | 2026-12-31 |
 | `README.md` | 1,102 | rewrite |  | 2026-12-31 |
 | `ROADMAP.md` | 1,583 | shorten |  | |
-| `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | |
-| `docs/flatpak.md` | 416 | rewrite |  | 2026-12-31 |
+| `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | 2026-12-31 |
+| `docs/flatpak.md` | 416 | rewrite |  | |
 | `docs/guide/agents.md` | 892 | rewrite |  | 2026-12-31 |
 | `docs/guide/backend.md` | 1,025 | rewrite |  | 2026-12-31 |
 | `docs/guide/command-line.md` | 1,132 | rewrite |  | 2026-12-31 |
@@ -48,9 +48,9 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/styles.md` | 536 | rewrite |  | 2026-12-31 |
 | `docs/guide/translating.md` | 777 | rewrite |  | 2026-12-31 |
 | `docs/guides/claude-desktop.md` | 788 | rewrite |  | 2026-12-31 |
-| `docs/nightly.md` | 538 | rewrite |  | 2026-12-31 |
-| `docs/status.md` | 2,672 | rewrite | for people who run a server | |
-| `packaging/web/HOSTING.md` | 1,506 | rewrite |  | 2026-12-31 |
+| `docs/nightly.md` | 538 | rewrite |  | |
+| `docs/status.md` | 2,672 | rewrite | for people who run a server | 2026-12-31 |
+| `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
 | `presets/blueprint/README.md` | 1,098 | rewrite |  | |
 | `samples/README.md` | 4,411 | rewrite |  | |
 
@@ -58,13 +58,13 @@ run the check on the full file. A second reader compares the meaning of old and 
 
 | Document | Words | Decision | Note | State |
 |---|---|---|---|---|
-| `.github/pull_request_template.md` | 153 | rewrite |  | |
-| `AGENTS.md` | 3,037 | rewrite | only "This repository". The first part belongs to ArtCraft | |
-| `crates/htmlread/README.md` | 230 | rewrite |  | |
-| `docs/cycle.md` | 345 | rewrite |  | |
-| `docs/cycle/WEEK-TEMPLATE.md` | 168 | rewrite |  | |
-| `docs/hygiene.md` | 706 | rewrite |  | |
-| `docs/redundancy.md` | 516 | shorten | keep only the open items | 2026-12-31 |
+| `.github/pull_request_template.md` | 153 | rewrite |  | 2026-12-31 |
+| `AGENTS.md` | 3,037 | rewrite | only "This repository". The first part belongs to ArtCraft | 2026-12-31 |
+| `crates/htmlread/README.md` | 230 | rewrite |  | 2026-12-31 |
+| `docs/cycle.md` | 345 | rewrite |  | 2026-12-31 |
+| `docs/cycle/WEEK-TEMPLATE.md` | 168 | rewrite |  | 2026-12-31 |
+| `docs/hygiene.md` | 706 | rewrite |  | 2026-12-31 |
+| `docs/redundancy.md` | 516 | shorten | keep only the open items | |
 
 ## Group 4: the designs, in quiet weeks
 

@@ -6,6 +6,9 @@ rules of ArtCraft while the ArtCraft maintainers decide if it becomes one of the
 You can work by hand, with an AI agent, or both. The person who opens a pull request is responsible for it. So read what your agent wrote
 before you send it. Your work gets the license of the code: MIT OR Apache-2.0.
 
+We also want to apply for a program that gives free AI tools to open source projects, and it looks at how many people contribute. That is
+not a reason to send a change that is not useful.
+
 ## The short version
 
 Is this your first change? Read [Your first change](docs/first-change.md).
