@@ -54,11 +54,11 @@ The Insert menu has five groups, and Parts:
 These are the Parts:
 
 - **Widget…** is a ready part from the catalogue. Each one shows how accessible it is.
-- **Drawn box…** is a box that you put in any place. See "Drawings" below.
+- **Drawn box…** is a box that you put in any place of a drawing. See "Drawings" below.
 - **Code island…** is code in a language that you select.
 - **Outline from OPML…** makes a list from an outline file. See "Lists from an outline file" below.
 
-A new element goes after the selected one, if it can be there. If not, it goes into the selected element, at the end. If nothing is
+If the selected element can have other elements in it, such as a section, the new element goes into it, at the end. If not, it goes after it. If nothing is
 selected, it goes to the end of the page. The status line tells you where. Items that cannot go there are gray.
 
 **The fast way:** select Insert › Insert… (Ctrl+I) and type some letters. Select a row with Up and Down, and press Enter. The list shows only
@@ -89,8 +89,8 @@ A collection keeps what people send through your forms ([The backend](backend.md
    for the same people, or for fewer. To set this, select nothing, and use "Who may see this page" in Properties.
 2. **Make a page for one row,** if each row must have its own page. Add a page. With nothing selected, select the collection below "Shows one row
    of" in Properties. Then Insert… (Ctrl+I) has a "Value:" for each field. The title of the page can use the fields too: `{title}: Second Kettle`.
-3. **Make the list.** On another page, select the place. Then select Insert…, "Rows of" and the collection. Select the new list, and use
-   Insert… to add more values in it.
+3. **Make the list.** On another page, select the place. Then select Insert…, "Rows of" and the collection. Select an element in the
+   new list, and use Insert… to add more values.
 4. **Say which rows you want, and in which sequence.** Select the list, and look in Properties. For example, show only the rows that are
    late, or only the rows of the person who is signed in. You can also set how many rows show before a link to more, and the words for an empty list.
 
@@ -128,7 +128,7 @@ WebCraft keeps your text exactly. The exported page has real headings, lists, ta
 - **Pictures** show only their alt text now.
 - **Problems looks into it too.** For example, it tells you if a `###` comes directly after the main heading of the page.
 - **The canvas** shows the result, but it does not draw bold text thicker. The page has it. To change the text, use Properties.
-- **The distance** between the blocks is the gap of the element, in Layout. A new one has 12 px.
+- **The distance** between the blocks is the gap of the element, in Layout, "In a row or column". A new one has 12 px.
 
 ### Lists from an outline file
 
@@ -166,12 +166,12 @@ not there, Problems tells you.
 **Each track** has a kind (captions, subtitles, descriptions or chapters), a language, and a label for the menu of the player. You also say if it
 is on at the start.
 
-If there is speech, Problems asks for captions and a transcript. For a video, it asks for descriptions or a transcript too. This is a rule of WCAG, and it
+If there is speech, Problems asks for a transcript of an audio file. For a video, it asks for captions, and for descriptions or a transcript. This is a rule of WCAG, and it
 counts for the accessibility rating.
 
 The canvas draws the player with its title. The preview in the browser plays it.
 
-**For many files,** Insert › Parts › Widget… › Audio playlist adds a list with three players. It is made for music. For speech, remove the tick at "This
+**For many files,** Insert › Parts › Widget… › Audio playlist adds a list with three players. Give each player your file. The list is made for music. For speech, remove the tick at "This
 has no speech" on each one, and add the transcripts.
 
 **When you open a folder of HTML,** its `<audio>` and `<video>` players become these players, if they play files of the site. A player that started by
@@ -216,15 +216,14 @@ One change is one undo step.
 
   The status line says the name and the value of the handle.
 - **Properties.** The groups Layout, Size, Style and Text style have the same values as fields. They also have direction, wrap, alignment, gap,
-  height, background, text color, font size, weight, and the side where the text starts.
+  height, background, text color, font size, weight, and the position of the lines (start, middle or end).
 
 ## On a phone, and with a finger
 
 When the window is less than 720 px wide or less than 480 px high, WebCraft shows one area at a time. The bar at the bottom has a tab for each
 area. Tap a tab to open its area. If you do not see a tab, move the bar to the side. View in the menu bar turns more areas on.
 
-**Undo** and **Redo** are at
-the top right. When you hold the phone on its side, they are at the bottom right.
+**Undo** and **Redo** are at the top right. When you hold the phone on its side, they are at the bottom right.
 
 With a finger on the canvas, at each window size:
 
@@ -254,7 +253,7 @@ A breakpoint is a width where the layout can change, for example 768 px.
 
 ## Drawings
 
-Insert › Parts › Drawn box… adds a box to a drawing. In a drawing, you put boxes in any place. Then select Edit › Lay out drawing… (Ctrl+L). WebCraft
+In a drawing, you put boxes in any place. Select a drawing, or a box in one. Insert › Parts › Drawn box… then adds a box. After that, select Edit › Lay out drawing… (Ctrl+L). WebCraft
 proposes a real layout from your drawing: rows, columns or a grid. It tells you what it changed. You accept it or cancel.
 
 ## What it cannot do yet

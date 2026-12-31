@@ -19,7 +19,7 @@ WebCraft keeps passwords and tokens in the keychain of your computer. It never w
    - a branch for GitHub Pages, or for the Pages of Forgejo or Gitea
    - Netlify, n3xu5 or Cloudflare
 3. Fill in the fields. Each host asks only for what it needs.
-4. Select Test the connection, then Connect.
+4. Select Test the connection, then Connect. For n3xu5, the button is Sign in with n3xu5.
 5. Save the site, to keep the connection.
 
 **Host details…** shows the public address, where people see the site. You can change it there. If there is one, the export writes `sitemap.xml`, so that

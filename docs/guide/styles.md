@@ -33,8 +33,9 @@ If a color has a dark value, the site has a dark look. The page uses the setting
 
 - **Size:** Properties › Style › Font size sets the size in pixels, for the element and all that is in it. To use the size of the parent again,
   tick Default.
-- **Look:** Properties › Text style sets the weight, the height of the lines, the distance between the letters, and capitals. It also sets the side where
-  the lines start. "Same as around it" uses the value of the parent.
+- **Look:** Properties › Text style sets the weight, the height of the lines, the distance between the letters, and capitals. It also sets if
+  the lines are at the start, in the middle or at the end. "Same as around it" uses the value of the parent. The elements in this element use the
+  same values.
 - **Fonts:** Text style has the fonts of the site on its list. You cannot add a font there yet.
 
 ## Presets

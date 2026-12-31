@@ -43,7 +43,7 @@ it can have, and how short it can be. You set this in the site file (`looks`), n
 
 With a field of the type Picture, a person selects a picture on their device, or takes one with a phone. To keep it and show it:
 
-1. In Backend, give the collection a field of the kind Picture. "Its longer side in pixels" is the size that WebCraft keeps. 1600 is sufficient for a full
+1. In Backend, give the collection a field of the kind Picture. "Longer side in pixels" is the size that WebCraft keeps. 1600 is sufficient for a full
    screen, and 800 for a picture beside text.
 2. In the flow of the form, connect the field through the Validate and Store nodes, as you do with the other fields.
 3. On a page that shows the rows, add an image. In Properties, select the picture below Shows.
