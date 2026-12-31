@@ -38,14 +38,14 @@ the text with you.
 issue with the **Proposal** form. It asks what a person gets, which example it follows, when it is complete, which libraries it needs, and
 how it stays accessible. When a maintainer accepts it, it gets the label `brief`, and you can start.
 
-For a fault, use the **Bug** form. For a small and clear correction, open a pull request immediately.
+**If a fault is about security, do not open an issue.** Read [`SECURITY.md`](SECURITY.md). For each other fault, use the **Bug** form. For a small and clear correction, open a pull request immediately.
 
 ## With an AI agent
 
 An agent needs the same computer as you do. Tell it something like this:
 
 > Read AGENTS.md and CONTRIBUTING.md in this repository, then implement brief WC-NN from
-> docs/gaps.md exactly as written. Don't add crates the brief doesn't name. Run `just check` until it
+> docs/gaps.md exactly as written. Don't add crates the brief doesn't name. Run `cargo xtask ci` until it
 > passes. Don't commit anything else.
 
 If the brief does not answer a question, the agent must stop and ask in the issue. It must not decide.
@@ -55,7 +55,8 @@ If the brief does not answer a question, the agent must stop and ask in the issu
 A maintainer reads each line before the merge. These parts get a second, slower review: passwords and tokens, the hosts for publishing,
 and the import of files from strangers. Expect questions. You get an answer in a few days.
 
-- A new library needs a reason in the commit. Look in `storytold/craft-libs` first.
+- A new library needs a reason in the commit, and a license that ArtCraft permits (`standards/licences.md` in `storytold/craft-contrib`). Look in
+  `storytold/craft-libs` first.
 - WebCraft sends no data home and counts nothing.
 - Tests do not use the network. The exceptions have the mark `#[ignore]`.
 

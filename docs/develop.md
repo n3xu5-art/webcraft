@@ -9,7 +9,8 @@ We tested the steps on a clean Ubuntu 24.04 on 2026-12-30.
 
 ## 1. Set up the computer
 
-You need 8 GB of memory and 30 GB of free disk. On macOS and Windows, only [Rust](https://rustup.rs) and Git are necessary.
+You need 8 GB of memory and 30 GB of free disk. On macOS and Windows, you need [Rust](https://rustup.rs), Git and a C
+compiler: the Xcode Command Line Tools on macOS, the Visual Studio C++ Build Tools on Windows. We did not test these two.
 
 1. On Ubuntu or Debian, install the system packages:
 
@@ -46,8 +47,8 @@ You need 8 GB of memory and 30 GB of free disk. On macOS and Windows, only [Rust
 | A site with its backend | `cargo run -p webcraft-cli -- serve samples/blog/blog.webcraft` |
 | The app for the offline computer | `cargo run --release -p webcraft-offline-app` |
 
-The first build takes some minutes. `serve` shows the address of the site and keeps its data in a folder beside the site file. To keep your
-copy of the repository clean, use another folder: `--data /tmp/blog`.
+The first build takes some minutes. `serve` shows the address of the site. It keeps its data in the folder `webcraft-data`, in the
+folder where you run the command. To keep your copy of the repository clean, use another folder: `--data /tmp/blog`.
 
 **The browser version** needs [Trunk](https://trunkrs.dev): `cargo install --locked trunk`. Then, in the folder `apps/webcraft-web`, run
 `trunk serve` and open the address that it shows.
@@ -114,15 +115,14 @@ GitHub makes all downloads: for Linux, macOS and Windows, a Flatpak, and the bro
 **A version with a number:**
 
 1. Choose the number. Until 1.0, a new minor or alpha number can change the site file or the command line. The changelog must then say how.
-2. Set it, and build one time, so that `Cargo.lock` gets it too:
+2. Set it. This also changes `Cargo.lock`:
 
    ```sh
    cargo xtask version set 0.1.0-alpha.3
-   cargo check --workspace
    ```
 
-3. In `CHANGELOG.md`, put the number and the date in place of "Unreleased". Write the page for the release in `docs/releases/`, with
-   the last one as an example.
+3. In `CHANGELOG.md`, put the number and the date in place of "Unreleased". Write the page for the release, with the
+   last one as an example. Its name must be exact, for example `docs/releases/0.1.0-alpha.3.md`. If not, the release stops at its end.
 4. Merge this as a pull request.
 5. On GitHub, open **Actions**, select **Release**, press **Run workflow**, select `main` and tick `draft`. This takes about 75 minutes. It
    runs all tests, builds each download, and opens each one on a clean computer.
@@ -143,4 +143,4 @@ and off.
 | `house-rules` fails | Somebody changed the first part of `AGENTS.md` | Put it back. That text changes only in `storytold/craft-contrib` |
 | `description` fails | The two lines of the pull request are not correct | §4, step 7 |
 | A test of the window fails only on your computer | It needs fonts or a graphics driver | Look if it passes on GitHub. If it does, tell us in an issue |
-| `Mac check` is red and has no steps | GitHub had no free Mac | Nothing. The workflow tries again |
+| `Mac check` is red and has no steps | GitHub had no free Mac | Nothing. The workflow tries again, 3 times. If it is a draft of a release, the release then fails: run the failed jobs again later |

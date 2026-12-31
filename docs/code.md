@@ -48,7 +48,8 @@ Read [`develop.md`](develop.md) first. It tells how to build and test.
 | `apps/webcraft-offline` | The app for the offline computer |
 | `xtask` | The checks and the version number |
 
-`AGENTS.md`, "Layout", has more about each part.
+`AGENTS.md`, "Layout", has more about most of the parts. Outside the code, `samples/`, `presets/`, `catalogue/` and `locales/` have the content that
+comes with WebCraft, and `packaging/` makes the downloads.
 
 ## 3. An example: a better check
 
@@ -66,6 +67,9 @@ that list.
 3. In `crates/export/src/check.rs`, find `VAGUE`. Add `"learn more"`, and change the number of items from 6 to 7.
 4. Run the test again. Now it passes.
 
+This is only an exercise. For a real change of this list, make the same change in `crates/rate/src/html.rs`, and propose it first in the
+[standards](https://github.com/n3xu5-art/standards): both lists must agree with the checker there.
+
 **Larger changes** go through more parts. The compiler finds most of the places: it stops at each `match` that does not know the new
 item.
 
@@ -74,7 +78,7 @@ item.
 | A problem that the editor finds | `Problem` in `crates/export/src/check.rs` | its words in `crates/ui/src/problems.rs`, its weight in `crates/catalogue/src/rating.rs` |
 | A command | `crates/edit/src/command.rs` | `apply.rs` beside it, a menu item in `crates/ui/src/commands.rs`, the schema (`WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp`) |
 | A kind of element | `Tag` in `crates/model/src/lib.rs` | `export`, `import` (it must read what `export` writes), `preview`, Insert in `ui` |
-| A place to publish | a new file in `crates/publish/src/` with the trait `Host` | the list of hosts in `crates/ui/src/publish.rs` |
+| A place to publish | a new file in `crates/publish/src/` with the trait `Store`. If the place does not store files, use the trait `Host` | `HostRef` in `crates/model/src/host.rs`, `work.rs` and `secrets.rs` beside your file, and the list of hosts in `crates/ui/src/publish.rs` |
 | A framework for the export | a new file in `crates/export/src/targets/` | the list of formats in `export_dialog.rs`, and the page `docs/guide/exporting.md` |
 | A field in the site file | `crates/model` | a default value, so that old files open. If old versions of WebCraft cannot open the new file, the version of the file goes up (`crates/model/src/file.rs`) |
 
@@ -89,7 +93,7 @@ Each text that a person sees goes through `tr(…)`, `tf(…)` or `tc(…)`. The
 | **Each layer is a real HTML element** | People get the code that a careful person writes by hand. It is good for screen readers, and people can leave WebCraft with it | 2 |
 | **No absolute positions in the output** | A page with fixed positions breaks on a phone. Free drawing becomes rows, columns or a grid first | 3 |
 | **Bad states cannot exist in the model** | A check can be forgotten. A type cannot | 2 |
-| **One model, and many formats at the edge** | A new framework or host is one new file. It does not change the others | 11 |
+| **One model, and many formats at the edge** | A new framework or host is one new module. The model stays the same for all of them | 11 |
 | **Open formats, with published schemas** | Other programs can read and write our files | 11 |
 | **All functions work without the window** | Tests, scripts, agents and people who cannot use a mouse all need it | 11 |
 | **Going live is a click of a person.** No command and no agent can do it | A mistake there is public | 14 |
@@ -98,8 +102,8 @@ Each text that a person sees goes through `tr(…)`, `tf(…)` or `tc(…)`. The
 | **Encryption is on the server, decryption is not** | A person who breaks into the server cannot read old messages. `cargo xtask ci` checks that no online part can decrypt | 27, 28 |
 | **The offline app has no network code** | An app that cannot connect cannot leak a key | 28 |
 | **Limits belong to the operator** | Only the computer must limit what a person builds | 38 |
-| **Shared code comes from `storytold/craft-libs`** | WebCraft wants to be one of the ArtCraft apps, and follows their rules | 6 |
-| **We never look at the code of other products** | Nobody can then say that we copied it | `AGENTS.md`, rule 23 |
+| **Shared code comes from `storytold/craft-libs`** | WebCraft wants to be one of the ArtCraft apps, and follows their rules | `AGENTS.md`, rule 9 |
+| **We never copy another product, and never read GPL, LGPL or AGPL code** | WebCraft stays free under its own license | `AGENTS.md`, rule 23 |
 
 When you make a decision of this size, write it in `design.md` with its reason.
 
