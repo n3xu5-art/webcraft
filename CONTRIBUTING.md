@@ -8,8 +8,11 @@ before you send it. Your work gets the license of the code: MIT OR Apache-2.0.
 
 ## The short version
 
-1. **Select an issue** with the label [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief). The label
-   [`good first`](https://github.com/n3xu5-art/webcraft/labels/good%20first) shows the small ones.
+Is this your first change? Read [Your first change](docs/first-change.md).
+
+1. **Select an issue** with the label [`good first issue`](https://github.com/n3xu5-art/webcraft/labels/good%20first%20issue) or
+   [`help wanted`](https://github.com/n3xu5-art/webcraft/labels/help%20wanted). The label
+   [`no code`](https://github.com/n3xu5-art/webcraft/labels/no%20code) shows the ones that need no programming.
 2. **Say that you do it,** in a comment on the issue ("I'll take this"). Then two people do not do the same work. Our own agents use the same
    list, and leave these issues alone.
 3. **Read the rules** in [`AGENTS.md`](AGENTS.md). They are for people and for agents. Read the brief too, in [`docs/gaps.md`](docs/gaps.md) or in
@@ -52,8 +55,8 @@ If the brief does not answer a question, the agent must stop and ask in the issu
 
 ## The review
 
-A maintainer reads each line before the merge. These parts get a second, slower review: passwords and tokens, the hosts for publishing,
-and the import of files from strangers. Expect questions. You get an answer in a few days.
+An agent of the project reads each line, and Nova decides what goes in. These parts get a second, slower review: passwords and tokens,
+the hosts for publishing, and the import of files from strangers. Expect questions. You get an answer in a few days.
 
 - A new library needs a reason in the commit, and a license that ArtCraft permits (`standards/licences.md` in `storytold/craft-contrib`). Look in
   `storytold/craft-libs` first.

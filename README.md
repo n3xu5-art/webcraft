@@ -9,6 +9,8 @@ you run all of it with one command, or export plain HTML and CSS, or export a pr
 > **Alpha.** WebCraft is new, and it is for people who like to try unfinished things. The sites that you make are yours and continue
 > to work, but some functions are not there yet, and others will change. Do not run an important site on it now. If something does not
 > work, tell us in the [issues](https://github.com/n3xu5-art/webcraft/issues).
+>
+> AI agents write most of WebCraft's code, and a person decides what goes in. You can help with an AI tool or without one.
 
 ## What it makes
 
@@ -88,8 +90,10 @@ checks accessibility too.
 - [`docs/code.md`](docs/code.md): the parts of the code, and the reasons for them
 - [`docs/design.md`](docs/design.md): the full design
 - [`ROADMAP.md`](ROADMAP.md): what comes next. [`docs/alpha.md`](docs/alpha.md): what the first alpha still needs
-- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to help. Issues with the label [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief) or
-  [`good first`](https://github.com/n3xu5-art/webcraft/labels/good%20first) are ready for you. Write a comment there before you start
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to help. Issues with the label
+  [`good first issue`](https://github.com/n3xu5-art/webcraft/labels/good%20first%20issue) or
+  [`help wanted`](https://github.com/n3xu5-art/webcraft/labels/help%20wanted) are ready for you. Write a comment there before you start
+- [Your first change](docs/first-change.md): from the download to your first merged change
 
 WebCraft wants to become a part of the [ArtCraft](https://github.com/storytold) suite, and follows its house rules ([`AGENTS.md`](AGENTS.md)).
 
