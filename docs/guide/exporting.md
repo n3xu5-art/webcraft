@@ -58,7 +58,7 @@ You can also open one of these folders in WebCraft. It reads the Markdown pages 
 the place where the layout or the template puts the content. If the Markdown does not obey the rules above, WebCraft skips it, and the report says why. For
 Zola, WebCraft still reads the page from its template.
 
- In Jekyll and Eleventy, a Markdown file with no front matter, such as a `README.md`, is not a page. In Hugo it is a page, because Hugo
+In Jekyll and Eleventy, a Markdown file with no front matter, such as a `README.md`, is not a page. In Hugo it is a page, because Hugo
 shows it in its default template.
 
 ## Into an existing project
