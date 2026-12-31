@@ -74,6 +74,7 @@
 	Person	Persona
 	Sealed	Sellado
 	Picture	Imagen
+	Sealed picture	Imagen sellada
 	to	a
 	of	de
 	Validate	Validar
@@ -135,9 +136,8 @@
 	Removed the field	Se quitó el campo
 	Removed the flow	Se quitó el flujo
 	Removed the node	Se quitó el nodo
-	A flow or a node keeps the name it was given: remove it and add another to change it.	Un flujo o un nodo conserva el nombre que se le dio: para cambiarlo, quítalo y agrega otro.
 	Choose a service to rename.	Elige un servicio para renombrarlo.
-	Choose a collection or a field to rename.	Elige una colección o un campo para renombrarlo.
+	Choose a collection, a field, a flow or a node to rename.	Elige una colección, un campo, un flujo o un nodo para renombrarlo.
 	Choose a provider or a role to rename.	Elige un proveedor o un rol para renombrarlo.
 	A collection	Una colección
 	A field	Un campo
@@ -431,6 +431,7 @@
 # canvas/sample
 	Month	Mes
 	May 2027	Mayo de 2027
+	a day	un día
 	Days	Días
 	A few lines of text, as long as whoever writes them makes them.	Unas líneas de texto, tan largas como quiera quien las escriba.
 	yes	sí
@@ -458,10 +459,23 @@
 	Dragging a size handle. Let go to keep it, Escape cancels. Without a pointer: H on the page, then the arrow keys.	Arrastrando un control de tamaño. Suelta para conservarlo; Escape cancela. Sin mouse: H en la página y luego las flechas.
 
 # canvas/text
+	Editing the text. Done keeps it, Cancel doesn't.	Editando el texto. Listo lo guarda; Cancelar no.
 	Editing the text. Enter finishes, Escape cancels.	Editando el texto. Enter termina; Escape cancela.
+	Done	Listo
+	Keeps the new words.	Guarda el texto nuevo.
+	Puts the old words back.	Recupera el texto anterior.
 	Type the new words for this part. Enter keeps them and Escape cancels.	Escribe el texto nuevo de esta parte. Enter lo guarda y Escape cancela.
 	The text is unchanged.	El texto no cambió.
 	Editing cancelled; the text is unchanged.	Edición cancelada; el texto no cambió.
+
+# canvas/zoom
+	The page is shown at {size} %	La página se muestra al {size} %
+	Zoom out	Alejar
+	Shows the page smaller. The page itself does not change.	Muestra la página más pequeña. La página no cambia.
+	Zoom in	Acercar
+	Shows the page larger. The page itself does not change.	Muestra la página más grande. La página no cambia.
+	Fit	Ajustar
+	Shows the page as wide as the canvas has room for.	Muestra la página tan ancha como quepa en el lienzo.
 
 # canvas
 	the page is gone	la página ya no existe
@@ -469,17 +483,16 @@
 	heading level	heading de nivel
 	Couldn't use the width	No se pudo usar el ancho
 	it must be a number from 240 to 2560.	debe ser un número entre 240 y 2560.
-	Preview: text widths are approximate.	Vista previa: los anchos del texto son aproximados.
 	This page is empty: add the first element with Insert…	Esta página está vacía: agrega el primer elemento con Insertar…
 	Couldn't select that:	No se pudo seleccionar eso:
 	Drew a box.	Se dibujó una caja.
 	Moved.	Se movió.
 	Changed the text.	Se cambió el texto.
+	%	%
 	Width	Ancho
 	The width of the page on screen, in pixels, to see how it looks at that size.	El ancho de la página en pantalla, en píxeles, para ver cómo se ve en ese tamaño.
 	Shows the page at the narrowest width.	Muestra la página en el ancho más angosto.
 	Shows the page at the width where this breakpoint starts.	Muestra la página en el ancho donde empieza este breakpoint.
-	%	%
 	Everything	Todo
 	Version	Versión
 	Shows every version's elements together, or the page as one version of the site shows it.	Muestra juntos los elementos de todas las versiones, o la página como la muestra una versión del sitio.
@@ -499,6 +512,7 @@
 	Locked: part of the design	Bloqueado: es parte del diseño
 	Page width	Ancho de la página
 	Drag, or press the arrow keys, to change the width the page is shown at. Home and End go to the smallest and the largest.	Arrastra o usa las flechas para cambiar el ancho en que se muestra la página. Inicio y Fin van al mínimo y al máximo.
+	Preview: text widths are approximate.	Vista previa: los anchos del texto son aproximados.
 	Decorative image	Imagen decorativa
 	Previous slide	Diapositiva anterior
 	Next slide	Diapositiva siguiente
@@ -1096,6 +1110,12 @@
 	The audio or video is gone.	El audio o video ya no existe.
 	That kind of file isn't for this element.	Ese tipo de archivo no sirve para este elemento.
 
+# narrow
+	Shows this area in the whole window.	Muestra este panel en toda la ventana.
+	Areas	Paneles
+	Takes back the last change.	Deshace el último cambio.
+	Does again what Undo took back.	Rehace lo que quitó Deshacer.
+
 # nodes
 	input	entrada
 	any value	cualquier valor
@@ -1317,6 +1337,15 @@ sender	From	De
 	a form sends to the flow {flow}, which doesn't exist yet. Make the flow in Backend, or choose another, before publishing.	un formulario envía al flujo {flow}, que aún no existe. Crea el flujo en Backend o elige otro antes de publicar.
 	a form sends to the flow {flow}, which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.	un formulario envía al flujo {flow}, que no se inicia con un formulario. Pon un formulario como su disparador en Backend, o elige otro flujo, antes de publicar.
 	a Sign out button, and the site has no way to sign in: add one in Backend › Sign-in before publishing	hay un botón de cerrar sesión, pero el sitio no tiene forma de iniciar sesión: agrega una en Backend › Inicio de sesión antes de publicar
+	the part {part} is about accounts that the site keeps, and it keeps none: add accounts on this site in Backend › Sign-in before publishing	la parte {part} es para cuentas guardadas en el sitio, y no hay ninguna: agrega cuentas en este sitio en Backend › Inicio de sesión antes de publicar
+	the part {part} is for a site that people sign in to, and this one has no way to: add one in Backend › Sign-in before publishing	la parte {part} es para un sitio donde se inicia sesión, y este no tiene cómo: agrega una forma en Backend › Inicio de sesión antes de publicar
+	the part {part} is about a form of its page, and the page has none: put it on the page of the form	la parte {part} se refiere a un formulario de su página, y la página no tiene ninguno: ponla en la página del formulario
+	the part {part} says that everything is sealed, and a form of the page isn't: seal what it sends in Backend, or take the part away	la parte {part} dice que todo está sellado, pero un formulario de la página no lo está: sella en Backend lo que envía o quita la parte
+	the part {part} says that everything is sealed, and a form of the page also sends "{field}", which isn't: seal it too, or take the part away	la parte {part} dice que todo está sellado, pero un formulario de la página también envía "{field}" sin sellar: séllalo también o quita la parte
+	the part {part} says that everything is sealed, and the flow of a form chooses before it seals, or by what it seals, which can show what was sent: seal first, or take the part away	la parte {part} dice que todo está sellado, pero el flujo de un formulario decide antes de sellar, o según lo que sella, y eso puede revelar lo que se envió: sella primero o quita la parte
+	the part {part} says that everything is sealed, and the flow of a form keeps or sends who the person is: seal that too, or take the part away	la parte {part} dice que todo está sellado, pero el flujo de un formulario guarda o envía quién es la persona: sella eso también o quita la parte
+	the part {part} stands beside a part for a password, whose form isn't sealed: put them on a page each	la parte {part} está junto a una parte para contraseña, cuyo formulario no está sellado: pon cada una en su propia página
+	the forms on the page of the part {part} are sealed to different lists of keys: put them on a page each	los formularios de la página de la parte {part} se sellan para listas de claves distintas: pon cada uno en su propia página
 	The node {node} of the flow {flow} sends the message {message}, which no flow takes. Make a flow triggered by that message in Backend before publishing.	El nodo {node} del flujo {flow} envía el mensaje {message}, pero ningún flujo lo recibe. Crea en Backend un flujo que se inicie con ese mensaje antes de publicar.
 	On the mirror	En el espejo
 	The mirror {mirror} can't be published: {why}	El espejo {mirror} no se puede publicar: {why}
@@ -1571,6 +1600,7 @@ font weight	Light	Light
 	Change the video…	Cambiar el video…
 	Opens a window to change the video's address, title or loading.	Abre una ventana para cambiar la dirección, el título o la forma de carga del video.
 	Screen readers say the label; the page doesn't show it. Name what the slides are, such as Projects.	Los lectores de pantalla leen el label, pero la página no lo muestra. Di qué son las diapositivas, por ejemplo, Proyectos.
+	The server draws this part. Its fields and its words are fixed, so what a person types there goes nowhere else.	El servidor dibuja esta parte. Sus campos y su texto son fijos, así que lo que alguien escribe ahí no va a ningún otro lado.
 	Heads	Encabeza
 	Says whether this cell heads a column or a row.	Indica si esta celda encabeza una columna o una fila.
 	The site	El sitio
@@ -1757,10 +1787,10 @@ size	Fill	Llenar el espacio
 	Read status	Leer estado
 	Reads the server's status now.	Lee ahora el estado del servidor.
 	Reading the server's status…	Leyendo el estado del servidor…
-	Publish views	Vistas de Publicar
-	Status	Estado
 	Shows the controls for putting the site on a host.	Muestra los controles para poner el sitio en un host.
+	Status	Estado
 	Shows whether the live site is up and which version it is.	Muestra si el sitio en línea funciona y qué versión es.
+	Publish views	Vistas de Publicar
 	Nothing is live yet, or WebCraft doesn't know where this host shows the live site. Type its public address in the host details on the Publish tab, and its health shows here.	Aún no hay nada en línea, o WebCraft no sabe dónde lo muestra este host. Escribe su dirección pública en los datos del host, en la pestaña Publicar, y aquí verás si funciona.
 	Live address:	Dirección en línea:
 	Check now	Revisar ahora
@@ -2285,6 +2315,14 @@ size	Fill	Llenar el espacio
 	Second choice	Segunda opción
 	Code island	Isla de código
 	Rows	Filas
+	Sign-up	Registro
+	Lost password	Contraseña olvidada
+	New password	Contraseña nueva
+	New recovery code	Código de recuperación nuevo
+	Where you are signed in	Dónde tienes sesión iniciada
+	This form is sealed	Este formulario está sellado
+	This form is sealed, with its keys	Este formulario está sellado, con sus claves
+	The operator's signed statement	Declaración firmada del operador
 	Video	Video
 	JSX	JSX
 	TSX	TSX
