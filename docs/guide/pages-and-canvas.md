@@ -253,7 +253,9 @@ A breakpoint is a width where the layout can change, for example 768 px.
 
 ## Drawings
 
-In a drawing, you put boxes in any place. Select a drawing, or a box in one. Insert › Parts › Drawn box… then adds a box. After that, select Edit › Lay out drawing… (Ctrl+L). WebCraft
+In a drawing, you put boxes in any place. Select a drawing, or a box in one. Insert › Parts › Drawn box… then adds a box.
+
+After that, select Edit › Lay out drawing… (Ctrl+L). WebCraft
 proposes a real layout from your drawing: rows, columns or a grid. It tells you what it changed. You accept it or cancel.
 
 ## What it cannot do yet
