@@ -77,7 +77,7 @@ You can do everything in WebCraft without a mouse.
 
 View › Left Area Larger and Left Area Smaller change the size of the left area. There are the same items for the right and the bottom area.
 
-Edit › Preferences… has the language of the editor. WebCraft uses the language of your system, if it has it. Only English is there now.
+Edit › Preferences… has the language of the editor. WebCraft uses the language of your system, if it has it. English and Spanish are there now.
 Preferences also has the switch that permits an AI agent to use the window ([Work with an agent](agents.md)).
 
 ## What it cannot do yet

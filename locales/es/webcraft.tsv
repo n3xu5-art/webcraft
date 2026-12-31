@@ -1,0 +1,2473 @@
+# WebCraft 0.1.0-alpha.2: every string the editor shows, as craft-i18n's webcraft.tsv.
+# Write each translation in the third column, after the second tab; what is left empty shows in English.
+# {name} placeholders stay as they are, in the order the language needs. A backslash and n is a line break, a backslash and t a tab.
+# A word in the first column says which of two meanings the English has there. Rows shown together are near each other.
+# Write the language's own name here, as its speakers do:
+@id	language.name	Español
+
+# app
+	Ready.	Listo.
+	edited	editado
+	WebCraft	WebCraft
+	Agents connected	Agentes conectados
+	WebCraft writes plain HTML and CSS files that you own.	WebCraft crea archivos HTML y CSS sencillos que son tuyos.
+	hidden	panel oculto
+	shown	panel visible
+	The clipboard holds no text to paste.	No hay texto para pegar en el portapapeles.
+	Markdown text	Texto en Markdown
+	Paragraph	Párrafo
+	Couldn't paste: Markdown text holds at most 256 KiB.	No se pudo pegar: el texto en Markdown admite 256 KiB como máximo.
+	Added	Se agregó
+	It read as Markdown; Edit › Paste as Text keeps the marks as typed.	Se interpretó como Markdown; Editar › Pegar como texto conserva los símbolos tal como se escribieron.
+	Undone.	Se deshizo el cambio.
+	Nothing to undo.	No hay nada que deshacer.
+	Redone.	Se rehízo el cambio.
+	Nothing to redo.	No hay nada que rehacer.
+	already as large as it goes.	ya alcanzó su tamaño máximo.
+	already as small as it goes.	ya alcanzó su tamaño mínimo.
+	px	px
+	New site.	Sitio nuevo.
+	Simple mode is on. View, Simple mode turns it off.	El modo simple está activado. Se desactiva en Ver, Modo simple.
+	Simple mode is off.	El modo simple está desactivado.
+	Couldn't open	No se pudo abrir
+	Opened	Se abrió
+	there are no pages in it	no contiene páginas
+	1 page	1 página
+	pages	páginas
+	everything was kept.	se conservó todo.
+	1 thing wasn't kept (see Problems).	no se conservó 1 cosa (ver Problemas).
+	things weren't kept (see Problems).	cosas no se conservaron (ver Problemas).
+	from	desde
+	Couldn't save the site	No se pudo guardar el sitio
+	Saved	Se guardó
+	Couldn't save	No se pudo guardar
+	Check what will be written, then choose Write the files.	Revisa qué se va a escribir y luego elige Escribir los archivos.
+	Couldn't export the site	No se pudo exportar el sitio
+	Left alone:	Sin tocar:
+	Warnings:	Advertencias:
+	Couldn't ask	No se pudo preguntar
+	Cancelled.	Cancelado.
+	Nothing selected.	No hay nada seleccionado.
+	Selected	Seleccionado
+	locked	bloqueado
+	Stays behind:	Se queda:
+	1 file written	1 archivo escrito
+	files written	archivos escritos
+
+# areas
+	Pages and Layers	Páginas y Capas
+	Properties	Propiedades
+	Code and Problems	Código y Problemas
+
+# backend_area
+	Text	Texto
+	Long text	Texto largo
+	Email	Correo
+	Address	Dirección
+	Number	Número
+	Yes or no	Sí o no
+	Date	Fecha
+	Date and time	Fecha y hora
+	Choice	Opción
+	Reference	Referencia
+	List	Lista
+	Person	Persona
+	Sealed	Sellado
+	Picture	Imagen
+	to	a
+	of	de
+	Validate	Validar
+	Store	Guardar
+	Get	Obtener
+	Respond	Responder
+	Notify	Notificar
+	If	Si
+	For each	Para cada
+	Value	Valor
+	Send	Enviar
+	Component	Componente
+	Seal	Sellar
+	Update	Actualizar
+	Delete	Eliminar
+	Total	Total
+	A form is sent	Se envía un formulario
+	A request arrives	Llega una petición
+	A schedule	Un horario
+	A message	Un mensaje
+	next	siguiente
+	then	entonces
+	else	si no
+	each	cada uno
+	done	al terminar
+	GET	GET
+	POST	POST
+	PUT	PUT
+	DELETE	DELETE
+	required	obligatorio
+	not reached	sin conexión
+	Collections	Colecciones
+	Flows	Flujos
+	Services	Servicios
+	Add a service	Agregar un servicio
+	serves the pages	sirve las páginas
+	Sign-in	Inicio de sesión
+	Roles	Roles
+	Add a collection first.	Agrega primero una colección.
+	A message from the site	Un mensaje del sitio
+	The backend is empty: pick Collections or Flows in the list, then add the first one	El backend está vacío: elige Colecciones o Flujos en la lista y agrega el primer elemento
+	Blocks	Bloques
+	Shows the flows as blocks that you stack, like a list of steps.	Muestra los flujos como bloques que se apilan, como una lista de pasos.
+	Nodes	Nodos
+	Shows the flows as nodes joined by wires.	Muestra los flujos como nodos unidos con cables.
+	Showing the blocks.	Se muestran los bloques.
+	Showing the nodes.	Se muestran los nodos.
+	Pick a flow or a node of one in the list to see it.	Elige en la lista un flujo, o un nodo de un flujo, para verlo.
+	Backend list	Lista del backend
+	Choose a service, a collection or a flow to see its settings.	Elige un servicio, una colección o un flujo para ver sus ajustes.
+	Choose a collection or a flow to see its settings.	Elige una colección o un flujo para ver sus ajustes.
+	Choose a provider or a role to see its settings.	Elige un proveedor o un rol para ver sus ajustes.
+	Couldn't change the backend:	No se pudo cambiar el backend:
+	Choose a collection, a field, a flow or a node to remove.	Elige una colección, un campo, un flujo o un nodo para quitarlo.
+	Choose a provider or a role to remove.	Elige un proveedor o un rol para quitarlo.
+	Choose a service to remove.	Elige un servicio para quitarlo.
+	Removed the service	Se quitó el servicio
+	Removed the collection	Se quitó la colección
+	Removed the field	Se quitó el campo
+	Removed the flow	Se quitó el flujo
+	Removed the node	Se quitó el nodo
+	A flow or a node keeps the name it was given: remove it and add another to change it.	Un flujo o un nodo conserva el nombre que se le dio: para cambiarlo, quítalo y agrega otro.
+	Choose a service to rename.	Elige un servicio para renombrarlo.
+	Choose a collection or a field to rename.	Elige una colección o un campo para renombrarlo.
+	Choose a provider or a role to rename.	Elige un proveedor o un rol para renombrarlo.
+	A collection	Una colección
+	A field	Un campo
+	A service	Un servicio
+	A way to sign in	Una forma de iniciar sesión
+	A role	Un rol
+	Added the collection	Se agregó la colección
+	Added the field	Se agregó el campo
+	Added the flow	Se agregó el flujo
+	Added the node	Se agregó el nodo
+	Sign in with n3xu5	Iniciar sesión con n3xu5
+	Added the service	Se agregó el servicio
+	Everything is in it now; Add a service again to split the site.	Ahora contiene todo; usa Agregar un servicio otra vez para dividir el sitio.
+	name	nombre
+	now sends the message	ahora envía el mensaje
+	Made the flow that takes it:	Se creó el flujo que lo recibe:
+	in the service	en el servicio
+	Add to the backend	Agregar al backend
+	Rename	Renombrar
+	A new message	Un mensaje nuevo
+	Choose what to add. Arrow keys choose, Enter adds it.	Elige qué agregar. Elige con las flechas y agrega con Enter.
+	Add	Agregar
+	Name	Nombre
+	The name of the new item. It starts with a letter.	El nombre del elemento nuevo. Empieza con una letra.
+	New name	Nombre nuevo
+	The new name. It starts with a letter.	El nombre nuevo. Empieza con una letra.
+	Name of the new message	Nombre del mensaje nuevo
+	The name of the new message. It starts with a letter.	El nombre del mensaje nuevo. Empieza con una letra.
+	Also make the flow that takes it	Crear también el flujo que lo recibe
+	Adds a flow that starts when this message arrives.	Agrega un flujo que empieza cuando llega este mensaje.
+	A name starts with a letter a to z and has only a to z, 0 to 9 and _, up to 32 characters.	Un nombre empieza con una letra de la a a la z y solo usa a-z, 0-9 y _, con un máximo de 32 caracteres.
+	Makes the change and closes this window.	Hace el cambio y cierra esta ventana.
+	Cancel	Cancelar
+	Closes this window and changes nothing.	Cierra esta ventana sin cambiar nada.
+	Nothing to add.	No hay nada que agregar.
+	Couldn't add it:	No se pudo agregar:
+	Couldn't use that message:	No se pudo usar ese mensaje:
+	Renamed to	Se renombró a
+	Renamed the service	Se renombró el servicio
+	Renamed the provider	Se renombró el proveedor
+	Couldn't rename it:	No se pudo renombrar:
+
+# backend_inspector
+	This address can be used.	Esta dirección se puede usar.
+	It can't be used yet:	Todavía no se puede usar:
+	Couldn't change the issuer:	No se pudo cambiar el emisor:
+	first	primera
+	Add a collection first, for it to refer to.	Agrega primero una colección a la que pueda referirse.
+	Kind	Tipo
+	Longest	Longitud máxima
+	The longest is a whole number of characters.	La longitud máxima es un número entero de caracteres.
+	Smallest	Mínimo
+	Largest	Máximo
+	A smallest or largest is a number, or left empty.	El mínimo y el máximo son números, o se dejan vacíos.
+	Whole numbers only	Solo números enteros
+	Accepts only numbers with no decimals.	Solo acepta números sin decimales.
+	Options, one per line	Opciones, una por línea
+	Refers to	Se refiere a
+	Item	Elemento
+	item	elemento
+	Longer side in pixels	Lado más largo en píxeles
+	The longer side is a whole number of pixels, or left empty to keep the size.	El lado más largo es un número entero de píxeles, o se deja vacío para conservar el tamaño.
+	Required	Obligatorio
+	Says that this field must be filled in.	Indica que este campo es obligatorio.
+	Field	Campo
+	Remove	Quitar
+	Takes this field out of the collection.	Quita este campo de la colección.
+	Add a field	Agregar un campo
+	Adds a new field to the collection.	Agrega un campo nuevo a la colección.
+	Collection	Colección
+	Collection name	Nombre de la colección
+	Renamed the collection to	La colección se renombró a
+	fields. Insert in the list adds one.	campos. Insertar, en la lista, agrega uno.
+	Nobody: no page shows them	Nadie: ninguna página las muestra
+	Whoever its {field} is, each only theirs	Quien esté en {field}: cada persona ve solo las suyas
+	Pages may show its rows to	Las páginas pueden mostrar sus filas a
+	Pages may show the rows of {name} to {who}.	Las páginas pueden mostrar las filas de {name} a: {who}.
+	No page may show the rows of {name}.	Ninguna página puede mostrar las filas de {name}.
+	Insert… on a page has its rows, how many there are, and on the page of one row each value.	En una página, Insertar… ofrece sus filas, cuántas hay y, en la página de una fila, cada valor.
+	Service	Servicio
+	Service name	Nombre del servicio
+	Serves the pages	Sirve las páginas
+	Makes this the service that sends the site's pages to readers.	Hace que este servicio envíe las páginas del sitio a quienes lo visitan.
+	The pages are served by the service	Las páginas las sirve el servicio
+	No service serves the pages now.	Ahora ningún servicio sirve las páginas.
+	F2 in the list changes the name. A service keeps its own data and talks to the others by messages.	F2 en la lista cambia el nombre. Un servicio guarda sus propios datos y se comunica con los demás por mensajes.
+	Owns	Contiene
+	Nothing yet. A collection's or a flow's Service choice moves it here.	Nada todavía. Para mover aquí una colección o un flujo, cambia su opción Servicio.
+	Goes to this collection.	Va a esta colección.
+	Flow	Flujo
+	Goes to this flow.	Va a este flujo.
+	Messages	Mensajes
+	Sends	Envía
+	flow	flujo
+	Goes to the flow that sends this message.	Va al flujo que envía este mensaje.
+	Takes	Recibe
+	Goes to the flow that takes this message.	Va al flujo que recibe este mensaje.
+	It sends and takes no messages yet.	Todavía no envía ni recibe mensajes.
+	Field name	Nombre del campo
+	Renamed the field to	El campo se renombró a
+	Changed the field	Se cambió el campo
+	Unique	Único
+	Says that no two rows may have the same value here.	Indica que no puede haber dos filas con el mismo valor aquí.
+	Changed the trigger of	Se cambió el disparador de
+	Trigger	Disparador
+	forms name this flow; their controls are its fields.	formularios usan este flujo; sus controles son los campos del flujo.
+	Method	Método
+	Path	Ruta
+	Request fields	Campos de la petición
+	Hour	Hora
+	Day	Día
+	Week	Semana
+	Runs every	Se ejecuta cada
+	On the hour.	A la hora en punto.
+	At midnight, UTC.	A medianoche, UTC.
+	At midnight as Monday begins, UTC.	A medianoche al empezar el lunes, UTC.
+	A time missed while the site was stopped runs once, when it starts again.	Si el sitio estaba detenido a esa hora, se ejecuta una vez cuando vuelve a iniciar.
+	Message name	Nombre del mensaje
+	Message fields	Campos del mensaje
+	A flow uses only the collections of its own service. "Move with" sends the flow and its collection together.	Un flujo solo usa las colecciones de su propio servicio. "Mover con" envía juntos el flujo y su colección.
+	Start	Inicio
+	No node yet	Aún no hay nodo
+	Starts at	Empieza en
+	The flow starts at	El flujo empieza en
+	The flow has no start.	El flujo no tiene inicio.
+	Who may ask	Quién puede pedirlo
+	Anyone (nobody is asking)	Cualquiera (nadie lo pide)
+	Add a way to sign in first	Agrega primero una forma de iniciar sesión
+	Sign-in provider	Proveedor de inicio de sesión
+	Id:	Id:
+	F2 in the list changes the id.	F2 en la lista cambia el id.
+	Label	Label
+	Issuer	Emisor
+	Signing in with GitHub can be chosen here, and webcraft-cli serve refuses to start with it until it is built.	Aquí se puede elegir iniciar sesión con GitHub, pero webcraft-cli serve no arranca con esa opción hasta que esté terminada.
+	Who may make an account	Quién puede crear una cuenta
+	The codes are made on the server's machine: webcraft-cli people add <name> makes one for a name, and webcraft-cli people invite makes an invite code.	Los códigos se crean en la computadora del servidor: webcraft-cli people add <name> crea uno para un nombre, y webcraft-cli people invite crea un código de invitación.
+	There is no email, so a person who loses both their password and their recovery code can't get the account back.	No se usa correo, así que quien pierda su contraseña y también su código de recuperación no podrá recuperar la cuenta.
+	Another provider of this site already has accounts on this site (name and password). A site has only one.	Otro proveedor de este sitio ya tiene cuentas en este sitio (nombre y contraseña). Solo puede haber uno por sitio.
+	The client id and secret are set where the site is served, never in the site file, in these two variables:	El client id y el secret se definen donde se sirve el sitio, nunca en el archivo del sitio, en estas dos variables:
+	Role	Rol
+	Role name	Nombre del rol
+	No page or flow is for this role yet.	Ninguna página ni flujo es para este rol todavía.
+	Used by	Lo usan
+	Page	Página
+	Goes to this page.	Va a esta página.
+	Sealed values stay unreadable to anyone who copies the disk, a backup or the database, or breaks in later; not to someone who controls the server while one arrives. Not yet post-quantum.	Los valores sellados no los puede leer quien copie el disco, un respaldo o la base de datos, ni quien entre después; sí quien controle el servidor en el momento en que llega uno. Aún no es poscuántico.
+	What this form sends is sealed for the list	Lo que envía este formulario se sella para la lista
+	Seal what this form sends	Sellar lo que envía este formulario
+	Encrypts what the form sends as soon as it arrives, and keeps only that.	Cifra lo que envía el formulario en cuanto llega y guarda solo la versión cifrada.
+	Sealed what the form sends for the list	Se selló lo que envía el formulario para la lista
+	Changed the settings of	Se cambiaron los ajustes de
+	Fields to check	Campos a revisar
+	Removes the rows that refer to this one as well. Without it, a row that others refer to is not removed.	Quita también las filas que se refieren a esta. Sin esto, no se quita una fila a la que otras se refieren.
+	Remove what refers to it too	Quitar también lo que se refiere a ella
+	No filter	Sin filtro
+	Filter by field	Filtrar por campo
+	Read at most	Leer como máximo
+	How many rows to read is a whole number.	La cantidad de filas a leer es un número entero.
+	A page	Una página
+	A redirect	Una redirección
+	JSON	JSON
+	Responds with	Responde con
+	Go to	Ir a
+	Fields sent	Campos que se envían
+	Nothing: count the rows	Nada: contar las filas
+	Adds up	Suma
+	It keeps only some rows. The site file says which; the window can't change that yet.	Solo conserva algunas filas. El archivo del sitio dice cuáles; la ventana aún no puede cambiarlo.
+	A name between braces, such as {name}, is an input: its value stands there.	Un nombre entre llaves, como {name}, es una entrada: ahí aparece su valor.
+	Subject	Asunto
+	A new message…	Un mensaje nuevo…
+	Message	Mensaje
+	Taken in the service	Lo recibe el servicio
+	Taken by the flow	Lo recibe el flujo
+	No flow takes this message yet.	Ningún flujo recibe este mensaje todavía.
+	is equal to	es igual a
+	is not equal to	es distinto de
+	is less than	es menor que
+	is at most	es menor o igual que
+	is more than	es mayor que
+	is at least	es mayor o igual que
+	Compare	Comparar
+	Goes through each item of the list wired to its input.	Recorre cada elemento de la lista conectada a su entrada.
+	Encrypts what is wired to it, so that only the holder of a key in the list can read it. The server keeps the list in its data folder, as seal/<list>.pub.asc.	Cifra lo que tiene conectado para que solo pueda leerlo quien tenga una clave de la lista. El servidor guarda la lista en su carpeta de datos, como seal/<list>.pub.asc.
+	List of keys	Lista de claves
+	the list of keys	la lista de claves
+	Fields to seal	Campos a sellar
+	A component, kept in the file	Un componente, guardado en el archivo
+	A value written here	Un valor escrito aquí
+	A value of the request	Un valor de la petición
+	Value from	Valor desde
+	The request has no fields to take a value from.	La petición no tiene campos de los que tomar un valor.
+	Request field	Campo de la petición
+	A number is written with digits.	Un número se escribe con dígitos.
+	A yes or no is written true or false.	Un sí o no se escribe true o false.
+	This node takes no inputs.	Este nodo no tiene entradas.
+	Not set	Sin definir
+	Input	Entrada
+	Wired from	Conectado desde
+	Cleared the input	Se vació la entrada
+	value	valor
+	Set the input	Se definió la entrada
+	This node ends the flow: it has no exit.	Este nodo termina el flujo: no tiene salida.
+	Nowhere	A ningún lado
+	goes to	va a
+	goes nowhere	no va a ningún lado
+	Node	Nodo
+	Kind:	Tipo:
+	Inputs	Entradas
+	Exits	Salidas
+	Select a collection or a flow in the list to see its settings.	Selecciona una colección o un flujo en la lista para ver sus ajustes.
+	Collections hold rows of fields. Insert adds a collection.	Las colecciones guardan filas con campos. Insertar agrega una colección.
+	A flow runs when its trigger happens. Insert adds a flow.	Un flujo se ejecuta cuando ocurre su disparador. Insertar agrega un flujo.
+	A provider is a way for people to sign in. Insert adds one.	Un proveedor es una forma de iniciar sesión. Insertar agrega uno.
+	A role is a name that some signed-in people have. Insert adds one.	Un rol es un nombre que tienen algunas personas con sesión iniciada. Insertar agrega uno.
+	A service is a named part of the backend. It owns collections and flows and talks to the others by messages. Insert adds one.	Un servicio es una parte del backend con nombre. Tiene sus propias colecciones y flujos, y se comunica con los demás por mensajes. Insertar agrega uno.
+	Insert adds a collection or a flow to this service.	Insertar agrega una colección o un flujo a este servicio.
+	A collection belongs to one service, and only that service's flows use it. "Move with" sends the collection and its flow together.	Una colección pertenece a un servicio, y solo la usan los flujos de ese servicio. "Mover con" envía juntas la colección y su flujo.
+	Picked the flow	Flujo elegido:
+	Picked the collection	Colección elegida:
+	Opened the page	Se abrió la página
+	Couldn't open the page:	No se pudo abrir la página:
+	The name of this collection.	El nombre de esta colección.
+	The name of this service.	El nombre de este servicio.
+	The name of this field.	El nombre de este campo.
+	The name of this role.	El nombre de este rol.
+	Chooses the service that keeps this item's data and runs it.	Elige el servicio que guarda los datos de este elemento y lo ejecuta.
+	Chooses what makes this flow start.	Elige qué hace que empiece este flujo.
+	Chooses the kind of web request that starts this flow.	Elige el tipo de petición web que inicia este flujo.
+	The path of the web request that starts this flow.	La ruta de la petición web que inicia este flujo.
+	Chooses how often this flow runs.	Elige cada cuánto se ejecuta este flujo.
+	The name of the message that starts this flow.	El nombre del mensaje que inicia este flujo.
+	Chooses the step this flow starts at.	Elige en qué paso empieza este flujo.
+	The name of the list of public keys this node seals for.	El nombre de la lista de claves públicas para la que sella este nodo.
+	Chooses who may start this flow.	Elige quién puede iniciar este flujo.
+	The name people see on the sign-in button.	El nombre que ve la gente en el botón de iniciar sesión.
+	Chooses the kind of sign-in this provider offers.	Elige qué tipo de inicio de sesión ofrece este proveedor.
+	The web address of the provider that checks who people are.	La dirección web del proveedor que verifica la identidad de las personas.
+	Chooses who may make a new account with this provider.	Elige quién puede crear una cuenta nueva con este proveedor.
+	Chooses the collection this step works on.	Elige con qué colección trabaja este paso.
+	Chooses the field a row must match to be read.	Elige con qué campo debe coincidir una fila para leerla.
+	The most rows this step reads.	El máximo de filas que lee este paso.
+	Chooses what this step answers with.	Elige con qué responde este paso.
+	Chooses the page this step shows.	Elige qué página muestra este paso.
+	The address this step sends the reader to.	La dirección a la que este paso lleva a la persona.
+	The subject line of the message this step sends.	El asunto del mensaje que envía este paso.
+	Chooses the message this step sends.	Elige qué mensaje envía este paso.
+	The name of the message this step sends.	El nombre del mensaje que envía este paso.
+	Chooses how this step compares the two values.	Elige cómo compara este paso los dos valores.
+	Chooses where this step gets the value it compares.	Elige de dónde toma este paso el valor que compara.
+	The value this step compares with.	El valor con el que compara este paso.
+	Chooses the part of the request this step reads.	Elige qué parte de la petición lee este paso.
+	The choices people can pick from, one on each line.	Las opciones que se pueden elegir, una por línea.
+	Chooses the kind of value this field holds.	Elige qué tipo de valor guarda este campo.
+	The most characters this field holds.	El máximo de caracteres que admite este campo.
+	Chooses the collection this field points at.	Elige a qué colección apunta este campo.
+	The smallest number this field accepts.	El número más bajo que acepta este campo.
+	The largest number this field accepts.	El número más alto que acepta este campo.
+	Chooses the step that runs next on this path.	Elige qué paso se ejecuta después en este camino.
+	A value written here for this input, in place of a wire.	Un valor escrito aquí para esta entrada, en lugar de un cable.
+	Chooses where this input gets its value.	Elige de dónde toma su valor esta entrada.
+
+# blocks
+	empty	vacío
+	Nothing runs yet. Insert adds the first block.	Aún no se ejecuta nada. Insertar agrega el primer bloque.
+	Not run	No se ejecuta
+	This block has no slots.	Este bloque no tiene espacios.
+	The hat stays: it is the flow's trigger. Change it in the inspector.	El bloque inicial no se quita: es el disparador del flujo. Cámbialo en Propiedades.
+	Delete lifts a block. Enter on a slot lists what fits there, with Clear.	Suprimir levanta un bloque. Enter en un espacio muestra qué cabe ahí, junto con Vaciar.
+	Delete lifts a block. Move to the block you want to lift.	Suprimir levanta un bloque. Ve al bloque que quieres levantar.
+	Can't move it there:	No se puede mover ahí:
+	Can't place it there:	No se puede colocar ahí:
+	Blocks of	Bloques de
+	Nothing placed.	No se colocó nada.
+	Move cancelled.	Se canceló el movimiento.
+	Palette	Paleta
+	Drag it into the stack, or press it to place it after the block that has the keyboard.	Arrástralo a la pila, o presiónalo para colocarlo después del bloque activo.
+	Picked	Elegido:
+	Moved	Se movió
+	Placed	Se colocó
+	Couldn't place it:	No se pudo colocar:
+	Lifted	Se levantó
+
+# canvas/moving
+	Couldn't change the page:	No se pudo cambiar la página:
+	Dragging. Let go to drop it, Escape cancels. Without a pointer: Alt with the arrow keys.	Arrastrando. Suelta para colocarlo; Escape cancela. Sin mouse: Alt con las flechas.
+	It stays where it was.	Se queda donde estaba.
+	It can't go there:	No puede ir ahí:
+	It can't go there.	No puede ir ahí.
+	can't drop here	no se puede soltar aquí
+
+# canvas/sample
+	Month	Mes
+	May 2027	Mayo de 2027
+	Days	Días
+	A few lines of text, as long as whoever writes them makes them.	Unas líneas de texto, tan largas como quiera quien las escriba.
+	yes	sí
+	May 12, 2027	12 de mayo de 2027
+	May 12, 2027, 14:30	12 de mayo de 2027, 14:30
+
+# canvas/sizing
+	Width handle	Control de ancho
+	Padding top handle	Control de padding superior
+	Padding right handle	Control de padding derecho
+	Padding bottom handle	Control de padding inferior
+	Padding left handle	Control de padding izquierdo
+	Drag to change the width of the selected part. Press H, then the arrow keys, to do it without a pointer.	Arrastra para cambiar el ancho de la parte seleccionada. Sin mouse: presiona H y luego las flechas.
+	Drag to change the space inside the selected part. Press H, then the arrow keys, to do it without a pointer.	Arrastra para cambiar el espacio interior de la parte seleccionada. Sin mouse: presiona H y luego las flechas.
+	width	ancho
+	padding-top	padding-top
+	padding-right	padding-right
+	padding-bottom	padding-bottom
+	padding-left	padding-left
+	max	máx.
+	Size change cancelled.	Se canceló el cambio de tamaño.
+	The arrow keys change it, with Shift by 8. Enter keeps it, Escape cancels, H goes on.	Las flechas lo cambian; con Shift, de 8 en 8. Enter lo conserva, Escape cancela y H pasa al siguiente.
+	Size handles off.	Controles de tamaño desactivados.
+	Nothing changed.	No cambió nada.
+	Dragging a size handle. Let go to keep it, Escape cancels. Without a pointer: H on the page, then the arrow keys.	Arrastrando un control de tamaño. Suelta para conservarlo; Escape cancela. Sin mouse: H en la página y luego las flechas.
+
+# canvas/text
+	Editing the text. Enter finishes, Escape cancels.	Editando el texto. Enter termina; Escape cancela.
+	Type the new words for this part. Enter keeps them and Escape cancels.	Escribe el texto nuevo de esta parte. Enter lo guarda y Escape cancela.
+	The text is unchanged.	El texto no cambió.
+	Editing cancelled; the text is unchanged.	Edición cancelada; el texto no cambió.
+
+# canvas
+	the page is gone	la página ya no existe
+	Choose a picture	Elegir una imagen
+	heading level	heading de nivel
+	Couldn't use the width	No se pudo usar el ancho
+	it must be a number from 240 to 2560.	debe ser un número entre 240 y 2560.
+	Preview: text widths are approximate.	Vista previa: los anchos del texto son aproximados.
+	This page is empty: add the first element with Insert…	Esta página está vacía: agrega el primer elemento con Insertar…
+	Couldn't select that:	No se pudo seleccionar eso:
+	Drew a box.	Se dibujó una caja.
+	Moved.	Se movió.
+	Changed the text.	Se cambió el texto.
+	Width	Ancho
+	The width of the page on screen, in pixels, to see how it looks at that size.	El ancho de la página en pantalla, en píxeles, para ver cómo se ve en ese tamaño.
+	Shows the page at the narrowest width.	Muestra la página en el ancho más angosto.
+	Shows the page at the width where this breakpoint starts.	Muestra la página en el ancho donde empieza este breakpoint.
+	%	%
+	Everything	Todo
+	Version	Versión
+	Shows every version's elements together, or the page as one version of the site shows it.	Muestra juntos los elementos de todas las versiones, o la página como la muestra una versión del sitio.
+	Showing the page as this version shows it:	La página se muestra como en esta versión:
+	Showing every version's elements together.	Se muestran juntos los elementos de todas las versiones.
+	Light	Claro
+	Shows the page with its light colours.	Muestra la página con sus colores claros.
+	Showing the page in light mode.	La página se muestra en modo claro.
+	Dark	Oscuro
+	Shows the page with its dark colours.	Muestra la página con sus colores oscuros.
+	Showing the page in dark mode.	La página se muestra en modo oscuro.
+	The page can't be shown:	No se puede mostrar la página:
+	Page at	Página a
+	Not laid out yet	Aún sin acomodar
+	Drawn at	Posición en el dibujo
+	Shown with an example	Se muestra con un ejemplo
+	Locked: part of the design	Bloqueado: es parte del diseño
+	Page width	Ancho de la página
+	Drag, or press the arrow keys, to change the width the page is shown at. Home and End go to the smallest and the largest.	Arrastra o usa las flechas para cambiar el ancho en que se muestra la página. Inicio y Fin van al mínimo y al máximo.
+	Decorative image	Imagen decorativa
+	Previous slide	Diapositiva anterior
+	Next slide	Diapositiva siguiente
+	1 of {n}	1 de {n}
+
+# code
+	The page can't be written yet.	Todavía no se puede generar la página.
+	The page can't be written yet:	Todavía no se puede generar la página:
+	HTML	HTML
+	CSS	CSS
+	This element has no styles of its own.	Este elemento no tiene estilos propios.
+	The code of the page, shown for reading. It changes when the page changes.	El código de la página, solo para leerlo. Cambia cuando cambia la página.
+
+# colours
+	dark	oscuro
+	Custom colour	Color personalizado
+	None	Ninguno
+	Chooses one of the site's colours, or a custom colour.	Elige uno de los colores del sitio o un color personalizado.
+	hex	hex
+	The colour written in hex, like #1a2b3c.	El color en hexadecimal, como #1a2b3c.
+
+# commands
+	New	Nuevo
+	File	Archivo
+	New from a Sample…	Nuevo desde un ejemplo…
+	Open…	Abrir…
+	Open Site Folder…	Abrir carpeta del sitio…
+	Open Notes…	Abrir notas…
+	Open Notes Folder…	Abrir carpeta de notas…
+	Save	Guardar
+	Save As…	Guardar como…
+	Export…	Exportar…
+	Export List as OPML…	Exportar lista como OPML…
+	Quit	Salir
+	Undo	Deshacer
+	Edit	Editar
+	Redo	Rehacer
+	Lay out drawing…	Acomodar dibujo…
+	Paste as Text	Pegar como texto
+	Paste as Markdown	Pegar como Markdown
+	Preferences…	Preferencias…
+	Insert…	Insertar…
+	Insert	Insertar
+	Outline from OPML…	Esquema desde OPML…
+	Code	Código
+	View	Ver
+	Problems	Problemas
+	Notes	Notas
+	Publish	Publicar
+	Files	Archivos
+	Backend	Backend
+	Simple mode	Modo simple
+	Edit in browser	Editar en el navegador
+	Hand over…	Entregar…
+	Site	Sitio
+	Take back the design	Recuperar el diseño
+	Next Area	Área siguiente
+	Previous Area	Área anterior
+	Take the tour	Hacer el recorrido
+	Help	Ayuda
+	Skip the tour	Saltar el recorrido
+	About WebCraft	Acerca de WebCraft
+	Duplicate	Duplicar
+	Move Up	Mover arriba
+	Move Down	Mover abajo
+	Move Out	Mover afuera
+	Move In	Mover adentro
+	Add to the backend…	Agregar al backend…
+	Show the flow as blocks	Mostrar el flujo como bloques
+	Show the flow as nodes	Mostrar el flujo como nodos
+	No Recent Files	No hay archivos recientes
+	Open Recent	Abrir reciente
+	Parts	Partes
+	Widget…	Widget…
+	Drawn box…	Caja dibujada…
+	Code island…	Isla de código…
+	Add page…	Agregar página…
+	Rename page…	Renombrar página…
+	Remove page	Quitar página
+	Move page up	Subir página
+	Move page down	Bajar página
+	Site settings…	Ajustes del sitio…
+	Left Area Larger	Agrandar área izquierda
+	Left Area Smaller	Reducir área izquierda
+	Right Area Larger	Agrandar área derecha
+	Right Area Smaller	Reducir área derecha
+	Bottom Area Larger	Agrandar área inferior
+	Bottom Area Smaller	Reducir área inferior
+
+# control
+	The arguments aren't right	Los argumentos no son correctos
+	There is no page number	No existe la página número
+	after	después de
+	inside	dentro de
+	Tried to change a video.	Se intentó cambiar un video.
+	Deleted	Se eliminó
+	Duplicated	Se duplicó
+	Changed the tag of	Se cambió el tag de
+	Renamed	Se renombró
+	Changed the text of	Se cambió el texto de
+	Changed the code of	Se cambió el código de
+	Changed the code of page	Se cambió el código de la página
+	Changed the layout of	Se cambió el layout de
+	Changed the size of	Se cambió el tamaño de
+	Changed the style of	Se cambió el estilo de
+	Moved or resized	Se movió o cambió de tamaño
+	Drew a box in	Se dibujó una caja en
+	Added page	Se agregó la página
+	Changed page	Se cambió la página
+	Removed page	Se quitó la página
+	Moved a page.	Se movió una página.
+	Changed the breakpoints.	Se cambiaron los breakpoints.
+	Changed the colours.	Se cambiaron los colores.
+	Changed the fonts.	Se cambiaron las fuentes.
+	Changed the site's name or language.	Se cambió el nombre o el idioma del sitio.
+	Changed the stylesheet code.	Se cambió el código de la hoja de estilos.
+	Changed the site's profile.	Se cambió el perfil del sitio.
+	Changed the site's mirrors.	Se cambiaron los espejos del sitio.
+	Changed which mirrors show	Se cambió qué espejos muestran
+	Changed which part is shared:	Se cambió qué parte se comparte:
+	Changed when the canary is called stale.	Se cambió cuándo caduca el canary.
+	Changed whether island scripts may run when served.	Se cambió si los scripts de las islas pueden ejecutarse al servir el sitio.
+	The site writes a sitemap.	El sitio genera un sitemap.
+	The site writes no sitemap.	El sitio no genera un sitemap.
+	Changed the review mark of	Se cambió la marca de revisión de
+	Changed who may change what.	Se cambió quién puede cambiar qué.
+	Changed who to ask or the note to the client.	Se cambió a quién preguntar o la nota para el cliente.
+	Changed the backend.	Se cambió el backend.
+	Changed who may sign in or see what.	Se cambió quién puede iniciar sesión o ver qué.
+	more changes	cambios más
+	An agent	Un agente
+	WebCraft has no tool called	WebCraft no tiene una herramienta llamada
+	The person has a dialog open in WebCraft. Try again when it is closed.	La persona tiene una ventana abierta en WebCraft. Inténtalo otra vez cuando la cierre.
+	There is no element at	No hay ningún elemento en
+	There are no commands to apply.	No hay comandos que aplicar.
+	At most	Como máximo
+	commands go in one call; send them in several calls.	comandos por llamada; envíalos en varias llamadas.
+	Command	El comando
+	was refused:	no se aceptó:
+	nothing was changed.	no se cambió nada.
+	Nothing was changed.	No se cambió nada.
+	The site has 1 page.	El sitio tiene 1 página.
+	The site has	El sitio tiene
+	pages.	páginas.
+	It has been handed over, so mayChange says what you may change.	Ya se entregó, así que mayChange indica qué puedes cambiar.
+	Say which words to look for.	Indica qué texto buscar.
+	Look for at most	Busca como máximo
+	characters at a time.	caracteres a la vez.
+	Nothing on the site says that.	Nada en el sitio dice eso.
+	Found it in 1 place.	Se encontró en 1 lugar.
+	Found it in	Se encontró en
+	places.	lugares.
+	Say the new words (text), or for a link its new address (href).	Indica el texto nuevo (text) o, si es un enlace, su dirección nueva (href).
+	The words can be at most	El texto puede tener como máximo
+	characters.	caracteres.
+	That is a	Eso es:
+	, which has no words to change. A picture's file is changed with replace_picture.	, que no tiene texto que cambiar. El archivo de una imagen se cambia con replace_picture.
+	, not a link, so it has no address to change.	, no un enlace, así que no tiene una dirección que cambiar.
+	Say where the link goes: a page of this site, or an address.	Indica a dónde va el enlace: una página de este sitio o una dirección.
+	A link can't run code, so that address isn't allowed.	Un enlace no puede ejecutar código, así que esa dirección no se permite.
+	Claude asks you to choose a new picture. The window is showing the question; nothing changes until you choose one.	Claude te pide elegir una imagen nueva. La ventana muestra la pregunta; nada cambia hasta que elijas una.
+	WebCraft is making the draft. Call publish_status in a moment for its link.	WebCraft está creando el borrador. Llama a publish_status en un momento para obtener su enlace.
+	Claude asks you to make draft	Claude te pide poner el borrador
+	the live site	como sitio en línea
+	The window is showing the question; the decision is yours.	La ventana muestra la pregunta; la decisión es tuya.
+	Claude asks you to put back version	Claude te pide restaurar la versión
+	The person said yes. n3xu5 now waits for an owner to make it live on n3xu5.art.	La persona dijo que sí. Ahora n3xu5 espera a que un propietario lo ponga en línea en n3xu5.art.
+	The person is still deciding.	La persona aún está decidiendo.
+	The person said yes. WebCraft is making it happen.	La persona dijo que sí. WebCraft lo está haciendo.
+	The person said no. Nothing was changed.	La persona dijo que no. No se cambió nada.
+	Nothing has been asked yet.	Aún no se ha pedido nada.
+	WebCraft is asking the host. Call versions again in a moment.	WebCraft le está preguntando al host. Llama a versions otra vez en un momento.
+	The host has no versions yet.	El host todavía no tiene versiones.
+	The host keeps 1 version.	El host guarda 1 versión.
+	The host keeps	El host guarda
+	versions.	versiones.
+	This is the site guide: what the site is, what may be changed, and who to ask.	Esta es la guía del sitio: qué es, qué se puede cambiar y a quién preguntar.
+
+# discard
+	Unsaved changes	Cambios sin guardar
+	Save the changes to	¿Guardar los cambios de
+	before going on?	antes de continuar?
+	Saves the site, then goes on.	Guarda el sitio y continúa.
+	Don't save	No guardar
+	Goes on and throws away the changes.	Continúa y descarta los cambios.
+	Stops, and keeps the site open as it is.	Se detiene y deja el sitio abierto tal como está.
+
+# drawing
+	×	×
+	Box	Caja
+	Couldn't move the box:	No se pudo mover la caja:
+	Couldn't make a drawing: the page can't be shown.	No se pudo crear un dibujo: no se puede mostrar la página.
+	Couldn't make a drawing: a box has no place on the page.	No se pudo crear un dibujo: una caja no tiene lugar en la página.
+	Made a drawing. Its boxes stay where they are.	Se creó un dibujo. Sus cajas se quedan donde están.
+	Couldn't make a drawing:	No se pudo crear un dibujo:
+	Select a drawing, or a box in one, to draw a box in.	Selecciona un dibujo, o una caja dentro de uno, para dibujar ahí una caja.
+	Draw a box	Dibujar una caja
+	X	X
+	Y	Y
+	Height	Alto
+	A number, in pixels, for the box's place or size in the drawing.	Un número, en píxeles, para la posición o el tamaño de la caja en el dibujo.
+	Add box	Agregar caja
+	Adds the box to the drawing.	Agrega la caja al dibujo.
+	That number is too large.	Ese número es demasiado grande.
+	A number of pixels, like 16.	Un número de píxeles, como 16.
+	The width must be more than 0.	El ancho debe ser mayor que 0.
+	The height must be more than 0.	El alto debe ser mayor que 0.
+	Couldn't draw the box:	No se pudo dibujar la caja:
+
+# export_dialog
+	A new folder	Una carpeta nueva
+	Into an existing project	Un proyecto existente
+	Writes the files into a folder you choose, creating it if it isn't there.	Escribe los archivos en la carpeta que elijas y la crea si no existe.
+	Keeps what is already in the project. Only files WebCraft wrote before and nobody has changed are rewritten; any other file is left alone, with the new version beside it as name.webcraft-new. Nothing is deleted.	Conserva lo que ya está en el proyecto. Solo se reescriben los archivos que WebCraft creó antes y que nadie ha cambiado; los demás no se tocan, y la versión nueva queda al lado como nombre.webcraft-new. No se borra nada.
+	the new version is beside it as	la versión nueva está al lado como
+	the new version is already in	la versión nueva ya está en
+	a file that isn't WebCraft's is already called	un archivo que no es de WebCraft ya se llama
+	left alone, you changed it after WebCraft wrote it	no se toca: lo cambiaste después de que WebCraft lo creó
+	left alone, it was in the project already	no se toca: ya estaba en el proyecto
+	left alone, no longer written by WebCraft	no se toca: WebCraft ya no lo genera
+	remove it yourself if you don't need it	bórralo tú si no lo necesitas
+	new file	archivo nuevo
+	rewritten, WebCraft wrote it before and nobody has changed it	se reescribe: WebCraft lo creó antes y nadie lo ha cambiado
+	the new version of	la versión nueva de
+	1 file will be written	Se escribirá 1 archivo
+	files will be written	archivos por escribir
+	Semantic classes and a stylesheet	Clases semánticas y una hoja de estilos
+	Utility classes	Clases de utilidad
+	Each element gets a class named for what it is, and one stylesheet holds the rules.	Cada elemento recibe una clase con un nombre que dice qué es, y las reglas van en una sola hoja de estilos.
+	Each element gets utility classes, and the stylesheet is the input a package.json builds into the real one. Builds with Tailwind CSS.	Cada elemento recibe clases de utilidad, y la hoja de estilos es la base que un package.json compila en la definitiva. Se compila con Tailwind CSS.
+	Plain HTML and CSS	HTML y CSS puros
+	Nunjucks templates (.njk)	Plantillas de Nunjucks (.njk)
+	Go templates with content files	Plantillas de Go con archivos de contenido
+	Liquid templates with front matter	Plantillas de Liquid con front matter
+	Astro components (.astro)	Componentes de Astro (.astro)
+	Jinja-style templates for Rust	Plantillas estilo Jinja para Rust
+	Tera templates with content files	Plantillas de Tera con archivos de contenido
+	JSX components (.jsx)	Componentes JSX (.jsx)
+	Solid JSX components (.jsx)	Componentes JSX de Solid (.jsx)
+	Vue single-file components (.vue)	Componentes de un solo archivo de Vue (.vue)
+	Svelte components (.svelte)	Componentes de Svelte (.svelte)
+	Web Components (custom elements)	Web Components (custom elements)
+	One .html file for each page and one style.css. Opens in any browser and goes on any host.	Un archivo .html por página y un style.css. Se abre en cualquier navegador y funciona en cualquier host.
+	A layout and a partial for each part shared by every page, and a file for each page. Builds with Eleventy.	Un layout, un partial por cada parte que comparten todas las páginas y un archivo por página. Se compila con Eleventy.
+	A base layout, partials and content files, set to write about.html, not about/. Builds with Hugo.	Un layout base, partials y archivos de contenido, configurados para generar about.html y no about/. Se compila con Hugo.
+	A layout, includes and page files with front matter. Builds with Jekyll.	Un layout, includes y archivos de página con front matter. Se compila con Jekyll.
+	A layout, a component for each shared part and a page for each page, with a package.json. Builds with Astro.	Un layout, un componente por cada parte compartida y un archivo por página, con un package.json. Se compila con Astro.
+	A base template, parts and one template for each page, for a Rust site that renders them with the askama crate.	Una plantilla base, partes y una plantilla por página, para un sitio en Rust que las procesa con el crate askama.
+	Templates and content files, with pages at about/ as Zola writes them. Builds with Zola.	Plantillas y archivos de contenido, con las páginas en about/ como las genera Zola. Se compila con Zola.
+	A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with React.	Un componente por cada parte compartida, un layout y un componente por página, en un proyecto con un package.json. Se compila con React.
+	A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Solid.	Un componente por cada parte compartida, un layout y un componente por página, en un proyecto con un package.json. Se compila con Solid.
+	A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Vue.	Un componente por cada parte compartida, un layout y un componente por página, en un proyecto con un package.json. Se compila con Vue.
+	A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Svelte.	Un componente por cada parte compartida, un layout y un componente por página, en un proyecto con un package.json. Se compila con Svelte.
+	One components.js with a custom element for each shared part and the layout, and a page file for each page. Needs no build.	Un components.js con un custom element para el layout y para cada parte compartida, y un archivo por página. No hace falta compilar.
+	Review draft	Borrador para revisión
+	A copy of the site for a client to read and answer, with a feedback layer. Their notes go where you say, or they save them as a file to email.	Una copia del sitio para que un cliente la revise y deje comentarios. Sus notas llegan a donde tú digas, o las guarda en un archivo para enviarlo por correo.
+	Where notes are sent (optional)	A dónde se envían las notas (opcional)
+	Where the draft sends the notes people write.	A dónde envía el borrador las notas que escribe la gente.
+	An https address, an address on this machine (localhost or 127.0.0.1), or a path on this site starting with /. Left empty, the draft saves the notes as a file to email.	Una dirección https, una dirección en esta computadora (localhost o 127.0.0.1) o una ruta de este sitio que empiece con /. Si queda vacío, el borrador guarda las notas en un archivo para enviarlo por correo.
+	Where files are put (optional)	A dónde se envían los archivos (opcional)
+	Where the draft sends files people attach.	A dónde envía el borrador los archivos que la gente adjunta.
+	The same kinds of address. It needs a place for notes. Left empty, a file goes inside the notes.	Acepta los mismos tipos de dirección. Necesita un lugar para las notas. Si queda vacío, el archivo va dentro de las notas.
+	Shared word (optional)	Palabra compartida (opcional)
+	A word people must type before the draft shows.	Una palabra que hay que escribir para ver el borrador.
+	The draft asks for this word before it shows. It is a door, not a lock: the word is written in the page, so it keeps a draft out of the way and does not keep it private.	El borrador pide esta palabra antes de mostrarse. Es una puerta, no un candado: la palabra está escrita en la página, así que evita visitas casuales, pero no lo hace privado.
+	Write the site as:	Generar el sitio como:
+	Chooses how the site is written out. The sentence under it says more.	Elige cómo se genera el sitio. La frase de abajo explica más.
+	Writes a copy for people to review, with a way for them to send notes back.	Genera una copia para revisión, con una forma de enviarte notas.
+	Write the classes as:	Generar las clases como:
+	Chooses how the style rules are named. The sentence under it says more.	Elige cómo se nombran las reglas de estilo. La frase de abajo explica más.
+	Next	Siguiente
+	Goes to the next step.	Va al siguiente paso.
+	Closes this window and writes nothing.	Cierra esta ventana sin escribir nada.
+	Write this version:	Generar esta versión:
+	Chooses which version of the site is written: only what that version shows.	Elige qué versión del sitio se genera: solo lo que muestra esa versión.
+	Writing	Se genera
+	Write it into:	Guardar en:
+	Chooses where the files go. The sentence under it says more.	Elige a dónde van los archivos. La frase de abajo explica más.
+	Choose folder…	Elegir carpeta…
+	Opens a window to pick the folder to write into.	Abre una ventana para elegir la carpeta donde se escribirán los archivos.
+	Back	Atrás
+	Goes back to the step before.	Regresa al paso anterior.
+	element	elemento
+	kept in the site file	se conserva en el archivo del sitio
+	around the page isn't used by this format; the page is written as usual	que rodea la página no se usa en este formato; la página se genera como siempre
+	Stylesheet code is written at the end of the Tailwind input. Its class names are the source's, so they won't match the utility classes.	El código de la hoja de estilos se agrega al final del archivo de entrada de Tailwind. Sus nombres de clase son los originales, así que no coincidirán con las clases de utilidad.
+	a shared part	una parte compartida
+	written as an arbitrary property	se escribe como propiedad arbitraria
+	not written	no se escribe
+	has no utility class	no tiene clase de utilidad
+	Into the project	En el proyecto
+	Will be written	Se escribirán
+	Will be left alone	No se tocarán
+	Stays behind	Se queda
+	1 file already holds exactly what would be written.	1 archivo ya contiene exactamente lo que se escribiría.
+	files already hold exactly what would be written.	archivos ya contienen exactamente lo que se escribiría.
+	Write the files	Escribir los archivos
+	Writes the site into the folder you chose.	Escribe el sitio en la carpeta que elegiste.
+	Export	Exportar
+
+# files
+	Writing a review draft isn't available here.	Aquí no se puede generar un borrador para revisión.
+	Writing into a project isn't available here.	Aquí no se puede escribir en un proyecto.
+	Opening a folder of notes isn't available here.	Aquí no se puede abrir una carpeta de notas.
+	Saving a picture isn't available here.	Aquí no se puede guardar una imagen.
+	Reading a picture isn't available here.	Aquí no se puede leer una imagen.
+	Reading an outline isn't available here.	Aquí no se puede leer un esquema.
+	Adding a file to the site isn't available here.	Aquí no se puede agregar un archivo al sitio.
+	Writing the guide isn't available here.	Aquí no se puede escribir la guía.
+	Listing the site's folder isn't available here.	Aquí no se puede mostrar la carpeta del sitio.
+	Reading the site's folder isn't available here.	Aquí no se puede leer la carpeta del sitio.
+	reading the site's folder isn't available here	aquí no se puede leer la carpeta del sitio
+	Writing into the site's folder isn't available here.	Aquí no se puede escribir en la carpeta del sitio.
+
+# files_area
+	{n} bytes	{n} bytes
+	{n} kB	{n} kB
+	{n} MB	{n} MB
+	changed {when}	cambió {when}
+	Listing the host's files…	Buscando los archivos del host…
+	The site can't be exported: {why}	No se puede exportar el sitio: {why}
+	The host has no files yet.	El host todavía no tiene archivos.
+	The host has 1 file.	El host tiene 1 archivo.
+	The host has {n} files.	El host tiene {n} archivos.
+	Couldn't get the file	No se pudo traer el archivo
+	Save the site first, so it has a folder.	Guarda primero el sitio para que tenga una carpeta.
+	Got {path} from the host into the site's folder.	Se trajo {path} del host a la carpeta del sitio.
+	replaced the one there	reemplazó al que había
+	added to the host	se agregó al host
+	Put {path}: {how}.	Se subió {path}: {how}.
+	No host is connected. Connect one in Publish to see its files.	No hay un host conectado. Conecta uno en Publicar para ver sus archivos.
+	On {host}	En {host}
+	{host} takes a built site, not a folder of files, so there are no files to list or move here.	{host} recibe un sitio ya compilado, no una carpeta de archivos, así que aquí no hay archivos que mostrar ni mover.
+	Refresh files	Actualizar archivos
+	Looks again at the files on the site and on the host.	Vuelve a revisar los archivos del sitio y del host.
+	Put on the host	Subir al host
+	Sends the chosen files from the site to the host.	Envía al host los archivos elegidos del sitio.
+	Get from the host	Traer del host
+	Brings the chosen files from the host into the site.	Trae al sitio los archivos elegidos del host.
+	Save the site to list the pictures in its folder, and to get files into it.	Guarda el sitio para ver las imágenes de su carpeta y poder traer archivos a ella.
+	This site	Este sitio
+	The site has no files to list.	El sitio no tiene archivos que mostrar.
+	Nothing is deleted from here.	Desde aquí no se borra nada.
+	On the host	En el host
+	The host's files aren't listed yet. Choose Refresh files.	Aún no se muestran los archivos del host. Elige Actualizar archivos.
+	Making a draft live replaces everything in the live folder, so the next one removes a file put here by hand. Put a file again after it, or choose a host whose live site is at its top.	Poner un borrador en línea reemplaza todo en la carpeta live, así que el siguiente borra los archivos que subas a mano. Vuelve a subirlos después, o elige un host que tenga el sitio en línea en su carpeta principal.
+	Couldn't put the file	No se pudo subir el archivo
+	That is the site's own file, so Get leaves it alone.	Ese es el archivo del propio sitio, así que Traer no lo toca.
+	Put a file on the host	Subir un archivo al host
+	Put {path} on the host?	¿Subir {path} al host?
+	Replaces {path} on the host{file}. The file that is there now isn't kept.	Reemplaza {path} en el host{file}. El archivo que está ahí ahora no se conserva.
+	Replace {path}	Reemplazar {path}
+	{path} isn't on the host yet, so this adds it. Nothing is replaced.	{path} aún no está en el host, así que se agregará. No se reemplaza nada.
+	Put {path}	Subir {path}
+	Get a file from the host	Traer un archivo del host
+	Get {path} from the host?	¿Traer {path} del host?
+	Replaces {path} in the site's folder{file}.	Reemplaza {path} en la carpeta del sitio{file}.
+	{path} isn't in the site's folder yet, so this adds it. Nothing is replaced.	{path} aún no está en la carpeta del sitio, así que se agregará. No se reemplaza nada.
+	Get {path}	Traer {path}
+	Closes this window and moves nothing.	Cierra esta ventana sin mover nada.
+	Goes ahead as the question says.	Continúa como dice la pregunta.
+	Cancelled. Nothing was changed.	Cancelado. No se cambió nada.
+	Putting {path} on the host…	Subiendo {path} al host…
+	Getting {path} from the host…	Trayendo {path} del host…
+	{path} isn't one of the site's files any more.	{path} ya no es uno de los archivos del sitio.
+	on the host	en el host
+	not on the host	no está en el host
+
+# fits
+	Nothing is selected.	No hay nada seleccionado.
+
+# flow_edit
+	Request	Petición
+	no	no
+	When the	Cuando el formulario de
+	form is sent	se envía
+	When	Cuando
+	is asked	recibe una petición
+	hour	hora
+	day	día
+	week	semana
+	When it is time: every	Cuando es la hora: cada
+	When the message	Cuando el mensaje
+	arrives	llega
+	Store into	Guardar en
+	Get from	Obtener de
+	Change a row of	Cambiar una fila de
+	Remove a row of	Quitar una fila de
+	Count	Contar
+	Add up	Sumar
+	Text:	Texto:
+	Respond with the page	Responder con la página
+	Respond with a redirect to	Responder con una redirección a
+	Respond with JSON	Responder con JSON
+	Notify the owner:	Notificar al propietario:
+	left equals right	el izquierdo es igual al derecho
+	left differs from right	el izquierdo es distinto del derecho
+	left is less than right	el izquierdo es menor que el derecho
+	left is at most right	el izquierdo es menor o igual que el derecho
+	left is more than right	el izquierdo es mayor que el derecho
+	left is at least right	el izquierdo es mayor o igual que el derecho
+	Send the message	Enviar el mensaje
+	Seal for	Sellar para
+	Value:	Valor:
+	Value from the request:	Valor de la petición:
+	not set	sin definir
+	Data	Datos
+	Logic	Lógica
+	Clear	Vaciar
+	output fits	salida de datos cabe aquí
+	outputs fit	salidas de datos caben aquí
+	node to go to	nodo disponible
+	nodes to go to	nodos disponibles
+	Fill the slot	Llenar el espacio
+	Choose where it goes	Elige dónde va
+	Place a block	Colocar un bloque
+	Choose what goes into	Elige qué va en
+	Fits here	Cabe aquí
+	Choose where this exit goes:	Elige a dónde va esta salida:
+	Goes to	Va a
+	Type to search the blocks. Arrow keys choose, Enter places the block.	Escribe para buscar bloques. Elige con las flechas y coloca con Enter.
+	Search	Buscar
+	Type a word to find a block.	Escribe una palabra para encontrar un bloque.
+	No block matches.	Ningún bloque coincide.
+	Blocks to place	Bloques para colocar
+	Fill	Llenar el espacio
+	Place	Colocar
+	Puts the chosen block in the flow.	Pone el bloque elegido en el flujo.
+	Filled	Se llenó
+	Cleared	Se vació
+	exit now goes to	salida ahora va a
+	exit now goes nowhere	salida ya no va a ningún lado
+
+# handover
+	Anyone	Cualquiera
+	Words and pictures only	Solo textos e imágenes
+	Locked	Bloqueado
+	Couldn't change who may change this:	No se pudo cambiar quién puede cambiar esto:
+	Nothing to change: it was set already.	No hay nada que cambiar: ya estaba así.
+	Who may change this	Quién puede cambiar esto
+	parts	partes
+	Who may change this colour	Quién puede cambiar este color
+	the designer	quien diseñó el sitio
+	You can change words, pictures and links. The design stays as	Puedes cambiar textos, imágenes y enlaces. El diseño es de
+	made it.	y no se modifica.
+	This site hasn't been handed over.	Este sitio no se ha entregado.
+	Hand over the site	Entregar el sitio
+	Handing over keeps the design as it is. The person who keeps the site can change what you leave open, and nothing else. WebCraft writes a guide for them and for their Claude beside the site file.	Al entregar, el diseño se queda como está. Quien se encargue del sitio podrá cambiar lo que dejes abierto y nada más. WebCraft escribe una guía para esa persona y para su Claude junto al archivo del sitio.
+	They can change the words and pictures of:	Podrá cambiar los textos e imágenes de:
+	Nothing is set to words and pictures only.	No hay nada en Solo textos e imágenes.
+	Locked:	Bloqueado:
+	Nothing on a page is locked.	No hay nada bloqueado en las páginas.
+	Locked colours:	Colores bloqueados:
+	Everything not listed can be changed freely. The page colours, type, breakpoints and code are always the designer's once the site is handed over.	Lo que no está en la lista se puede cambiar libremente. Los colores de la página, la tipografía, los breakpoints y el código siempre quedan a cargo de quien diseñó el sitio después de entregarlo.
+	Who to ask	A quién preguntar
+	The name or address of the person to ask before changing what is locked.	El nombre o la dirección de la persona a quien preguntar antes de cambiar lo bloqueado.
+	A note to the person who keeps the site	Una nota para quien se encargue del sitio
+	A message that is written into the guide for the person who keeps the site.	Un mensaje que se escribe en la guía para quien se encargue del sitio.
+	Save the site first, so the guide can be written beside it.	Guarda primero el sitio para poder escribir la guía junto a él.
+	Hand over	Entregar
+	Hands the site over and writes the guide beside it.	Entrega el sitio y escribe la guía junto a él.
+	Handed over	Entregado
+	Wrote	Se escribió
+	beside the site file	junto al archivo del sitio
+	Save the site to keep the handover.	Guarda el sitio para conservar la entrega.
+	Take the design back, so that everything can be changed again?	¿Recuperar el diseño para poder cambiar todo otra vez?
+	Who may change what stays as you set it, and takes effect again when you hand the site over. The guide file stays where it is.	Los permisos se quedan como los definiste y vuelven a aplicarse al entregar el sitio. El archivo de la guía se queda donde está.
+	Closes this window and keeps the design handed over.	Cierra esta ventana y deja el diseño entregado.
+	Take back	Recuperar
+	Takes the design back, so you can change everything again.	Recupera el diseño para que puedas cambiar todo otra vez.
+	Took the design back. Everything can be changed again.	Se recuperó el diseño. Ya se puede cambiar todo otra vez.
+
+# insert_search
+	Shared parts	Partes compartidas
+	Site data	Datos del sitio
+	Type to search. Arrow keys choose, Enter adds it, Escape closes.	Escribe para buscar. Elige con las flechas, agrega con Enter y cierra con Escape.
+	Type a word to find what you can add here.	Escribe una palabra para ver qué puedes agregar aquí.
+	Nothing matches, or nothing fits here.	No hay coincidencias, o nada de eso cabe aquí.
+	Items to insert	Elementos para insertar
+	Adds the chosen item to the page.	Agrega el elemento elegido a la página.
+
+# island
+	Insert a code island	Insertar una isla de código
+	An island keeps code WebCraft can't draw, as text. It is never run here; it runs when an exported project is built.	Una isla guarda como texto el código que WebCraft no puede dibujar. Aquí nunca se ejecuta; se ejecuta al compilar un proyecto exportado.
+	Written in:	Escrito en:
+	Chooses the kind of code the island holds.	Elige el tipo de código que contiene la isla.
+	Adds an empty code island to the page.	Agrega una isla de código vacía a la página.
+	Remove the page's code	Quitar el código de la página
+	The code around the content of the page	El código que rodea el contenido de la página
+	will be removed. Undo brings it back.	se quitará. Con Deshacer lo recuperas.
+	Remove the code	Quitar el código
+	Takes the code away from the page. Undo brings it back.	Quita el código de la página. Con Deshacer lo recuperas.
+	Removed the code of page	Se quitó el código de la página
+	inline script here	script incrustado aquí
+	inline scripts here	scripts incrustados aquí
+	won't run when the site is served: the site setting blocks island scripts.	sin permiso para ejecutarse al servir el sitio: un ajuste del sitio bloquea los scripts de las islas.
+	will run when the site is served, allowed by its exact text.	con permiso para ejecutarse al servir el sitio, según su texto exacto.
+	Won't run when served: {how}.	No se ejecutará al servir el sitio: {how}.
+
+# layers
+	not shown here	no se muestra aquí
+	shared	compartida
+	It can't move up: it is already the first here.	No se puede subir: ya es el primero aquí.
+	Moved up.	Se movió hacia arriba.
+	It can't move down: it is already the last here.	No se puede bajar: ya es el último aquí.
+	Moved down.	Se movió hacia abajo.
+	It can't move out: it is already at the top level.	No se puede mover afuera: ya está en el nivel superior.
+	Moved out.	Se movió hacia afuera.
+	It can't move in: there is no element before it to hold it.	No se puede mover adentro: no hay un elemento antes que lo contenga.
+	It can't move in: an image can't hold other elements.	No se puede mover adentro: una imagen no puede contener otros elementos.
+	Moved in.	Se movió hacia adentro.
+	This page is empty. Use Insert to add an element.	Esta página está vacía. Usa Insertar para agregar un elemento.
+	Layer tree	Árbol de capas
+	Couldn't select	No se pudo seleccionar
+	a path is numbers joined by /, like 1/0.	una ruta son números unidos con /, como 1/0.
+	Deleted.	Se eliminó.
+	Duplicated.	Se duplicó.
+	last in	al final de
+	Change to an image	Cambiar a una imagen
+	Insert an image	Insertar una imagen
+	Alt text: what the image shows	Texto alternativo: qué muestra la imagen
+	Words that say what the image shows, for people who cannot see it.	Palabras que dicen qué muestra la imagen, para quienes no pueden verla.
+	Decorative	Decorativa
+	Marks the image as only decoration, so screen readers skip it and it needs no alt text.	Marca la imagen como simple decoración: los lectores de pantalla la omiten y no necesita texto alternativo.
+	Change	Cambiar
+	Puts the image on the page.	Coloca la imagen en la página.
+	Changed to an image.	Se cambió a una imagen.
+	Image	Imagen
+
+# layout_dialog
+	Select a drawing to lay out.	Selecciona un dibujo para acomodarlo.
+	the drawing	el dibujo
+	The page can't be shown, so the drawing can't be measured.	No se puede mostrar la página, así que no se puede medir el dibujo.
+	There are no boxes in this drawing to lay out. Draw some first.	Este dibujo no tiene cajas para acomodar. Dibuja algunas primero.
+	The layout can't be applied:	No se puede aplicar el layout:
+	Lay out drawing	Acomodar dibujo
+	Accept	Aceptar
+	Applies the proposed layout to the drawing.	Aplica al dibujo el layout propuesto.
+	Select	Seleccionar
+	Selects the elements that block the layout.	Selecciona los elementos que impiden el layout.
+	Close	Cerrar
+	Laid out	Se acomodó
+	Closed.	Se cerró.
+	A box	Una caja
+	and	y
+	overlap. Move them apart and lay out again.	están encimadas. Sepáralas y vuelve a acomodar.
+	These boxes interlock, so they aren't a row, a column or a grid. Move them so they line up, or group some first.	Estas cajas están entrelazadas, así que no forman una fila, una columna ni un grid. Muévelas para alinearlas o agrupa algunas primero.
+	A drawing can lay out at most	Un dibujo puede acomodar como máximo
+	boxes, in groups no more than	cajas, en grupos de hasta
+	deep.	niveles.
+	The drawing's own size can't be used.	No se puede usar el tamaño del dibujo.
+	The drawn position or size of	La posición o el tamaño dibujado de
+	can't be used.	no se puede usar.
+	New groups:	Grupos nuevos:
+	They'll be spread evenly between the ends instead.	Se repartirán por igual entre los extremos.
+	They'll all be	Todas serán de
+	px.	px.
+	They'll be made even.	Se igualarán.
+	The gaps were uneven:	Las separaciones eran desiguales:
+	The boxes don't line up on one edge, so they'll line up at the start.	Las cajas no están alineadas por un borde, así que se alinearán al inicio.
+	The reading order will be	El orden de lectura será
+	not the order they were drawn in.	no el orden en que se dibujaron.
+	The grid's columns keep the width of the widest box drawn in each, so they won't change with the page.	Las columnas del grid conservan el ancho de su caja más ancha, así que no cambiarán con la página.
+	Rows were	Las filas tenían
+	px apart and columns	px de separación y las columnas,
+	px; both will be	px; ambas tendrán
+	Normal flow.	Flujo normal.
+	A row	Una fila
+	A column	Una columna
+	spread between the ends	repartidas entre los extremos
+	px apart	px de separación
+	items at the start	elementos al inicio
+	items centred	elementos centrados
+	items at the end	elementos al final
+	items stretched	elementos estirados
+	A grid of	Un grid de
+	column	columna
+	columns	columnas
+	px padding	px de padding
+	padding	padding
+
+# live_edit
+	Couldn't start editing in the browser:	No se pudo empezar a editar en el navegador:
+	Stopped editing in the browser.	Se detuvo la edición en el navegador.
+	Couldn't open your browser, so editing in the browser stopped.	No se pudo abrir tu navegador, así que se detuvo la edición.
+	Editing in your browser, at 127.0.0.1:{n}. Choose Edit in browser again to stop.	Editando en tu navegador, en 127.0.0.1:{n}. Elige Editar en el navegador otra vez para detenerlo.
+	Couldn't build the pages for the browser:	No se pudieron generar las páginas para el navegador:
+	That element holds others. Change its words in WebCraft.	Ese elemento contiene otros. Cambia su texto en WebCraft.
+	Changed words from the browser.	Se cambió texto desde el navegador.
+
+# media_pick
+	Choosing a file isn't available here.	Aquí no se puede elegir un archivo.
+	Couldn't add the file:	No se pudo agregar el archivo:
+	Save the site first, so it has a folder to keep the file in.	Guarda primero el sitio para que tenga una carpeta donde poner el archivo.
+	The audio or video is gone.	El audio o video ya no existe.
+	That kind of file isn't for this element.	Ese tipo de archivo no sirve para este elemento.
+
+# nodes
+	input	entrada
+	any value	cualquier valor
+	exit	salida
+	to nobody: no flow takes it	a nadie: ningún flujo lo recibe
+	nobody takes it	nadie lo recibe
+	Message wire	Cable de mensaje
+	not used	sin usar
+	output	salida de datos
+	the trigger	el disparador
+	Also:	También:
+	This exit goes nowhere. Enter chooses where.	Esta salida no va a ningún lado. Enter elige a dónde.
+	Nothing runs yet. Insert adds the first node.	Aún no se ejecuta nada. Insertar agrega el primer nodo.
+	Nothing runs after this node.	No se ejecuta nada después de este nodo.
+	Nothing goes to this node.	Nada va a este nodo.
+	Nothing is wired to this input.	No hay nada conectado a esta entrada.
+	No data comes from another node.	No llegan datos de otro nodo.
+	Nothing reads this output.	Nada lee esta salida de datos.
+	No node reads this node's data.	Ningún nodo lee los datos de este.
+	The trigger stays: it is the flow's trigger. Change it in the inspector.	El disparador no se quita: es el que inicia el flujo. Cámbialo en Propiedades.
+	Delete lifts a node. Move to the node you want to lift.	Suprimir levanta un nodo. Ve al nodo que quieres levantar.
+	in	en
+	A message wire. Enter picks the flow at its other end.	Un cable de mensaje. Enter elige el flujo del otro extremo.
+	Nodes of	Nodos de
+	Zoom	Zoom
+	Fitted the flow at	Flujo ajustado al
+	No flow takes this message yet. Add a flow in the list whose trigger is a message with this name.	Ningún flujo recibe este mensaje todavía. Agrega en la lista un flujo cuyo disparador sea un mensaje con este nombre.
+	of the flow	del flujo
+
+# notes
+	Blank	Espacio en blanco
+	Answer	Respuesta
+	Comment	Comentario
+	Photo	Foto
+	General comments	Comentarios generales
+	MB	MB
+	KB	KB
+	bytes	bytes
+	refused	sin aceptar
+	no longer on the page	ya no está en la página
+	waiting for the host	en espera del host
+	not placed	sin colocar
+	proposal	propuesta
+	to read, then dismiss	para leer y descartar
+	Save the picture and show it in	Guardar la imagen y mostrarla en
+	Save the video into the site's folder (it isn't placed: WebCraft has no video element)	Guardar el video en la carpeta del sitio (no se coloca: WebCraft no tiene un elemento de video)
+	Opening notes isn't available here.	Aquí no se pueden abrir notas.
+	Only the first	Solo se leyeron los primeros
+	files were read.	archivos.
+	Couldn't open the notes folder	No se pudo abrir la carpeta de notas
+	No notes were opened.	No se abrieron notas.
+	Opened 1 file of notes.	Se abrió 1 archivo de notas.
+	files of notes.	archivos de notas.
+	older	anteriores
+	were left out: a newer one from the same reader is open.	se omitieron: hay una más nueva de la misma persona abierta.
+	note is waiting.	nota pendiente.
+	notes are waiting.	notas pendientes.
+	Skipped:	Se omitió:
+	more files were skipped.	archivos más se omitieron.
+	No notes open. File, Open Notes… reads the notes a reader sent or saved.	No hay notas abiertas. Archivo, Abrir notas… lee las notas que alguien envió o guardó.
+	Nothing is left to do in the notes that are open.	No queda nada por hacer en las notas abiertas.
+	Makes the change this note proposes.	Hace el cambio que propone esta nota.
+	Dismiss	Descartar
+	Closes this note and changes nothing.	Cierra esta nota sin cambiar nada.
+sender	From	De
+	Accepting will	Al aceptar
+	Refused	No se aceptó
+	Next:	Siguiente:
+	No notes are left.	No quedan notas.
+	There is no such note open.	No hay una nota abierta así.
+	That note has nothing to apply: read it, then dismiss it. A picture that isn't placed or is waiting for the host can't be accepted.	Esa nota no tiene nada que aplicar: léela y descártala. No se puede aceptar una imagen sin colocar o en espera del host.
+	That note's page is no longer in the site.	La página de esa nota ya no está en el sitio.
+	Save the site first, so it has a folder to keep the picture in.	Guarda primero el sitio para que tenga una carpeta donde poner la imagen.
+	The site wouldn't take that:	El sitio no lo aceptó:
+	Couldn't save the file:	No se pudo guardar el archivo:
+	Changed	Se cambió
+	Showed the picture in	Se mostró la imagen en
+	Saved as	Se guardó como
+	Saved the video as	El video se guardó como
+	WebCraft has no video element, so it isn't placed.	WebCraft no tiene un elemento de video, así que no se coloca.
+	Dismissed:	Se descartó:
+	It is no longer on the page.	Ya no está en la página.
+	The host has the file; fetching it isn't built yet.	El host tiene el archivo; todavía no se puede traer desde aquí.
+	No notes are open. A person opens them in the window with File, Open Notes.	No hay notas abiertas. Una persona las abre en la ventana con Archivo, Abrir notas.
+	note is open.	nota abierta.
+	notes are open.	notas abiertas.
+	Couldn't accept a note:	No se pudo aceptar una nota:
+
+# outline
+	Opening an outline isn't available here.	Aquí no se puede abrir un esquema.
+	Couldn't read the outline:	No se pudo leer el esquema:
+	Outline	Esquema
+	Not kept:	No se conservó:
+	Select a list to export it as an outline.	Selecciona una lista para exportarla como esquema.
+	Saving an outline isn't available here.	Aquí no se puede guardar un esquema.
+	Saved the outline to	El esquema se guardó en
+	Couldn't save the outline:	No se pudo guardar el esquema:
+
+# pages
+	Site pages	Páginas del sitio
+	Couldn't open the page	No se pudo abrir la página
+	Couldn't remove the page:	No se pudo quitar la página:
+	It can't move down: it is already the last page.	No se puede bajar: ya es la última página.
+	It can't move up: it is already the first page.	No se puede subir: ya es la primera página.
+	Moved page down.	Se bajó la página.
+	Moved page up.	Se subió la página.
+	Couldn't move the page:	No se pudo mover la página:
+	Rename page	Renombrar página
+	Add page	Agregar página
+	Title	Título
+	The name readers see for the page, in the browser tab and in links.	El nombre de la página que ve la gente en la pestaña del navegador y en los enlaces.
+	Page name	Nombre de la página
+	The name of the page's file, and its address on the site.	El nombre del archivo de la página y su dirección en el sitio.
+	No file yet: a page name uses a-z, 0-9 and - only.	Aún no hay archivo: el nombre de una página solo usa a-z, 0-9 y -.
+	Couldn't rename the page:	No se pudo renombrar la página:
+	Couldn't add the page:	No se pudo agregar la página:
+	A page needs a title.	Una página necesita un título.
+	Renamed page	Se renombró la página
+
+# picture
+	There is no picture there.	Ahí no hay ninguna imagen.
+	That isn't a picture.	Eso no es una imagen.
+	picture	imagen
+	Replace the picture	Reemplazar la imagen
+	Claude asks you to choose a new picture for	Claude te pide elegir una imagen nueva para
+	Choose a new picture for	Elige una imagen nueva para
+	Choose a picture…	Elegir una imagen…
+	Opens a window to pick a picture file.	Abre una ventana para elegir un archivo de imagen.
+	Chosen:	Elegida:
+	No picture chosen yet.	Aún no hay una imagen elegida.
+	Alt text: what the picture shows	Texto alternativo: qué muestra la imagen
+	Words that say what the picture shows, for people who cannot see it.	Palabras que dicen qué muestra la imagen, para quienes no pueden verla.
+	Marks the picture as only decoration, so screen readers skip it and it needs no alt text.	Marca la imagen como simple decoración: los lectores de pantalla la omiten y no necesita texto alternativo.
+	The description stays as it was unless you change it here.	La descripción se queda como estaba si no la cambias aquí.
+	Replace picture	Reemplazar imagen
+	Puts the chosen picture in place of the old one.	Pone la imagen elegida en lugar de la anterior.
+	Choosing a picture isn't available here.	Aquí no se puede elegir una imagen.
+	Choose a picture first.	Elige primero una imagen.
+	Couldn't save the picture:	No se pudo guardar la imagen:
+	Replaced the picture of	Se reemplazó la imagen de
+
+# preferences
+	Trying a translation file isn't available here.	Aquí no se puede probar un archivo de traducción.
+	Stopped trying the translation file.	Se dejó de probar el archivo de traducción.
+	Let AI agents use WebCraft?	¿Permitir que los agentes de IA usen WebCraft?
+	Agents connect only from this computer. You can change this later in Preferences.	Los agentes solo se conectan desde esta computadora. Puedes cambiarlo después en Preferencias.
+	No	No
+	Keeps agents out. You can change this in Preferences.	No deja entrar a los agentes. Puedes cambiarlo en Preferencias.
+	Yes, on this computer only	Sí, solo en esta computadora
+	Lets agents on this computer use this window.	Permite que los agentes de esta computadora usen esta ventana.
+	Agents may use this window.	Los agentes pueden usar esta ventana.
+	Agents may not use this window.	Los agentes no pueden usar esta ventana.
+	Preferences	Preferencias
+	Agents	Agentes
+	Let agents use this window	Permitir que los agentes usen esta ventana
+	Lets agents on this computer look at and change the site in this window.	Permite que los agentes de esta computadora vean y cambien el sitio en esta ventana.
+	Agents can't connect yet: the ArtCraft Launcher's switch "Let AI agents use Craft apps" is off for WebCraft.	Los agentes aún no pueden conectarse: la opción "Let AI agents use Craft apps" de ArtCraft Launcher está desactivada para WebCraft.
+	When WebCraft is closed and an agent asks for something:	Cuando WebCraft está cerrado y un agente pide algo:
+	Open WebCraft	Abrir WebCraft
+	Say that WebCraft is closed	Avisar que WebCraft está cerrado
+	Closes Preferences.	Cierra Preferencias.
+	Closed the preferences.	Se cerraron las preferencias.
+	Showing {file}: {done} of {all} texts translated, the rest in English.	Se muestra {file}: {done} de {all} textos traducidos; el resto, en inglés.
+	Couldn't read {file}: {why}. A translation file is text saved as UTF-8.	No se pudo leer {file}: {why}. Un archivo de traducción es texto guardado como UTF-8.
+	WebCraft shows no text that reads exactly “{english}”	WebCraft no muestra ningún texto que diga exactamente “{english}”
+	line {n}: {why}	línea {n}: {why}
+	Try a translation file…	Probar un archivo de traducción…
+	Shows WebCraft in a webcraft.tsv you are working on, until you close WebCraft. Nothing is saved or sent.	Muestra WebCraft con el webcraft.tsv en el que trabajas, hasta que cierres WebCraft. No se guarda ni se envía nada.
+	Read it again	Leerlo otra vez
+	Reads the file again, for the changes you have saved in it since.	Lee el archivo otra vez para incluir los cambios que guardaste.
+	Stop trying it	Dejar de probarlo
+	Goes back to the language chosen above.	Regresa al idioma elegido arriba.
+	WebCraft's font doesn't have these letters yet: {letters}	La fuente de WebCraft aún no tiene estas letras: {letters}
+	Rows that don't show ({n}):	Filas que no se muestran ({n}):
+	Opens WebCraft by itself when an agent asks for something.	Abre WebCraft automáticamente cuando un agente pide algo.
+	Tells the agent that WebCraft is closed, and opens nothing.	Le avisa al agente que WebCraft está cerrado, sin abrir nada.
+	Same as the system	El mismo del sistema
+	Language	Idioma
+	Shows WebCraft in your system's language, or in English when WebCraft doesn't have that one yet.	Muestra WebCraft en el idioma de tu sistema, o en inglés si WebCraft aún no lo tiene.
+	Shows WebCraft in this language.	Muestra WebCraft en este idioma.
+	The language WebCraft's menus and panels are shown in. Words with no translation yet are shown in English.	El idioma de los menús y paneles de WebCraft. Lo que aún no está traducido se muestra en inglés.
+
+# problems
+	style.css	style.css
+	the page has no main element.	la página no tiene un elemento main (contenido principal).
+	the page has no h1 heading.	la página no tiene un heading h1.
+	the page has more than one h1 heading.	la página tiene más de un heading h1.
+	the page goes from an h{from} to an h{to}, skipping a level.	la página pasa de un h{from} a un h{to} y se salta un nivel.
+	a link has no text and no image alt text.	un enlace no tiene texto ni texto alternativo de imagen.
+	a button has no text.	un botón no tiene texto.
+	a drawing isn't laid out yet.	hay un dibujo que aún no se acomoda.
+	holds {what} WebCraft can't check.	contiene {what} que WebCraft no puede revisar.
+	This site has stylesheet code WebCraft can't check: what it does to contrast, focus or layout.	Este sitio tiene código en la hoja de estilos que WebCraft no puede revisar: cómo afecta al contraste, al foco o al layout.
+	Stylesheet code names the class {class}, and no element is written with it.	El código de la hoja de estilos usa la clase {class}, pero ningún elemento la tiene.
+	This site holds 1 piece of code; it runs when an exported project is built.	Este sitio contiene 1 fragmento de código; se ejecuta al compilar un proyecto exportado.
+	This site holds {n} pieces of code; they run when an exported project is built.	Este sitio contiene {n} fragmentos de código; se ejecutan al compilar un proyecto exportado.
+	a blank to fill is on something with no text.	un espacio en blanco para llenar está en algo que no tiene texto.
+	a slot for a picture is on something with text.	un espacio para imagen está en algo que tiene texto.
+	a question for the client has things inside it.	una pregunta para el cliente contiene otros elementos.
+	a comment button is on something that isn't a section.	un botón de comentarios está en algo que no es una sección.
+	the page has {n} different island scripts, more than the 32 one page policy may allow. webcraft-cli serve refuses the site until it has fewer.	la página tiene {n} scripts de islas distintos, más de los 32 que permite la política de una página. webcraft-cli serve rechaza el sitio hasta que tenga menos.
+	the page shows data, which only webcraft-cli serve fills: a static export leaves its holes empty.	la página muestra datos que solo webcraft-cli serve puede llenar: una exportación estática deja esos huecos vacíos.
+	the page doesn't say what language it is written in.	la página no indica en qué idioma está escrita.
+	the page has no title.	la página no tiene título.
+	an image has blank alt text; describe it, or mark it decorative.	una imagen tiene el texto alternativo vacío; descríbela o márcala como decorativa.
+	audio or a video has no title; the player needs a name.	un audio o video no tiene título; el reproductor necesita un nombre.
+	a video with speech has no captions track (WCAG 1.2.2).	un video donde alguien habla no tiene pista de subtítulos (WCAG 1.2.2).
+	audio with speech has no transcript (WCAG 1.2.1).	un audio donde alguien habla no tiene transcripción (WCAG 1.2.1).
+	a video with speech has neither a descriptions track nor a transcript (WCAG 1.2.3, 1.2.5).	un video donde alguien habla no tiene pista de descripciones ni transcripción (WCAG 1.2.3, 1.2.5).
+	audio or a video has no file every browser plays; add an MP4 for a video, an MP3 or M4A for audio.	un audio o video no tiene un archivo que todos los navegadores reproduzcan; agrega un MP4 si es video, o un MP3 o M4A si es audio.
+	a carousel slide has nothing in it.	una diapositiva del carrusel está vacía.
+	a link's text doesn't say where it goes.	el texto de un enlace no dice a dónde lleva.
+	Markdown has a link that would run script; it is shown as plain words, not a link.	el Markdown tiene un enlace que ejecutaría un script; se muestra como texto normal, no como enlace.
+	a form field has no label. A placeholder isn't one: put the field in a label, or point a label at it.	un campo de formulario no tiene label. Un placeholder no cuenta: pon el campo dentro de un label o haz que un label lo señale.
+	a label has no text, so it names nothing.	un label no tiene texto, así que no nombra nada.
+	a choice list has no choices.	una lista de opciones no tiene opciones.
+	a form has no action, so it posts to the page it is on. Set its action, a path like /contact.	un formulario no tiene acción, así que se envía a la misma página donde está. Define su acción, una ruta como /contact.
+	a form has no send button, so it can't be sent without script.	un formulario no tiene botón de enviar, así que no se puede enviar sin un script.
+	a form sends to the flow {flow}, which doesn't exist yet. Make the flow in Backend, or choose another, before publishing.	un formulario envía al flujo {flow}, que aún no existe. Crea el flujo en Backend o elige otro antes de publicar.
+	a form sends to the flow {flow}, which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.	un formulario envía al flujo {flow}, que no se inicia con un formulario. Pon un formulario como su disparador en Backend, o elige otro flujo, antes de publicar.
+	a Sign out button, and the site has no way to sign in: add one in Backend › Sign-in before publishing	hay un botón de cerrar sesión, pero el sitio no tiene forma de iniciar sesión: agrega una en Backend › Inicio de sesión antes de publicar
+	The node {node} of the flow {flow} sends the message {message}, which no flow takes. Make a flow triggered by that message in Backend before publishing.	El nodo {node} del flujo {flow} envía el mensaje {message}, pero ningún flujo lo recibe. Crea en Backend un flujo que se inicie con ese mensaje antes de publicar.
+	On the mirror	En el espejo
+	The mirror {mirror} can't be published: {why}	El espejo {mirror} no se puede publicar: {why}
+	a disclosure's summary has no text; it needs a name.	el título de un desplegable no tiene texto; necesita un nombre.
+	an element is fixed at {n} px wide, more than the 320 px of the smallest screen; it can't reflow. Use Fill or a maximum width.	un elemento tiene un ancho fijo de {n} px, más que los 320 px de la pantalla más pequeña, y no puede adaptarse. Usa Llenar el espacio o un ancho máximo.
+	isn't in the site's folder. Add it there, or change what refers to it.	no está en la carpeta del sitio. Agrégalo ahí o cambia lo que lo usa.
+	is outside the site's folder, and only files inside it are published.	está fuera de la carpeta del sitio, y solo se publican los archivos que están dentro.
+	isn't a plain file (it is a link or a folder, and WebCraft doesn't follow links).	no es un archivo normal (es un acceso directo o una carpeta, y WebCraft no sigue accesos directos).
+	is too big to publish (25 MB at most).	es demasiado grande para publicarlo (máximo 25 MB).
+	can't be read:	no se puede leer:
+	the site's fonts refer to	las fuentes del sitio usan
+	a file it refers to	un archivo que usa la página:
+	the page has	la página tiene
+	The onion profile's rule:	Regla del perfil onion:
+	two sections ask for comments with the same name; clients' answers would be mixed up.	dos secciones piden comentarios con el mismo nombre; las respuestas de los clientes se mezclarían.
+	light mode	modo claro
+	dark mode	modo oscuro
+	4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold	4.5:1, o 3:1 si el texto mide 24 px o más, o 18.66 px o más en negritas
+	4.5:1	4.5:1
+	text has {ratio}:1 contrast in {mode}; it needs {needs}.	el texto tiene un contraste de {ratio}:1 en {mode}; necesita {needs}.
+	no script runs (noScript).	no se ejecuta ningún script (noScript).
+	nothing is loaded from another origin (noOtherOrigin).	no se carga nada de otro origen (noOtherOrigin).
+	no sign-in on another origin (noClearnetSignIn).	no se inicia sesión en otro origen (noClearnetSignIn).
+	This site loads YouTube on {page} (a video).	Este sitio carga YouTube en {page} (un video).
+	This site can load YouTube, only when the reader chooses to play it, on {page} (a video).	Este sitio puede cargar YouTube en {page} (un video), solo cuando alguien decide reproducirlo.
+	No problems found.	No se encontraron problemas.
+	When you are ready, write the site out with Export…	Cuando quieras, genera el sitio con Exportar…
+	Not kept when opening	No se conservó al abrir
+	Left alone by the last export	Sin tocar en la última exportación
+	Problems in the site	Problemas del sitio
+	That is a file of the project, not a page of the site.	Ese es un archivo del proyecto, no una página del sitio.
+	That isn't on a page of the site.	Eso no está en una página del sitio.
+	Opened page	Se abrió la página
+	Switch off simple mode to open the Backend area and mend this.	Desactiva el modo simple para abrir el panel Backend y corregir esto.
+	Picked {node} of the flow {flow}	Seleccionado: {node} del flujo {flow}
+	Opened page: {page}. Selected: {what}	Página abierta: {page}. Seleccionado: {what}
+
+# properties/data_fields
+	{page}, of its {field}	{page}, de su {field}
+	Every row	Todas las filas
+	It has the words typed in {field}	Contiene el texto escrito en {field}
+	{field} is the one this page shows	{field} es la que muestra esta página
+	{field} is whoever is signed in	{field} es quien inició sesión
+	{field} is {value}	{field} es {value}
+	{field} is not {value}	{field} no es {value}
+	{field} is before today	{field} es antes de hoy
+	{field} is today or later	{field} es hoy o después
+	The best match first	Primero la mejor coincidencia
+	Newest first	Primero lo más nuevo
+	{field}, A to Z	{field}, de la A a la Z
+	{field}, Z to A	{field}, de la Z a la A
+	{field}, smallest first	{field}, de menor a mayor
+	{field}, largest first	{field}, de mayor a menor
+	{field}, earliest first	{field}, de lo más antiguo a lo más reciente
+	{field}, latest first	{field}, de lo más reciente a lo más antiguo
+	Value: {name}	Valor: {name}
+	Picture: {name}	Imagen: {name}
+	Rows of {name}	Filas de {name}
+	{name}: 	{name}: 
+	How many {name} there are	Cuántas filas hay en {name}
+	A month of {name}	Un mes de {name}
+	Link	Enlace
+	Nothing here yet.	Todavía no hay nada aquí.
+	As the site file says	Como dice el archivo del sitio
+	To show this part only when {field} is {value}	Para mostrar esta parte solo cuando {field} es {value}
+	whoever is signed in	quien inició sesión
+	To show this part only when {field} is not {value}	Para mostrar esta parte solo cuando {field} no es {value}
+	Chooses the collection. Those that no page may show are not listed: the Backend area says who may see each.	Elige la colección. No aparecen las que ninguna página puede mostrar: el panel Backend indica quién puede ver cada una.
+	Which rows	Qué filas
+	And of those	Y de esas
+	And of those, {n}	Y de esas, {n}
+	Keeps only the rows this is true of.	Conserva solo las filas que lo cumplen.
+	Chooses which value stands here.	Elige qué valor va aquí.
+	Shows	Muestra
+	For its value	Para mostrar su valor
+	Shows its value, or shows nothing and leaves out the part it stands in, unless this is true.	Muestra su valor; o no muestra nada y omite la parte donde está, a menos que esto se cumpla.
+	Stands here	Está aquí
+	Leaves out the part this stands in, words and all, for a row that has no value.	Si una fila no tiene valor, omite la parte donde está esto, con todo y texto.
+	Leave the line out when there is no value	Omitir la línea cuando no hay valor
+	Counts the rows of	Cuenta las filas de
+	Chooses a number to add up over the rows, or only counts them.	Elige un número para sumarlo en todas las filas, o solo las cuenta.
+	Shows the rows of	Muestra las filas de
+	Chooses which row comes first.	Elige qué fila va primero.
+	In the order	En el orden
+	Puts the rows of each month under a heading with its name.	Pone las filas de cada mes debajo de un heading con su nombre.
+	Under a heading for each month of	Con un heading por cada mes de
+	Nothing	Nada
+	At most, before a link to more	Como máximo, antes de un enlace para ver más
+	Write a whole number, or nothing for every row.	Escribe un número entero, o nada para incluir todas las filas.
+	Words when there are none	Texto cuando no hay ninguna
+	What is inside is drawn once for each row. The canvas shows three, with examples.	Lo que contiene se dibuja una vez por cada fila. El lienzo muestra tres, con ejemplos.
+	Its rows have no day that is always given, or no words to name them by.	Sus filas no tienen un día obligatorio, o no tienen un texto que las nombre.
+	Chooses the day each row stands on.	Elige en qué día va cada fila.
+	On the day of	En el día de
+	Chooses the words of each row's link.	Elige el texto del enlace de cada fila.
+	Named by	Con el nombre de
+	Starts the field with a value of the row this page shows, so that a form can change what is there.	El campo empieza con un valor de la fila que muestra esta página, para que un formulario pueda cambiarlo.
+	Starts with	Empieza con
+	What is set here	Lo que se define aquí
+	Reads what a visitor wrote as Markdown. Their headings go under the page's own, and their pictures are written as words.	Interpreta como Markdown lo que escribió un visitante. Sus headings quedan por debajo de los de la página, y sus imágenes se muestran como texto.
+	What is written here	Lo que está escrito aquí
+	Shows the picture that a visitor sent. Where there is none, the image is left out.	Muestra la imagen que envió un visitante. Si no hay ninguna, se omite.
+	A picture of its own	Una imagen propia
+	Those written here	Las escritas aquí
+	The rows of {name}, by {field}	Las filas de {name}, por {field}
+	Chooses whether the choices are written here or are the rows of a collection.	Elige si las opciones se escriben aquí o son las filas de una colección.
+	Its choices	Sus opciones
+	Chooses where the link of each row goes.	Elige a dónde va el enlace de cada fila.
+	The page of	La página de
+	The address in	La dirección en
+
+# properties/form_fields
+	Email address	Correo electrónico
+	Web address	Dirección web
+	Phone number	Teléfono
+	Checkbox	Casilla
+	Radio button	Botón de opción
+	Hidden value	Valor oculto
+	Says that people must fill this field in before they can send the form.	Indica que hay que llenar este campo antes de enviar el formulario.
+	Action (a path like /contact)	Acción (una ruta como /contact)
+	A list on this page is searched by this form. It asks for the page again, so it needs no action.	Este formulario busca en una lista de esta página. Vuelve a pedir la misma página, así que no necesita acción.
+	Not set. Until it is, the form posts to the page it is on, and Problems says so.	Sin definir. Mientras tanto, el formulario se envía a la misma página donde está, y Problemas lo avisa.
+	Type of field	Tipo de campo
+	Chooses what kind of value people can give: text, number, date, a tick box and so on.	Elige qué tipo de valor se puede escribir: texto, número, fecha, una casilla, etc.
+	Name it is sent as	Nombre con el que se envía
+	Id (for a label to point at)	Id (para que un label lo señale)
+	Placeholder	Placeholder
+	Value sent when chosen	Valor que se envía al elegirlo
+	Value sent	Valor que se envía
+	Starting value	Valor inicial
+	People send a JPEG, PNG or WebP picture. It is written anew before it is kept, so where a photo was taken isn't in it.	La gente envía una imagen JPEG, PNG o WebP. Se vuelve a generar antes de guardarla, así que no incluye dónde se tomó la foto.
+	Earliest day (YYYY-MM-DD)	Primer día permitido (AAAA-MM-DD)
+	Latest day (YYYY-MM-DD)	Último día permitido (AAAA-MM-DD)
+	Smallest number	Número mínimo
+	Largest number	Número máximo
+	A label names this field by wrapping it, or by pointing at its id.	Un label nombra este campo si lo envuelve o si señala su id.
+	Starting text	Texto inicial
+	Enter starts a new line. Tab leaves the field, and what you typed is kept.	Enter crea una línea nueva. Tab sale del campo y guarda lo que escribiste.
+	Add choices with Insert, Element, Choice.	Agrega opciones con Insertar, Elemento, Opción.
+	The words a reader sees are this element's Text.	Lo que ve la gente es el Texto de este elemento.
+	A new flow…	Un flujo nuevo…
+	Sends to flow	Envía al flujo
+	Chooses the flow that runs when someone sends this form.	Elige el flujo que se ejecuta cuando alguien envía este formulario.
+	No flow is started by a form yet. Choose A new flow to make one.	Ningún flujo empieza con un formulario todavía. Elige Un flujo nuevo para crear uno.
+	What this form sends is sealed as soon as it arrives.	Lo que envía este formulario se sella en cuanto llega.
+	Nothing: it wraps its control	Nada: envuelve su propio campo
+	Points at the control with id	Señala el campo con el id
+	Chooses the field this label describes.	Elige el campo que describe este label.
+	No control has an id yet: give a field an id to point a label at it, or put the field inside the label.	Ningún campo tiene id todavía: ponle un id a un campo para que el label lo señale, o coloca el campo dentro del label.
+
+# properties/media_fields
+	Captions	Subtítulos (CC)
+	Subtitles	Subtítulos traducidos
+	Descriptions	Descripciones
+	Chapters	Capítulos
+	Files it plays	Archivos que reproduce
+	One path in the site's folder to a line, in the order the browser tries them.	Una ruta de la carpeta del sitio por línea, en el orden en que el navegador las prueba.
+	Add a file…	Agregar un archivo…
+	Asks you for a file, copies it into the site's media folder, and adds it to the list.	Te pide un archivo, lo copia a la carpeta media del sitio y lo agrega a la lista.
+	Poster	Imagen de portada
+	Choose a poster…	Elegir una portada…
+	Asks you for a picture and copies it into the site's media folder as the poster.	Te pide una imagen y la copia a la carpeta media del sitio como portada.
+	Transcript	Transcripción
+	A page of this site, like /talk-transcript, or a file in its folder.	Una página de este sitio, como /talk-transcript, o un archivo de su carpeta.
+	Starts again when it ends	Vuelve a empezar al terminar
+	Plays it over and over until the reader stops it.	Lo repite una y otra vez hasta que alguien lo detenga.
+	This has no speech	Aquí nadie habla
+	Says that nothing in it is spoken, such as music or a silent clip.	Indica que no hay nada hablado, por ejemplo, si es música o un clip sin sonido.
+	With speech, the checks ask for captions and a transcript, so people who can't hear it can follow it.	Si alguien habla, la revisión pide subtítulos y una transcripción para que quienes no pueden oírlo puedan seguirlo.
+	With no speech, the checks don't ask for captions or a transcript.	Si nadie habla, la revisión no pide subtítulos ni transcripción.
+	Track	Pista
+	What the track holds: captions of what is said and heard, a translation, a description of what is seen, or chapters.	Qué contiene la pista: subtítulos de lo que se dice y se oye, una traducción, una descripción de lo que se ve o capítulos.
+	WebVTT file	Archivo WebVTT
+	On at the start	Activa al inicio
+	Shows this track when the video starts; one of each kind may be.	Muestra esta pista al empezar el video; puede haber una activa de cada tipo.
+	Remove the track	Quitar la pista
+	Takes this track off the video; its file stays in the folder.	Quita esta pista del video; su archivo se queda en la carpeta.
+	Add a captions track	Agregar una pista de subtítulos
+	Adds captions beside the first file, as a WebVTT file of the same name.	Agrega subtítulos junto al primer archivo, en un archivo WebVTT con el mismo nombre.
+	Add a track from a file…	Agregar una pista desde un archivo…
+	Asks you for a WebVTT or SRT file, copies it into the site's media folder (SRT turned into WebVTT), and adds it.	Te pide un archivo WebVTT o SRT, lo copia a la carpeta media del sitio (convierte SRT a WebVTT) y lo agrega.
+
+# properties/text_fields
+	Text style	Estilo del texto
+	Font	Fuente
+	One of the site's fonts.	Una de las fuentes del sitio.
+	Thin	Thin
+	Extra light	Extra light
+font weight	Light	Light
+	Regular	Regular
+	Medium	Medium
+	Semibold	Semibold
+	Bold	Bold
+	Extra bold	Extra bold
+	Black	Black
+	Its own: {n}	Propio: {n}
+	Weight	Grosor
+	How heavy the letters are. A font without the weight you choose shows the nearest it has.	Qué tan gruesas son las letras. Si la fuente no tiene el grosor que eliges, muestra el más cercano.
+	Line height	Altura de línea
+	Lines as around it	Líneas como a su alrededor
+	Letter spacing	Espacio entre letras
+	Letters as around it	Letras como a su alrededor
+	As you type them	Como las escribes
+	All capitals	Todo en mayúsculas
+	No capitals	Todo en minúsculas
+	A capital on each word	Mayúscula en cada palabra
+	How capitals are shown. The words stay as you typed them.	Cómo se muestran las mayúsculas. El texto se conserva como lo escribiste.
+	Capitals	Mayúsculas
+	At the start	Al inicio
+	In the middle	Al centro
+	At the end	Al final
+	Where each line stands in its space. The start is where reading starts.	Dónde se coloca cada línea en su espacio. El inicio es donde empieza la lectura.
+	Lines stand	Alineación del texto
+	Same as around it	Igual que a su alrededor
+	Leaves this to what is around this part.	Deja que lo decida lo que rodea esta parte.
+
+# properties
+	Set for all widths	Definido para todos los anchos
+	Set from	Definido desde
+	From smaller widths	Heredado de los anchos menores
+	From	Desde
+	Select an element in Layers to see its properties.	Selecciona un elemento en Capas para ver sus propiedades.
+	Rating	Calificación
+	Couldn't change who may see the page:	No se pudo cambiar quién puede ver la página:
+	The page shows one row of {name}: a link to a row opens it.	La página muestra una fila de {name}: se abre con el enlace a una fila.
+	The page is an ordinary page.	La página es una página normal.
+	Couldn't seal what the form sends:	No se pudo sellar lo que envía el formulario:
+	Added a flow for this form:	Se agregó un flujo para este formulario:
+	Changed which versions of the site show this part.	Se cambió qué versiones del sitio muestran esta parte.
+	Shared. Choose it in Insert… to add it to another page.	Compartida. Elígela en Insertar… para agregarla a otra página.
+	This copy belongs to this page alone now.	Esta copia ahora es solo de esta página.
+	The drawing was replaced by normal flow.	El dibujo se reemplazó por el flujo normal.
+	The drawing was replaced by a row.	El dibujo se reemplazó por una fila.
+	The drawing was replaced by a column.	El dibujo se reemplazó por una columna.
+	The drawing was replaced by a grid.	El dibujo se reemplazó por un grid.
+	All widths	Todos los anchos
+	Changes apply to	Los cambios se aplican a
+	Chooses whether the changes below are for every width or only from one breakpoint up.	Elige si los cambios de abajo valen para todos los anchos o solo a partir de un breakpoint.
+	Element	Elemento
+	Same at every width.	Igual en todos los anchos.
+	Tag	Tag
+	Changes what kind of part this is, such as a paragraph or a heading.	Cambia el tipo de parte, por ejemplo, a un párrafo o un heading.
+	The link goes to this page; change it under Link.	El enlace va a esta página; cámbialo en Enlace.
+	Markdown	Markdown
+	Syntax	Sintaxis
+	Island source	Código de la isla
+	A name between braces, such as {title}, is that value of the same row.	Un nombre entre llaves, como {title}, es ese valor de la misma fila.
+	a plain player, loaded with the page	un reproductor sencillo, que carga junto con la página
+	poster first, loaded when the reader asks	primero la portada; el reproductor carga cuando alguien lo pide
+	YouTube video	Video de YouTube
+	Loads	Carga
+	Change the video…	Cambiar el video…
+	Opens a window to change the video's address, title or loading.	Abre una ventana para cambiar la dirección, el título o la forma de carga del video.
+	Screen readers say the label; the page doesn't show it. Name what the slides are, such as Projects.	Los lectores de pantalla leen el label, pero la página no lo muestra. Di qué son las diapositivas, por ejemplo, Proyectos.
+	Heads	Encabeza
+	Says whether this cell heads a column or a row.	Indica si esta celda encabeza una columna o una fila.
+	The site	El sitio
+	Shown on	Se muestra en
+	This part is shown only here; tick another version before clearing this one.	Esta parte solo se muestra aquí; marca otra versión antes de desmarcar esta.
+	Whether this version of the site shows this part and everything inside it.	Si esta versión del sitio muestra esta parte y todo lo que contiene.
+	Shared part	Parte compartida
+	Shared as	Compartida como
+	Who may change this part	Quién puede cambiar esta parte
+	Sets who may change this part once the site is handed over.	Define quién puede cambiar esta parte después de entregar el sitio.
+	Include everything inside it	Incluir todo lo que contiene
+	Applies the choice above to every part inside this one too.	Aplica la opción de arriba también a todas las partes que contiene.
+	The site is handed over, so this is in force.	El sitio ya se entregó, así que esto está en vigor.
+	This takes effect when the site is handed over (Site, Hand over…).	Esto entra en vigor al entregar el sitio (Sitio, Entregar…).
+	Select a part of the page to change its words, pictures and links.	Selecciona una parte de la página para cambiar sus textos, imágenes y enlaces.
+	This part	Esta parte
+	This part is locked. It is part of the design	Esta parte está bloqueada. Es parte del diseño de
+	made; ask them to change it.	(pídele el cambio).
+	You can change its words, pictures and links, not how it looks.	Puedes cambiar sus textos, imágenes y enlaces, pero no su apariencia.
+	Words	Texto
+	Replace picture…	Reemplazar imagen…
+	Opens a window to choose another picture for this part.	Abre una ventana para elegir otra imagen para esta parte.
+	This part has no words of its own. Select a heading, paragraph, picture or link inside it.	Esta parte no tiene texto propio. Selecciona un heading, párrafo, imagen o enlace que esté dentro.
+	Who may see this page	Quién puede ver esta página
+	Chooses who may open this page: everyone, or only people who sign in.	Elige quién puede abrir esta página: todos o solo quienes inicien sesión.
+	Nothing: an ordinary page	Nada: una página normal
+	Makes this the page that each row of a collection opens on, with that row's values.	Hace que cada fila de una colección se abra en esta página, con los valores de esa fila.
+	Shows one row of	Muestra una fila de
+	Page code	Código de la página
+	The text around this page's content in a framework's file, kept as it is. The line with the marker is where the page's content goes.	El texto que rodea el contenido de esta página en el archivo de un framework, tal como está. El contenido de la página va en la línea del marcador.
+	Page code syntax	Sintaxis del código de la página
+	Chooses the framework syntax the code around this page is written in.	Elige la sintaxis del framework en la que está escrito el código que rodea esta página.
+	The marker line	La línea del marcador
+	Page code source	Código fuente de la página
+	Alt text	Texto alternativo
+	Write what the image shows, or keep it decorative.	Escribe qué muestra la imagen o déjala como decorativa.
+	A page of this site	Una página de este sitio
+	An address	Una dirección
+	The page of one row	La página de una fila
+	An address that a row holds	Una dirección guardada en una fila
+	Says whether the link goes to a page of this site or to an address.	Indica si el enlace va a una página de este sitio o a una dirección.
+	Chooses the page of this site that the link goes to.	Elige a qué página de este sitio va el enlace.
+	Export refuses links that run code.	Exportar no acepta enlaces que ejecuten código.
+	In pixels, from the drawing's top-left corner.	En píxeles, desde la esquina superior izquierda del dibujo.
+	Drawn X	X en el dibujo
+	Drawn Y	Y en el dibujo
+	Drawn width	Ancho en el dibujo
+	Drawn height	Alto en el dibujo
+	Layout	Layout
+	In normal flow	En flujo normal
+	In a row or column	En fila o columna
+	In a grid	Grid
+	Drawn (not laid out)	Dibujado (sin acomodar)
+	Arrange children	Acomodar el contenido
+	Chooses how the parts inside this one are laid out.	Elige cómo se acomodan las partes que contiene.
+	Lay out…	Acomodar…
+	Works out a tidy layout for the drawn boxes.	Calcula un layout ordenado para las cajas dibujadas.
+	layout	layout
+	Row	Fila
+	Column	Columna
+	Direction	Orientación
+	Puts the parts side by side in a row, or one under another in a column.	Pone las partes lado a lado en una fila, o una debajo de otra en una columna.
+	Wrap	Pasar a otra línea
+	Lets parts move to the next line when they do not fit.	Permite que las partes pasen a la siguiente línea cuando no caben.
+alignment	Start	Inicio
+	Centre	Centro
+alignment	End	Final
+	Space between	Espacio entre partes
+	Align along	Alinear a lo largo
+	Sets how the parts sit along the direction of the stack.	Define cómo se colocan las partes a lo largo de la fila o columna.
+	Stretch	Estirar
+	Align across	Alinear a lo ancho
+	Sets how the parts sit across the direction of the stack.	Define cómo se colocan las partes en el sentido contrario al de la fila o columna.
+	Columns	Columnas
+	Write at least one column, like 1fr.	Escribe al menos una columna, como 1fr.
+	A grid can have at most 12 columns.	Un grid puede tener 12 columnas como máximo.
+	isn't a column size. Use fr, px or auto.	no es un tamaño de columna. Usa fr, px o auto.
+	Gap	Gap
+	Padding top	Padding superior
+	Padding right	Padding derecho
+	Padding bottom	Padding inferior
+	Padding left	Padding izquierdo
+	Use smaller widths' value	Usar el valor de los anchos menores
+	Removes the value set for this width, so the value of the smaller widths applies.	Quita el valor definido para este ancho y usa el de los anchos menores.
+	Size	Tamaño
+	Width in px	Ancho en px
+	Height in px	Alto en px
+	Natural size	Tamaño natural
+size	Fill	Llenar el espacio
+	Fixed	Fijo
+	Fill up to	Llenar hasta
+	Style	Estilo
+	Background	Fondo
+	Text colour	Color del texto
+	Font size	Tamaño de letra
+	Default	Predeterminado
+	Uses the usual text size instead of one set for this part.	Usa el tamaño de texto normal en vez de uno definido para esta parte.
+	The web address the link goes to.	La dirección web a la que va el enlace.
+	What this shared part is called in Insert… and in the site's file: small letters, digits and -.	Cómo se llama esta parte compartida en Insertar… y en el archivo del sitio: minúsculas, dígitos y -.
+	The width of each column, like 1fr 2fr or 200px auto.	El ancho de cada columna, como 1fr 2fr o 200px auto.
+	The path the form sends what people fill in to.	La ruta a la que el formulario envía lo que la gente escribe.
+	The name the field's value is sent under.	El nombre con el que se envía el valor del campo.
+	A name that a label can point at to describe this field.	Un nombre que un label puede señalar para describir este campo.
+	A hint shown in the empty field.	Una pista que se muestra en el campo vacío.
+	The value the field starts with, or sends when chosen.	El valor con el que empieza el campo, o el que envía al elegirlo.
+	The text the field starts with. Enter starts a new line; Tab leaves the field and keeps it.	El texto con el que empieza el campo. Enter crea una línea nueva; Tab sale del campo y guarda el texto.
+	The lowest value the field accepts.	El valor más bajo que acepta el campo.
+	The highest value the field accepts.	El valor más alto que acepta el campo.
+	The value sent when a reader chooses this choice.	El valor que se envía cuando alguien elige esta opción.
+	The files it plays, one path in the site's folder to a line, like media/talk.mp4.	Los archivos que reproduce, una ruta de la carpeta del sitio por línea, como media/talk.mp4.
+	A picture in the site's folder shown before the video plays, like media/talk.jpg.	Una imagen de la carpeta del sitio que se muestra antes de reproducir el video, como media/talk.jpg.
+	Where the words are written out: a page of this site, like /talk-transcript, or a file in its folder.	Dónde está escrito lo que se dice: una página de este sitio, como /talk-transcript, o un archivo de su carpeta.
+	The track's WebVTT file in the site's folder, like media/talk.en.vtt.	El archivo WebVTT de la pista en la carpeta del sitio, como media/talk.en.vtt.
+	The language of the track, as a short code like en or fr-CA.	El idioma de la pista, como código corto; por ejemplo, en o fr-CA.
+	What the player calls the track in its menu, like English.	Cómo aparece la pista en el menú del reproductor, por ejemplo, Español.
+	Sets this property of the selected part.	Define esta propiedad de la parte seleccionada.
+	The name of this part in the layer list. Readers do not see it.	El nombre de esta parte en la lista de capas. Quienes visitan la página no lo ven.
+	The Markdown this part shows, kept as you write it: headings, lists, links, tables and more.	El Markdown que muestra esta parte, tal como lo escribes: headings, listas, enlaces, tablas y más.
+	What the audio or video is called: shown under it, and said to people who can't see it.	Cómo se llama el audio o video: se muestra debajo y se lee a quienes no pueden verlo.
+	The words this part shows on the page.	El texto que esta parte muestra en la página.
+	The code of this island, kept exactly as you write it.	El código de esta isla, exactamente como lo escribes.
+	The code around this page's content, kept exactly as you write it.	El código que rodea el contenido de esta página, exactamente como lo escribes.
+	How far the box is from the left edge of the drawing, in pixels.	A qué distancia está la caja del borde izquierdo del dibujo, en píxeles.
+	How far the box is from the top edge of the drawing, in pixels.	A qué distancia está la caja del borde superior del dibujo, en píxeles.
+	How wide the box is, in pixels.	Qué tan ancha es la caja, en píxeles.
+	How tall the box is, in pixels.	Qué tan alta es la caja, en píxeles.
+	The space between the parts inside, in pixels.	El espacio entre las partes que contiene, en píxeles.
+	The space between the top edge and the parts inside, in pixels.	El espacio entre el borde superior y el contenido, en píxeles.
+	The space between the right edge and the parts inside, in pixels.	El espacio entre el borde derecho y el contenido, en píxeles.
+	The space between the bottom edge and the parts inside, in pixels.	El espacio entre el borde inferior y el contenido, en píxeles.
+	The space between the left edge and the parts inside, in pixels.	El espacio entre el borde izquierdo y el contenido, en píxeles.
+	The width of this part, in pixels.	El ancho de esta parte, en píxeles.
+	The height of this part, in pixels.	El alto de esta parte, en píxeles.
+	The size of the text, in pixels.	El tamaño del texto, en píxeles.
+	How tall each line is, against the size of the letters: 1.5 is half as much again.	Qué tan alta es cada línea respecto al tamaño de letra: 1.5 es la mitad más.
+	How far apart the letters are, against their size: 0.1 is a tenth of it.	Qué tan separadas están las letras respecto a su tamaño: 0.1 es una décima parte.
+	A number, in pixels.	Un número, en píxeles.
+	Chooses how the width is decided: by the content, to fill the room, fixed, or filling up to a limit.	Elige cómo se decide el ancho: según el contenido, llenando el espacio, fijo o llenando hasta un límite.
+	Chooses how the height is decided: by the content, to fill the room, fixed, or filling up to a limit.	Elige cómo se decide el alto: según el contenido, llenando el espacio, fijo o llenando hasta un límite.
+
+# publish/status
+	The server answered.	El servidor respondió.
+	No flow has failed since it started.	Ningún flujo ha fallado desde que inició.
+	since it started.	desde que inició.
+	One place that holds messages is full.	Un lugar que guarda mensajes está lleno.
+	Some places that hold messages are full.	Algunos lugares que guardan mensajes están llenos.
+	The server answered, but couldn't read its database:	El servidor respondió, pero no pudo leer su base de datos:
+	WebCraft can't read this status answer:	WebCraft no puede leer esta respuesta de estado:
+	no failures	sin fallas
+	Last failure:	Última falla:
+	Mail for you:	Correo para ti:
+	waiting, of at most	en espera, de un máximo de
+	Outbox of	Bandeja de salida de
+	Posts refused by the rate limit:	Envíos rechazados por el límite de frecuencia:
+	Read	Leído
+	The site's robots.txt couldn't be read, so no page was checked.	No se pudo leer el robots.txt del sitio, así que no se revisó ninguna página.
+	Your site is up.	Tu sitio funciona.
+	all loaded	todas cargadas
+	Your site didn't answer. None of its pages loaded.	Tu sitio no respondió. No cargó ninguna de sus páginas.
+	didn't load	sin cargar
+	loaded	cargadas
+	No broken links or images.	No hay enlaces ni imágenes rotos.
+	lacks a main area or a title	no tiene área principal o título
+	lack a main area or a title	no tienen área principal o título
+	left out because robots.txt refuses them	omitidas porque robots.txt no lo permite
+	left out, robots.txt refuses it	omitida: robots.txt no lo permite
+	the page didn't load	la página no cargó
+	no main area	sin área principal
+	no title	sin título
+	broken link	enlace roto
+	broken image	imagen rota
+	Checked	Revisado
+	Certificate: there is none, because the address is http, not https.	Certificado: no hay, porque la dirección es http, no https.
+	Certificate: its expiry isn't available. WebCraft's web library checks it but doesn't hand it back.	Certificado: no se puede saber cuándo vence. La biblioteca web de WebCraft lo comprueba, pero no da la fecha.
+	Which version is live isn't known yet. Choose Refresh versions on the Publish tab.	Aún no se sabe qué versión está en línea. Elige Actualizar versiones en la pestaña Publicar.
+	None of the host's versions is marked live.	Ninguna versión del host está marcada como en línea.
+	is live	está en línea
+	made	creada el
+	Checking the site…	Revisando el sitio…
+	Server status	Estado del servidor
+	If you run the site with webcraft-cli serve --status, type that status address to see its flows, rows and refused posts.	Si ejecutas el sitio con webcraft-cli serve --status, escribe esa dirección de estado para ver sus flujos, filas y envíos rechazados.
+	Status address:	Dirección de estado:
+	Where the server answers its status, such as http://127.0.0.1:8081. WebCraft asks it only when you choose Read status.	Dónde responde el servidor con su estado, por ejemplo, http://127.0.0.1:8081. WebCraft solo lo consulta cuando eliges Leer estado.
+	Read status	Leer estado
+	Reads the server's status now.	Lee ahora el estado del servidor.
+	Reading the server's status…	Leyendo el estado del servidor…
+	Publish views	Vistas de Publicar
+	Status	Estado
+	Shows the controls for putting the site on a host.	Muestra los controles para poner el sitio en un host.
+	Shows whether the live site is up and which version it is.	Muestra si el sitio en línea funciona y qué versión es.
+	Nothing is live yet, or WebCraft doesn't know where this host shows the live site. Type its public address in the host details on the Publish tab, and its health shows here.	Aún no hay nada en línea, o WebCraft no sabe dónde lo muestra este host. Escribe su dirección pública en los datos del host, en la pestaña Publicar, y aquí verás si funciona.
+	Live address:	Dirección en línea:
+	Check now	Revisar ahora
+	Checks the live site now.	Revisa ahora el sitio en línea.
+	Not checked yet. Choose Check now.	Aún sin revisar. Elige Revisar ahora.
+	Pages	Páginas
+
+# publish
+	A draft's link has a random name in it, and anyone you give the link to can see the draft.	El enlace de un borrador incluye un nombre aleatorio, y cualquiera que lo tenga puede ver el borrador.
+	A draft's folder is named by its number, with no random name, so anyone who can reach the folder can see the drafts.	La carpeta de un borrador lleva su número, sin un nombre aleatorio, así que cualquiera que tenga acceso a la carpeta puede ver los borradores.
+	The address of the	La dirección de la
+	itself shows the site. Drafts and earlier versions are kept in its _webcraft folder.	muestra directamente el sitio. Los borradores y las versiones anteriores se guardan en su carpeta _webcraft.
+	drafts/<number>-<random name>	drafts/<número>-<nombre aleatorio>
+	drafts/<number>	drafts/<número>
+	The web address of the	La dirección web de la
+	shows the site at its live folder, and drafts at	muestra el sitio en su carpeta live, y los borradores en
+	The public address can't be used: 	No se puede usar la dirección pública: 
+	the folder	la carpeta
+	Cloudflare, Worker	Cloudflare, Worker
+	the SFTP server	el servidor SFTP
+	the WebDAV folder	la carpeta WebDAV
+	the bucket	el bucket
+	GitHub, the repository	GitHub, repositorio
+	branch	rama
+	the repository	el repositorio
+	Netlify, the site	Netlify, sitio
+	n3xu5, the site	n3xu5, sitio
+	live	en línea
+	was live	estuvo en línea
+	draft, waiting for approval	borrador, en espera de aprobación
+	Publishing isn't available here.	Aquí no se puede publicar.
+	n3xu5 hasn't had an answer in ten minutes. The request stays open on n3xu5.art: choose Refresh versions later to see whether it was made live.	n3xu5 no ha tenido respuesta en diez minutos. La solicitud sigue abierta en n3xu5.art: elige Actualizar versiones más tarde para ver si se puso en línea.
+	Made draft	Se creó el borrador
+	Its link:	Su enlace:
+	The host has no notes.	El host no tiene notas.
+	Draft	Borrador
+	is now the live site.	ya es el sitio en línea.
+	is back as the live site.	vuelve a ser el sitio en línea.
+	You are signed in to n3xu5 again.	Ya iniciaste sesión en n3xu5 otra vez.
+	Made the Worker. Making the draft now.	Se creó el Worker. Ahora se crea el borrador.
+	Disconnected. The host's password and token are removed from this computer's keychain.	Desconectado. La contraseña y el token del host se borraron del llavero de esta computadora.
+	Couldn't disconnect.	No se pudo desconectar.
+	This Cloudflare account has no Worker of that name yet. Confirm to make it.	Esta cuenta de Cloudflare aún no tiene un Worker con ese nombre. Confirma para crearlo.
+	Couldn't look at the request on n3xu5	No se pudo revisar la solicitud en n3xu5
+	Couldn't make the draft	No se pudo crear el borrador
+	Couldn't list the versions	No se pudieron obtener las versiones
+	Couldn't get the notes	No se pudieron traer las notas
+	Couldn't check the site	No se pudo revisar el sitio
+	Couldn't read the server's status	No se pudo leer el estado del servidor
+	Couldn't make it live	No se pudo poner en línea
+	Couldn't put it back	No se pudo restaurar
+	Couldn't make the Worker	No se pudo crear el Worker
+	Couldn't sign in to n3xu5	No se pudo iniciar sesión en n3xu5
+	Couldn't disconnect	No se pudo desconectar
+	Couldn't list the host's files	No se pudieron obtener los archivos del host
+	Couldn't publish	No se pudo publicar
+	n3xu5 opened a page in your browser. Make it live there.	n3xu5 abrió una página en tu navegador. Ponlo en línea ahí.
+	WebCraft couldn't open your browser. An owner makes it live on this page:	WebCraft no pudo abrir tu navegador. Un propietario lo pone en línea en esta página:
+	is back as the live site on n3xu5.	vuelve a ser el sitio en línea en n3xu5.
+	is now the live site on n3xu5.	ya es el sitio en línea en n3xu5.
+	An owner said not yet on n3xu5. Nothing was changed.	Un propietario respondió en n3xu5 que todavía no. No se cambió nada.
+	A newer request for this site took its place on n3xu5. Nothing was changed by this one.	Una solicitud más nueva para este sitio tomó su lugar en n3xu5. Esta no cambió nada.
+	Nobody decided on n3xu5 in time, so the request ended. Ask again when an owner is ready.	Nadie decidió a tiempo en n3xu5, así que la solicitud terminó. Pídelo otra vez cuando un propietario esté disponible.
+	Asking the host for its versions…	Pidiendo las versiones al host…
+	Can't make the draft yet	Todavía no se puede crear el borrador
+	Making the draft…	Creando el borrador…
+	The pages refer to files in the site's folder. Save the site first, so it has a folder.	Las páginas usan archivos de la carpeta del sitio. Guarda primero el sitio para que tenga una carpeta.
+	No host is connected. The person connects one in the Publish area (Connect a host…).	No hay un host conectado. La persona conecta uno en el panel Publicar (Conectar un host…).
+	This host can't hold drafts.	Este host no puede guardar borradores.
+	WebCraft is still working with the host. Try again in a moment.	WebCraft sigue trabajando con el host. Inténtalo otra vez en un momento.
+	The person is still deciding about the last one.	La persona aún está decidiendo sobre la solicitud anterior.
+	WebCraft doesn't know of any versions yet. Make a draft, or call versions, then ask again.	WebCraft aún no conoce ninguna versión. Crea un borrador o llama a versions, y vuelve a pedirlo.
+	There is no such version. Call versions to see what there is.	No existe esa versión. Llama a versions para ver cuáles hay.
+	This host can't put an earlier version back.	Este host no puede restaurar una versión anterior.
+	Only a version that was live and isn't now can be put back.	Solo se puede restaurar una versión que estuvo en línea y ya no lo está.
+	put version	¿poner la versión
+	back as the live site	otra vez como sitio en línea
+	This host can't make a draft the live site.	Este host no puede poner un borrador en línea.
+	Only a draft that has never been live can be made the live site.	Solo se puede poner en línea un borrador que nunca lo ha estado.
+	make draft	¿poner el borrador
+	Claude asks:	Claude pregunta:
+	No host is connected. A host is where the site is published: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, or Cloudflare.	No hay un host conectado. Un host es donde se publica el sitio: una carpeta, un servidor por SFTP, una carpeta WebDAV, un bucket tipo S3 o Cloudflare.
+	Connect a host…	Conectar un host…
+	Opens a window to choose where the site is published.	Abre una ventana para elegir dónde se publica el sitio.
+	Published to	Publicado en
+	Public address:	Dirección pública:
+	Make a draft	Crear un borrador
+	Publishes a copy for people to look at, without changing the live site.	Publica una copia para que otras personas la vean, sin cambiar el sitio en línea.
+	Get notes	Traer notas
+	Fetches the notes people left on the draft.	Trae las notas que dejaron en el borrador.
+	Refresh versions	Actualizar versiones
+	Asks the host for its list of published versions again.	Le pide otra vez al host su lista de versiones publicadas.
+	Sign in to n3xu5 again	Iniciar sesión en n3xu5 otra vez
+	Opens your browser to sign in again, because the last sign-in ended.	Abre tu navegador para iniciar sesión otra vez, porque la sesión anterior terminó.
+	Signing in to n3xu5: finish in your browser…	Iniciando sesión en n3xu5: termina en tu navegador…
+	Host details…	Datos del host…
+	Shows and changes the public address of this host.	Muestra y cambia la dirección pública de este host.
+	Disconnect	Desconectar
+	Forgets this host, after asking you first.	Olvida este host, después de preguntarte.
+	n3xu5 opened a page in your browser. Make it live there. WebCraft looks at the request every few seconds and says when an owner has decided.	n3xu5 abrió una página en tu navegador. Ponlo en línea ahí. WebCraft revisa la solicitud cada pocos segundos y avisa cuando un propietario decide.
+	link:	enlace:
+	Copy link	Copiar enlace
+	Copies the draft's link, so you can send it to people.	Copia el enlace del borrador para que puedas enviarlo.
+	Copied the draft link.	Se copió el enlace del borrador.
+	A draft's link is private to whoever has it: anyone you give it to can see the draft and leave notes. Making a draft live is approved on n3xu5.art by an owner of the site, in their own browser; WebCraft can only ask.	El enlace de un borrador es privado para quien lo tenga: cualquiera a quien se lo des puede ver el borrador y dejar notas. Un propietario del sitio aprueba en n3xu5.art, desde su navegador, que un borrador se ponga en línea; WebCraft solo puede pedirlo.
+	A host that only holds files takes no notes by itself. A reader's draft saves a notes file: ask them to email it, put it in the host's notes folder, and choose Get notes.	Un host que solo guarda archivos no recibe notas por sí mismo. El borrador guarda un archivo de notas: pide que te lo envíen por correo, ponlo en la carpeta de notas del host y elige Traer notas.
+	The live site is at the Worker's workers.dev address. To use your own domain, add it to the Worker in Cloudflare (Workers & Pages, the Worker, Settings, Domains & Routes); WebCraft doesn't change DNS.	El sitio en línea está en la dirección workers.dev del Worker. Para usar tu propio dominio, agrégalo al Worker en Cloudflare (Workers & Pages, el Worker, Settings, Domains & Routes); WebCraft no cambia el DNS.
+	Host details	Datos del host
+	WebCraft filled this in from the host. Where people see the site, so Status can check it.	WebCraft tomó este dato del host. Es donde se ve el sitio, para que Estado pueda revisarlo.
+	Use another address	Usar otra dirección
+	Lets you type a different public address.	Te permite escribir otra dirección pública.
+	Public address (optional)	Dirección pública (opcional)
+	The address where people see the site, so Status can check it.	La dirección donde se ve el sitio, para que Estado pueda revisarlo.
+	Where people see the site, so Status can check it. WebCraft can't tell where this host shows it.	Dónde se ve el sitio, para que Estado pueda revisarlo. WebCraft no puede saber dónde lo muestra este host.
+	Save address	Guardar dirección
+	Keeps this public address for the host.	Guarda esta dirección pública para el host.
+	Closes this window.	Cierra esta ventana.
+	Closes this window and keeps no address.	Cierra esta ventana sin guardar la dirección.
+	Saved the public address. Save the site to keep it.	Se guardó la dirección pública. Guarda el sitio para conservarla.
+	Getting the notes…	Trayendo las notas…
+	No versions listed. Make a draft, or choose Refresh versions.	No hay versiones en la lista. Crea un borrador o elige Actualizar versiones.
+	Versions	Versiones
+	Make live	Poner en línea
+	Makes the chosen version the one people see.	Hace que la gente vea la versión elegida.
+	Put back	Restaurar
+	Makes the chosen earlier version the one people see again.	Hace que la gente vuelva a ver la versión anterior elegida.
+	That version is the live site already.	Esa versión ya es el sitio en línea.
+	Connect a host	Conectar un host
+	Publish to:	Publicar en:
+	A folder	Una carpeta
+	A server over SFTP	Un servidor por SFTP
+	A WebDAV folder	Una carpeta WebDAV
+	An S3-style bucket	Un bucket tipo S3
+	A GitHub Pages branch	Una rama de GitHub Pages
+	A Forgejo or Gitea Pages branch	Una rama de Forgejo o Gitea Pages
+	Netlify	Netlify
+	n3xu5	n3xu5
+	Cloudflare	Cloudflare
+	Chooses the kind of host the site is published to.	Elige en qué tipo de host se publica el sitio.
+	Any host that syncs a folder can serve what WebCraft puts there: drafts, the live site and every version.	Cualquier host que sincronice una carpeta puede servir lo que WebCraft pone ahí: los borradores, el sitio en línea y todas las versiones.
+	Folder	Carpeta
+	The folder on this computer the site is published into.	La carpeta de esta computadora donde se publica el sitio.
+	Opens a window to pick the folder.	Abre una ventana para elegir la carpeta.
+	WebCraft uses this computer's own sftp program and your own SSH keys and settings (your ssh agent and ~/.ssh/config). It holds no SSH password or key. If you have never connected to the server, run the ssh line it shows once in a terminal.	WebCraft usa el programa sftp de esta computadora y tus propias claves y ajustes de SSH (tu ssh agent y ~/.ssh/config). No guarda contraseñas ni claves SSH. Si nunca te has conectado al servidor, ejecuta una vez en una terminal la línea ssh que se muestra.
+	Server	Servidor
+	The name or address of the server to connect to.	El nombre o la dirección del servidor al que te conectas.
+	User name	Nombre de usuario
+	The name you sign in to the server with.	El nombre con el que inicias sesión en el servidor.
+	Port	Puerto
+	The number of the port the server listens on.	El número del puerto en el que escucha el servidor.
+	Folder on the server (empty: the login folder)	Carpeta en el servidor (vacío: la carpeta de inicio)
+	The folder on the server the site goes into.	La carpeta del servidor donde va el sitio.
+	A folder on a web server that speaks WebDAV. The password is sent only over https and is kept in this computer's keychain.	Una carpeta en un servidor web con WebDAV. La contraseña solo se envía por https y se guarda en el llavero de esta computadora.
+	Folder address	Dirección de la carpeta
+	The web address of the WebDAV folder.	La dirección web de la carpeta WebDAV.
+	User name (empty: none)	Nombre de usuario (vacío: ninguno)
+	The name you sign in to the folder with, if it needs one.	El nombre con el que entras a la carpeta, si hace falta.
+	Password	Contraseña
+	The password for the folder. It is kept in this computer's keychain.	La contraseña de la carpeta. Se guarda en el llavero de esta computadora.
+	The password is kept in the keychain.	La contraseña está guardada en el llavero.
+	Any bucket that speaks the S3 protocol (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others). Make an access key that can read, write and delete in this bucket only. WebCraft keeps it in this computer's keychain and never shows it again.	Cualquier bucket compatible con el protocolo S3 (Amazon S3, Cloudflare R2, Backblaze B2, MinIO y otros). Crea una access key que pueda leer, escribir y borrar solo en este bucket. WebCraft la guarda en el llavero de esta computadora y no la vuelve a mostrar.
+	Service address	Dirección del servicio
+	The web address of the storage service.	La dirección web del servicio de almacenamiento.
+	Region	Región
+	The region the bucket is in.	La región donde está el bucket.
+	Bucket	Bucket
+	The name of the bucket the site goes into.	El nombre del bucket donde va el sitio.
+	Folder inside the bucket (empty: the top)	Carpeta dentro del bucket (vacío: la raíz)
+	The folder inside the bucket the site goes into.	La carpeta dentro del bucket donde va el sitio.
+	Put the bucket in the address path (for MinIO and servers on an IP address)	Poner el bucket en la ruta de la dirección (para MinIO y servidores con dirección IP)
+	Writes the bucket into the address path, which some servers need.	Escribe el bucket en la ruta de la dirección, como piden algunos servidores.
+	Access key id	Access key ID
+	The id of the access key. It is kept in this computer's keychain.	El ID de la access key. Se guarda en el llavero de esta computadora.
+	Secret access key	Secret access key
+	The secret part of the access key. It is kept in this computer's keychain.	La parte secreta de la access key. Se guarda en el llavero de esta computadora.
+	The access key is kept in the keychain.	La access key está guardada en el llavero.
+	A branch of a GitHub repository that GitHub Pages serves. Make a fine-grained personal access token (GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens) for this one repository only, with the permission Contents set to Read and write and nothing else. WebCraft keeps it in this computer's keychain and never shows it again.	Una rama de un repositorio de GitHub que sirve GitHub Pages. Crea un fine-grained personal access token (GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens) solo para este repositorio, con el permiso Contents en Read and write y nada más. WebCraft lo guarda en el llavero de esta computadora y no lo vuelve a mostrar.
+	Turning on Pages is your job: in the repository's Settings, Pages, choose this branch. WebCraft changes no setting of the repository. Choose a private repository if your plan allows private Pages.	Activar Pages te toca a ti: en el repositorio, ve a Settings, Pages y elige esta rama. WebCraft no cambia ningún ajuste del repositorio. Elige un repositorio privado si tu plan permite Pages privadas.
+	A branch of a repository on a Forgejo or Gitea server, such as Codeberg or your own. In the server's settings, Applications, make an access token that can read and write repositories. WebCraft keeps it in this computer's keychain and never shows it again.	Una rama de un repositorio en un servidor Forgejo o Gitea, como Codeberg o el tuyo. En los ajustes del servidor, Applications, crea un access token que pueda leer y escribir repositorios. WebCraft lo guarda en el llavero de esta computadora y no lo vuelve a mostrar.
+	Turning on the server's pages is your job (on Codeberg, a branch named pages, or a pages repository); WebCraft changes no setting of the repository.	Activar las páginas del servidor te toca a ti (en Codeberg, una rama llamada pages o un repositorio pages); WebCraft no cambia ningún ajuste del repositorio.
+	Server address	Dirección del servidor
+	The web address of the server that holds the repository.	La dirección web del servidor donde está el repositorio.
+	Owner	Propietario
+	The person or group that owns the repository.	La persona o el grupo dueño del repositorio.
+	Repository	Repositorio
+	The name of the repository.	El nombre del repositorio.
+	Branch	Rama
+	The branch the site is written to.	La rama donde se escribe el sitio.
+	Folder in the repository (empty: the top)	Carpeta en el repositorio (vacío: la raíz)
+	The folder in the repository the site goes into.	La carpeta del repositorio donde va el sitio.
+	Access token	Access token
+	The access token. It is kept in this computer's keychain.	El access token. Se guarda en el llavero de esta computadora.
+	The token is kept in the keychain.	El token está guardado en el llavero.
+	Every change WebCraft makes is one commit on this branch; it never force-pushes and never touches a file it didn't write, so a README or CNAME stays. Drafts are kept in the _webcraft folder of the same branch, so the same Pages site serves them: anyone with a draft's link can see it, and anyone who can read the repository can find it. Test the connection reads the branch and makes no commit.	Cada cambio de WebCraft es un commit en esta rama; nunca hace force push ni toca un archivo que no creó, así que un README o CNAME se conserva. Los borradores se guardan en la carpeta _webcraft de la misma rama, así que los sirve el mismo sitio de Pages: cualquiera con el enlace de un borrador puede verlo, y cualquiera que pueda leer el repositorio puede encontrarlo. Probar la conexión lee la rama y no hace ningún commit.
+	Netlify's tokens can't be limited to one site: this token can do everything your Netlify account can. Make a separate Netlify account for this site and make the token there (User settings, Applications, Personal access tokens). WebCraft keeps it in this computer's keychain and never shows it again.	Los tokens de Netlify no se pueden limitar a un sitio: este token puede hacer todo lo que puede tu cuenta de Netlify. Crea una cuenta de Netlify aparte para este sitio y genera ahí el token (User settings, Applications, Personal access tokens). WebCraft lo guarda en el llavero de esta computadora y no lo vuelve a mostrar.
+	Site id or name	Id o nombre del sitio
+	The id or name of the site on this host.	El id o el nombre del sitio en este host.
+	A draft is a Netlify deploy that isn't published, with its own address; anyone with the address can see it. Making a draft live replaces everything on the site with the draft's files. Netlify allows 3 deploys a minute and 100 a day, and a draft takes two.	Un borrador es un deploy de Netlify sin publicar, con su propia dirección; cualquiera que la tenga puede verlo. Poner un borrador en línea reemplaza todo el sitio con los archivos del borrador. Netlify permite 3 deploys por minuto y 100 al día, y un borrador usa dos.
+	A member site on n3xu5. WebCraft opens your browser so you sign in on n3xu5's own page and choose the site there, or make a new one. WebCraft never sees your password: it gets a token for that one site, keeps it in this computer's keychain, and it ends after an hour (sign in again then).	Un sitio de miembro en n3xu5. WebCraft abre tu navegador para que inicies sesión en la página de n3xu5 y elijas ahí el sitio o crees uno nuevo. WebCraft nunca ve tu contraseña: recibe un token solo para ese sitio y lo guarda en el llavero de esta computadora. El token caduca en una hora (después, inicia sesión otra vez).
+	A draft's link is private to whoever has it. Going live is approved on n3xu5.art by an owner of the site; an editor can make drafts and ask.	El enlace de un borrador es privado para quien lo tenga. Un propietario del sitio aprueba en n3xu5.art ponerlo en línea; un editor puede crear borradores y pedirlo.
+	Advanced	Avanzado
+	Sign-in address	Dirección de inicio de sesión
+	The web address of the page where you sign in.	La dirección web de la página donde inicias sesión.
+	n3xu5 address	Dirección de n3xu5
+	The web address of the n3xu5 server.	La dirección web del servidor de n3xu5.
+	The sign-in is kept in the keychain.	El inicio de sesión está guardado en el llavero.
+	In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.	En Cloudflare, crea un API token para tu cuenta con estos permisos: Workers Scripts Edit, Workers R2 Storage Edit y Account Settings Read. Pégalo abajo. WebCraft lo guarda en el llavero de esta computadora y no lo vuelve a mostrar.
+	Account id	Id de la cuenta
+	The id of your account on this host.	El id de tu cuenta en este host.
+	Worker name	Nombre del Worker
+	The name of the worker that serves the site.	El nombre del Worker que sirve el sitio.
+	API token	API token
+	The API token. It is kept in this computer's keychain.	El API token. Se guarda en el llavero de esta computadora.
+	Public address: WebCraft fills this in when you test the connection, so Status can check the site.	Dirección pública: WebCraft la completa al probar la conexión, para que Estado pueda revisar el sitio.
+	Lets you type a different public address from the one the host reported.	Te permite escribir una dirección pública distinta de la que indicó el host.
+	Show the site at the top of the folder	Mostrar el sitio en la raíz de la carpeta
+	Puts the live site at the top of the folder, not in a folder of its own.	Pone el sitio en línea en la raíz de la carpeta, no en una carpeta propia.
+	bucket folder	carpeta del bucket
+	folder	carpeta
+	A word people must type before a draft shows.	Una palabra que hay que escribir para ver un borrador.
+	Drafts ask for this word before they show. It is a door, not a lock: the word is written in the draft's pages.	Los borradores piden esta palabra antes de mostrarse. Es una puerta, no un candado: la palabra está escrita en las páginas del borrador.
+	Test the connection	Probar la conexión
+	Opens your browser so you can sign in.	Abre tu navegador para que inicies sesión.
+	Tries the connection and does not publish anything.	Prueba la conexión sin publicar nada.
+	Connect	Conectar
+	Keeps this host for the site. It works once the connection test has passed.	Guarda este host para el sitio. Se activa cuando la prueba de conexión sale bien.
+	Closes this window and connects nothing.	Cierra esta ventana sin conectar nada.
+	Choosing a folder isn't available here. Type its path.	Aquí no se puede elegir una carpeta. Escribe su ruta.
+	Testing the connection…	Probando la conexión…
+	Connected to	Conexión lista con
+	Save the site to keep the connection.	Guarda el sitio para conservar la conexión.
+	Couldn't connect	No se pudo conectar
+	Ask to make live	Pedir que se ponga en línea
+	Ask n3xu5 to make draft	Pedir a n3xu5 que ponga el borrador
+	the live site?	— ¿ponerlo en línea?
+	WebCraft will ask n3xu5. An owner makes it live on n3xu5.art: WebCraft opens that page in your browser. Nothing changes until they do.	WebCraft se lo pedirá a n3xu5. Un propietario lo pone en línea en n3xu5.art: WebCraft abre esa página en tu navegador. Nada cambia hasta que lo haga.
+	Ask to put back	Pedir que se restaure
+	Ask n3xu5 to put version	Pedir a n3xu5 que ponga la versión
+	back as the live site?	— ¿volver a ponerla en línea?
+	back	otra vez en línea
+	Make draft	Poner el borrador
+	The version that is live now is kept, and can be put back.	La versión que está en línea se conserva y se puede restaurar.
+	Put version	Poner la versión
+	The version that is live now is kept.	La versión que está en línea se conserva.
+	from its host?	— ¿desconectarlo de su host?
+	Yes, disconnect	Sí, desconectar
+	This removes the host's password and token from this computer's keychain. What is already published stays where it is.	Esto borra la contraseña y el token del host del llavero de esta computadora. Lo que ya está publicado se queda donde está.
+	Make the Worker	Crear el Worker
+	This Cloudflare account has no Worker of that name. Make it?	Esta cuenta de Cloudflare no tiene un Worker con ese nombre. ¿Crearlo?
+	Until a draft is made live, it shows a page that says the site isn't published yet.	Hasta que se ponga un borrador en línea, muestra una página que dice que el sitio aún no se publica.
+	Making the draft live…	Poniendo el borrador en línea…
+	Putting the version back…	Restaurando la versión…
+	Disconnecting…	Desconectando…
+	Making the Worker…	Creando el Worker…
+
+# regions
+	Layers	Capas
+	Canvas	Lienzo
+
+# samples
+	Page of links	Página de enlaces
+	One page with a band's links.	Una página con los enlaces de una banda.
+	Event	Evento
+	One page about one evening, with a table and questions that open.	Una página sobre una noche, con una tabla y preguntas desplegables.
+	Zine	Zine
+	Three pages with pictures, and colours for day and night.	Tres páginas con imágenes, y colores para el día y la noche.
+	Repair shop	Taller de reparaciones
+	A few pages and a contact form that is kept and read on the site.	Unas páginas y un formulario de contacto cuyos mensajes se guardan y se leen en el sitio.
+	Blog	Blog
+	Posts with a page each, drafts, and a feed.	Entradas con su propia página, borradores y un feed.
+	Venue	Foro de eventos
+	Events by month and on a calendar, and a letter to sign up for.	Eventos por mes y en un calendario, y un boletín para suscribirse.
+	Club	Club
+	Accounts by invite code, and entries only their writer can change.	Cuentas con código de invitación, y entradas que solo puede cambiar quien las escribió.
+	Tip line	Buzón de denuncias
+	A form that is locked as it arrives, for a site with no script.	Un formulario que se cifra al llegar, para un sitio sin scripts.
+	Help desk	Mesa de ayuda
+	A queue of requests, who has what, and notes only some people read.	Una fila de solicitudes, quién atiende cada una, y notas que solo leen algunas personas.
+	Forum	Foro de discusión
+	Boards, threads and answers over Tor, a search, and a desk for moderators.	Secciones, hilos y respuestas por Tor, un buscador y un panel para moderadores.
+	Search engine	Buscador
+	A search over sites that people picked, and pages gathered by whoever runs it.	Una búsqueda en sitios elegidos por personas, con páginas reunidas por quien lo administra.
+	VPN service	Servicio de VPN
+	Accounts with a few devices each, an address for every device, and its settings to copy.	Cuentas con varios dispositivos, una dirección para cada uno y sus ajustes para copiar.
+	Marketplace	Marketplace
+	Shops, orders, disputes and reviews, and payment held in escrow, in test coins only.	Tiendas, pedidos, disputas y reseñas, con pagos retenidos en garantía, solo con monedas de prueba.
+	Customers and deals (CRM)	Clientes y ventas (CRM)
+	Contacts, a board of deals, a calendar and a search.	Contactos, un tablero de ventas, un calendario y un buscador.
+	{name}: {what}	{name}: {what}
+	New from a sample	Nuevo desde un ejemplo
+	Each is a whole site to change and make yours. The people and places in them are made up.	Cada uno es un sitio completo para cambiarlo y hacerlo tuyo. Las personas y los lugares que aparecen son inventados.
+	Samples	Ejemplos
+	Open	Abrir
+	Opens a copy of the chosen sample as a new site.	Abre una copia del ejemplo elegido como un sitio nuevo.
+	A new site from the sample {name}. It isn't saved yet.	Un sitio nuevo a partir del ejemplo {name}. Aún no se ha guardado.
+	A new site from the sample {name}. Save it, and the files that go with it are put beside it.	Un sitio nuevo a partir del ejemplo {name}. Al guardarlo, sus archivos se ponen junto a él.
+	Couldn't open the sample	No se pudo abrir el ejemplo
+	Couldn't save {name}	No se pudo guardar {name}
+
+# services
+	Moved the flow	Se movió el flujo
+	to the service	al servicio
+	Move with	Mover con
+	and the collection	y la colección
+	Moved the collection	Se movió la colección
+	and the flow	y el flujo
+
+# shared_part
+	Only on this page. Shared, it is one part that every page can have, changed in one place.	Solo en esta página. Si la compartes, todas las páginas pueden usarla y se cambia en un solo lugar.
+	Shared, and only here so far. To add it to another page, open that page and choose it in Insert….	Compartida, pero por ahora solo está aquí. Para agregarla a otra página, abre esa página y elígela en Insertar….
+	Shared by {n} places. A change here is made in all of them.	Se comparte en {n} lugares. Un cambio aquí se aplica en todos.
+	In the shared part {name}, which {n} places have. A change here is made in all of them.	En la parte compartida {name}, que está en {n} lugares. Un cambio aquí se aplica en todos.
+	Share with other pages	Compartir con otras páginas
+	Makes this one part for the whole site. Whatever is the same on other pages becomes that part too.	La convierte en una sola parte para todo el sitio. Lo que sea igual en otras páginas también pasa a ser esa parte.
+	Stop sharing here	Dejar de compartir aquí
+	Makes this copy a part of this page alone. The other pages keep theirs.	Hace que esta copia sea solo de esta página. Las demás páginas conservan la suya.
+
+# signin
+	Google	Google
+	GitHub	GitHub
+	Another OpenID provider	Otro proveedor OpenID
+	Accounts on this site (name and password)	Cuentas en este sitio (nombre y contraseña)
+	Only people I give a code to	Solo a quien yo le dé un código
+	Anyone with an invite code	Cualquiera con un código de invitación
+	Only people I give a code to: I make a code for one name, and only that name can make an account with it.	Solo a quien yo le dé un código: creo un código para un nombre, y solo ese nombre puede crear una cuenta con él.
+	Anyone with an invite code: I make invite codes, each works once for any name, and whoever holds one can make an account.	Cualquiera con un código de invitación: creo códigos que sirven una sola vez para cualquier nombre, y quien tenga uno puede crear una cuenta.
+	Anyone: anyone who finds the site can make an account, with no code.	Cualquiera: quien encuentre el sitio puede crear una cuenta, sin código.
+	anyone	cualquiera
+	signed-in people	personas con sesión iniciada
+	people with the role	personas con el rol
+	the people each row names in	las personas que cada fila indica en
+	Signed-in people	Personas con sesión iniciada
+	The role	El rol
+	Added the provider	Se agregó el proveedor
+	Removed the provider	Se quitó el proveedor
+	The provider	El proveedor
+	now signs people in through	ahora inicia sesión con
+	Changed the label of the provider	Se cambió el label del proveedor
+	Changed the provider	Se cambió el proveedor
+	Added the role	Se agregó el rol
+	Removed the role	Se quitó el rol
+	Renamed the role	Se renombró el rol
+	Set who can't have the role	Se definió quién no puede tener el rol
+	The flow	El flujo
+	is now for	ahora es para
+	The page	La página
+	another OpenID provider	otro proveedor OpenID
+	accounts on this site (name and password)	cuentas en este sitio (nombre y contraseña)
+	members only	solo miembros
+	for	para
+
+# site
+	Home	Inicio
+	Untitled	Sin título
+	Colour name	Nombre del color
+	Colour id	Id del color
+	New colour name	Nombre del color nuevo
+	New colour id	Id del color nuevo
+	New colour light value	Color nuevo en modo claro
+	New colour dark value	Color nuevo en modo oscuro
+	Couldn't change the site:	No se pudo cambiar el sitio:
+	Site settings	Ajustes del sitio
+	Site name	Nombre del sitio
+	The name of the site.	El nombre del sitio.
+	The language of the site's words, as a short code like en or fr.	El idioma de los textos del sitio, como código corto; por ejemplo, en o es.
+	Canary	Canary
+	Canary is stale after (days)	El canary caduca después de (días)
+	How many days old the signed canary may be before the server says it is stale.	Cuántos días puede tener el canary firmado antes de que el servidor avise que caducó.
+	The server's status says when the signed canary the operator keeps with it is older than this, in days (at least 1).	El estado del servidor avisa cuando el canary firmado que guarda el operador tiene más de estos días (mínimo 1).
+	Breakpoints	Breakpoints
+	No breakpoints yet.	Aún no hay breakpoints.
+	The width, in pixels, from which this breakpoint's rules apply.	El ancho, en píxeles, a partir del cual se aplican las reglas de este breakpoint.
+	Takes this breakpoint away.	Quita este breakpoint.
+	New breakpoint name	Nombre del breakpoint nuevo
+	A short name for the new breakpoint, like tablet.	Un nombre corto para el breakpoint nuevo, como tablet.
+	New breakpoint from (px)	Breakpoint nuevo desde (px)
+	The width, in pixels, from which the new breakpoint's rules apply.	El ancho, en píxeles, a partir del cual se aplican las reglas del breakpoint nuevo.
+	Add breakpoint	Agregar breakpoint
+	Adds a breakpoint with this name and width.	Agrega un breakpoint con este nombre y ancho.
+	Colours	Colores
+	No colours yet.	Aún no hay colores.
+	Part of this colour: its name, or its light or dark value.	Parte de este color: su nombre, o su valor para el modo claro u oscuro.
+	Remove colour	Quitar color
+	Takes this colour away from the site.	Quita este color del sitio.
+	Sets who may change this colour once the site is handed over.	Define quién puede cambiar este color después de entregar el sitio.
+	Part of the new colour: its name, or its light or dark value.	Parte del color nuevo: su nombre, o su valor para el modo claro u oscuro.
+	Add colour	Agregar color
+	Adds the new colour to the site.	Agrega el color nuevo al sitio.
+	Page colours	Colores de la página
+	Page background	Fondo de la página
+	Page text	Texto de la página
+	Stylesheet	Hoja de estilos
+	Stylesheet code	Código de la hoja de estilos
+	Stylesheet rules WebCraft keeps as written and adds to the end of style.css.	Reglas que WebCraft conserva tal como las escribes y agrega al final de style.css.
+	Closes site settings.	Cierra los ajustes del sitio.
+	Closed the site settings.	Se cerraron los ajustes del sitio.
+	Renamed the site.	Se renombró el sitio.
+	Changed the language.	Se cambió el idioma.
+	Changed a breakpoint's width.	Se cambió el ancho de un breakpoint.
+	A width is a number of pixels, like 768.	El ancho es un número de píxeles, como 768.
+	Removed a breakpoint.	Se quitó un breakpoint.
+	Removed a colour.	Se quitó un color.
+	Changed the page colours.	Se cambiaron los colores de la página.
+	Showing the mirror	Se muestra el espejo
+	Removed a mirror.	Se quitó un espejo.
+	A whole number of days, at least 1.	Un número entero de días, mínimo 1.
+	Added a breakpoint.	Se agregó un breakpoint.
+	Onion (Tor, no script)	Onion (Tor, sin scripts)
+	Profile	Perfil
+	Profile choice	Elección de perfil
+	Profile:	Perfil:
+	Chooses the profile, which sets the rules the site is checked against.	Elige el perfil, que define las reglas con las que se revisa el sitio.
+	No profile: the site is held to nothing beyond its own problems.	Sin perfil: el sitio solo se revisa por sus propios problemas.
+	The site is held to these rules. Breaking one is a problem, and the site can't be exported or served until it is mended.	El sitio debe cumplir estas reglas. Romper una es un problema, y el sitio no se puede exportar ni servir hasta corregirlo.
+	Links to other sites	Enlaces a otros sitios
+	No links to other sites.	No hay enlaces a otros sitios.
+	Island scripts	Scripts de las islas
+	Let island scripts run when served	Permitir los scripts de las islas al servir el sitio
+	Lets the inline scripts of the site's HTML islands run when webcraft-cli serve serves it.	Permite que se ejecuten los scripts incrustados en las islas HTML cuando webcraft-cli serve sirve el sitio.
+	The onion profile lets no script run, so there is nothing to allow.	El perfil onion no permite ningún script, así que no hay nada que autorizar.
+	Each script is allowed by its exact text. A changed script is blocked until the site is served again.	Cada script se autoriza por su texto exacto. Si cambia, se bloquea hasta volver a servir el sitio.
+	Sitemap	Sitemap
+	Write a sitemap	Generar un sitemap
+	Writes sitemap.xml, which lists every page anyone may see, so search engines find them.	Genera sitemap.xml, una lista de todas las páginas públicas para que los buscadores las encuentren.
+	It lists every page anyone may see, at	Incluye todas las páginas públicas, en
+	No sitemap is written.	No se genera un sitemap.
+	No sitemap is written yet: the site has no public address. Give one where it is published.	Aún no se genera un sitemap: el sitio no tiene dirección pública. Agrégala donde se publica.
+	Changed a colour.	Se cambió un color.
+	Added a colour.	Se agregó un color.
+	Mirrors	Espejos
+	Other versions of this one design, each published on its own, like an onion mirror. Properties says which versions show an element.	Otras versiones de este mismo diseño que se publican por separado, como un espejo onion. En Propiedades se ve qué versiones muestran cada elemento.
+	No mirrors: the site is published as one version.	Sin espejos: el sitio se publica en una sola versión.
+	Mirror choice	Elección de espejo
+	Mirror:	Espejo:
+	Shows this mirror's settings below.	Muestra abajo los ajustes de este espejo.
+	Add a mirror	Agregar un espejo
+	Adds another version of the site, with no profile and the site's sign-in until you change them.	Agrega otra versión del sitio, sin perfil y con el inicio de sesión del sitio hasta que los cambies.
+	Mirror id	Id del espejo
+	What webcraft-cli takes after --mirror: a-z, 0-9 and -. Elements that name the old id are changed to the new one.	Lo que recibe webcraft-cli después de --mirror: a-z, 0-9 y -. Los elementos que usan el id anterior cambian al nuevo.
+	Changed the mirror's id.	Se cambió el id del espejo.
+	Mirror name	Nombre del espejo
+	The name this version goes by; empty for the site's own name.	El nombre de esta versión; vacío para usar el nombre del sitio.
+	Changed the mirror's name.	Se cambió el nombre del espejo.
+	Empty: it goes by the site's own name.	Vacío: usa el nombre del sitio.
+	Mirror address	Dirección del espejo
+	Where people see this version, such as its onion address. Its sitemap's addresses start with it.	Dónde se ve esta versión, por ejemplo, su dirección onion. Las direcciones de su sitemap empiezan con ella.
+	Changed the mirror's address.	Se cambió la dirección del espejo.
+	Empty: this version has no address, and no sitemap is written for it.	Vacío: esta versión no tiene dirección y no se genera un sitemap para ella.
+	Mirror profile choice	Elección de perfil del espejo
+	Mirror profile:	Perfil del espejo:
+	Chooses the rules this version is checked against, whatever the site's are.	Elige las reglas con las que se revisa esta versión, sin importar las del sitio.
+	Changed the mirror's profile.	Se cambió el perfil del espejo.
+	No profile: this version is held to nothing beyond its own problems.	Sin perfil: esta versión solo se revisa por sus propios problemas.
+	This version is held to these rules, and can't be exported or served until it keeps them.	Esta versión debe cumplir estas reglas, y no se puede exportar ni servir hasta que las cumpla.
+	Remove this mirror	Quitar este espejo
+	Takes this version away. Elements that named it are shown on the versions they name besides.	Quita esta versión. Los elementos asignados a ella se siguen mostrando en sus otras versiones.
+	Mirror sign-in	Inicio de sesión del espejo
+	Sign-in: the site's	Inicio de sesión: el del sitio
+	People sign in to this version as they do to the site.	En esta versión se inicia sesión igual que en el sitio.
+	This mirror now signs people in as the site does.	Este espejo ahora usa el inicio de sesión del sitio.
+	Sign-in: its own	Inicio de sesión: propio
+	This version has its own ways to sign in, or none.	Esta versión tiene sus propias formas de iniciar sesión, o ninguna.
+	This mirror now has its own ways to sign in.	Este espejo ahora tiene sus propias formas de iniciar sesión.
+	No way to sign in: no one can sign in on this version.	Sin forma de iniciar sesión: nadie puede entrar en esta versión.
+	What people see, like Sign in.	Lo que ve la gente, por ejemplo, Iniciar sesión.
+	Changed a way to sign in.	Se cambió una forma de iniciar sesión.
+	How people sign in this way.	Cómo inicia sesión la gente de esta forma.
+	Remove way to sign in	Quitar forma de iniciar sesión
+	Takes this way to sign in away from this version.	Quita esta forma de iniciar sesión de esta versión.
+	Removed a way to sign in from the mirror.	Se quitó una forma de iniciar sesión del espejo.
+	Issuer:	Emisor:
+	Add a way to sign in	Agregar una forma de iniciar sesión
+	Adds accounts on this version (name and password), or n3xu5 when it has those.	Agrega cuentas en esta versión (nombre y contraseña), o n3xu5 si ya las tiene.
+	Added a way to sign in to the mirror.	Se agregó una forma de iniciar sesión al espejo.
+	Added a mirror.	Se agregó un espejo.
+	Sign in	Iniciar sesión
+
+# tags
+	Header	Header
+	Navigation	Navegación
+	Main content	Contenido principal
+	Section	Sección
+	Article	Artículo
+	Aside	Contenido lateral
+	Footer	Footer
+	Heading 1	Heading 1
+	Heading 2	Heading 2
+	Heading 3	Heading 3
+	Heading 4	Heading 4
+	Heading 5	Heading 5
+	Heading 6	Heading 6
+	Bulleted list	Lista con viñetas
+	Numbered list	Lista numerada
+	List item	Elemento de lista
+	Button	Botón
+	Figure	Figura
+	Caption	Pie de figura
+	Quote	Cita
+	Table	Tabla
+	Table caption	Título de la tabla
+	Table head	Encabezado de la tabla
+	Table body	Cuerpo de la tabla
+	Table row	Fila de la tabla
+	Header cell	Celda de encabezado
+	Cell	Celda
+	Disclosure	Desplegable
+	Disclosure label	Título del desplegable
+	Form	Formulario
+	Text area	Área de texto
+	Choice list	Lista de opciones
+	Send button	Botón de enviar
+	Sign out button	Botón de cerrar sesión
+	Audio	Audio
+	Video file	Archivo de video
+	Carousel	Carrusel
+	Details	Detalles
+	Slides	Diapositivas
+	Slide {n}	Diapositiva {n}
+	Write *Markdown* here: **bold**, [links](https://example.com) and lists.	Escribe *Markdown* aquí: **negritas**, [enlaces](https://example.com) y listas.
+	Sign out	Cerrar sesión
+	First choice	Primera opción
+	Second choice	Segunda opción
+	Code island	Isla de código
+	Rows	Filas
+	Video	Video
+	JSX	JSX
+	TSX	TSX
+	Solid JSX	Solid JSX
+	Solid TSX	Solid TSX
+	Vue template	Plantilla de Vue
+	Svelte	Svelte
+	Astro	Astro
+	Nunjucks	Nunjucks
+	Liquid	Liquid
+	Go template	Plantilla de Go
+	Jinja	Jinja
+	JSX code	Código JSX
+	TSX code	Código TSX
+	Solid JSX code	Código Solid JSX
+	Solid TSX code	Código Solid TSX
+	Vue template code	Código de plantilla de Vue
+	Svelte code	Código Svelte
+	Astro code	Código Astro
+	Nunjucks code	Código Nunjucks
+	Liquid code	Código Liquid
+	Go template code	Código de plantilla de Go
+	Jinja code	Código Jinja
+	HTML code	Código HTML
+	Structure	Estructura
+	Media	Multimedia
+	Tables	Tablas
+	Forms	Formularios
+
+# third_party
+	Give the video's address, or its 11-character id.	Escribe la dirección del video o su id de 11 caracteres.
+	Change a video from another party	Cambiar un video de terceros
+	Add a video from another party	Agregar un video de terceros
+	Makes the change to the video.	Hace el cambio en el video.
+	Video (YouTube)	Video (YouTube)
+	Changed the video.	Se cambió el video.
+	What this brings into your site	Qué agrega esto a tu sitio
+	Provided by	Proporcionado por
+	The player is in the page as it loads: the reader's browser contacts the provider before the reader does anything.	El reproductor está en la página desde que carga: el navegador de quien la visita contacta al proveedor antes de que haga nada.
+	Nothing leaves your site until the reader presses Play here. Until then there is a link to the video and, if you choose one, a picture of your own.	Nada sale de tu sitio hasta que alguien presione Reproducir aquí. Mientras tanto hay un enlace al video y, si la eliges, una imagen tuya.
+	Origins contacted, and what each receives	Orígenes que se contactan y qué recibe cada uno
+	Kept on the reader's device	Lo que se guarda en el dispositivo de quien visita
+	Your page stores nothing itself. The player, once it loads, may store data on the reader's device for its own domain (cookies or local storage); what, and why, is the provider's to say.	Tu página no guarda nada. Una vez que carga, el reproductor puede guardar datos de su propio dominio en el dispositivo (cookies o local storage); qué guarda y por qué lo explica el proveedor.
+	A host will need to allow	Un host tendrá que permitir
+	The provider's terms	Términos del proveedor
+	Opens the provider's terms in your browser.	Abre los términos del proveedor en tu navegador.
+	The video	El video
+	Video address or id	Dirección o id del video
+	The web address or the id of the video.	La dirección web o el id del video.
+	A short name for the video, which readers and screen readers see.	Un nombre corto para el video, que ven las personas y leen los lectores de pantalla.
+	How it loads	Cómo carga
+	Poster first: loads the player when the reader asks	Primero la portada: carga el reproductor cuando alguien lo pide
+	Shows a picture first, so the page loads fast and nothing is fetched until the reader plays.	Muestra primero una imagen: la página carga rápido y no se descarga nada hasta reproducir el video.
+	Plain player: loads as the page loads	Reproductor sencillo: carga junto con la página
+	Loads the player with the page, which tells the provider that someone visited.	Carga el reproductor junto con la página, lo que le avisa al proveedor que alguien la visitó.
+	Poster: a picture in your site's folder, like images/poster.jpg (optional)	Portada: una imagen de la carpeta de tu sitio, como images/poster.jpg (opcional)
+	The path of the picture shown before the video plays.	La ruta de la imagen que se muestra antes de reproducir el video.
+
+# tour
+	Pick the heading: move to the Layers list and choose the h1 with the arrow keys.	Elige el heading: ve a la lista de Capas y elige el h1 con las flechas.
+	Change its words: edit the Text field in Properties, then leave the field.	Cambia su texto: edita el campo Texto en Propiedades y sal del campo.
+	Add a page: choose Site, Add page… and give it a name.	Agrega una página: elige Sitio, Agregar página… y ponle nombre.
+	Add a form: search Insert… for Form and choose it.	Agrega un formulario: busca Formulario en Insertar… y elígelo.
+	Send it to a flow: with the form selected, choose A new flow… in Properties.	Envíalo a un flujo: con el formulario seleccionado, elige Un flujo nuevo… en Propiedades.
+	See the flow as blocks, then as nodes: show the Backend area, pick the flow, then choose Blocks and then Nodes.	Mira el flujo como bloques y luego como nodos: abre el panel Backend, elige el flujo y luego Bloques y Nodos.
+	Export the site: choose File, Export…, then a folder, and write the files.	Exporta el sitio: elige Archivo, Exportar…, luego una carpeta, y escribe los archivos.
+	Tour sample	Ejemplo del recorrido
+	Hello from the tour	Hola desde el recorrido
+	Welcome to the tour	Te damos la bienvenida al recorrido
+	Intro	Introducción
+	This sample site is made for the tour. Nothing here is a file on your computer.	Este sitio de ejemplo es para el recorrido. Nada de esto es un archivo de tu computadora.
+	Contact form	Formulario de contacto
+	About	Acerca de
+	The tour is open: its steps are in the panel on the right.	El recorrido está abierto: sus pasos están en el panel de la derecha.
+	Skipped the tour. Help, Take the tour picks it up at step	Se saltó el recorrido. En Ayuda, Hacer el recorrido continúa en el paso
+	Tour, step	Recorrido, paso
+	The tour is paused: another site was opened. Help, Take the tour picks it up again.	El recorrido está en pausa porque se abrió otro sitio. Continúa en Ayuda, Hacer el recorrido.
+	That was the tour. Help, Take the tour starts it again.	Ese fue el recorrido. Para repetirlo, ve a Ayuda, Hacer el recorrido.
+	Take a short tour?	¿Hacemos un recorrido corto?
+	Seven short steps on a small sample site. Your own files are not touched. You can skip it, and Help, Take the tour brings it back.	Siete pasos cortos en un sitio pequeño de ejemplo. Tus archivos no se tocan. Puedes saltarlo y retomarlo en Ayuda, Hacer el recorrido.
+	Opens a sample site and the steps of the tour.	Abre un sitio de ejemplo y los pasos del recorrido.
+	Not now	Ahora no
+	Skips the offer. Help, Take the tour is there when you want it.	Lo omite. Cuando quieras, está en Ayuda, Hacer el recorrido.
+	No tour now. Help, Take the tour is there when you want it.	Sin recorrido por ahora. Cuando quieras, está en Ayuda, Hacer el recorrido.
+	Tour	Recorrido
+	Step	Paso
+	Closes the tour and remembers the step.	Cierra el recorrido y recuerda en qué paso ibas.
+
+# widget_tools
+	min is a code of two digits, like AS32, not	min es un código de dos dígitos, como AS32, no
+	a digit is 0 to 5, then 0 to 4, or X.	un dígito es de 0 a 5, luego de 0 a 4, o X.
+	There is no catalogue entry called	No hay una entrada del catálogo llamada
+	list_widgets lists the widgets.	list_widgets muestra los widgets.
+	is an element, not a widget: apply an add with its tag instead.	es un elemento, no un widget: usa add con su tag.
+	Third-party features are added in WebCraft's window	Las funciones de terceros se agregan en la ventana de WebCraft
+	The widget didn't become an add.	El widget no se convirtió en un add.
+
+# widgets
+	The catalogue has no widgets.	El catálogo no tiene widgets.
+	Insert a widget	Insertar un widget
+	Checks	Revisiones
+	Goes back to the list of widgets.	Regresa a la lista de widgets.
+	Choose a widget. Arrow keys move, Enter inserts it, Escape closes.	Elige un widget. Muévete con las flechas, inserta con Enter y cierra con Escape.
+	Widgets	Widgets
+	From another party	De terceros
+	These bring another company's code or requests into your site, so you are asked what they send before one is added.	Estos agregan a tu sitio código o conexiones de otra empresa, así que antes de agregar uno se te muestra qué envían.
+	Add…	Agregar…
+	Asks for the details, then adds the widget.	Pide los datos y luego agrega el widget.
+	Puts the widget on the page.	Coloca el widget en la página.
+	Shows what the widget does and what it needs.	Muestra qué hace el widget y qué necesita.
+
+# agents
+	Agents can't connect:	Los agentes no pueden conectarse:
+	WebCraft keeps no settings folder.	WebCraft no tiene una carpeta de ajustes.
+	there are no random numbers for a token.	no hay números aleatorios para crear un token.
+
+# desktop
+	A file of that name is in the site's folder now, and you haven't been asked about replacing it. Refresh the list and choose Get again.	Ahora hay un archivo con ese nombre en la carpeta del sitio, y no se te ha preguntado si quieres reemplazarlo. Actualiza la lista y elige Traer otra vez.
+	A folder on the way is a link or a file, so nothing is written there.	Una carpeta de la ruta es un acceso directo o un archivo, así que no se escribe nada ahí.
+	WebCraft sites	Sitios de WebCraft
+	Open a site	Abrir un sitio
+	Save the site	Guardar el sitio
+	Open a site folder	Abrir la carpeta de un sitio
+	Export the site into a folder	Exportar el sitio a una carpeta
+	Do you want to save the changes to	¿Quieres guardar los cambios de
+	the file is too big to be a site	el archivo es demasiado grande para ser un sitio
+	Open a folder of notes	Abrir una carpeta de notas
+	Open notes	Abrir notas
+	A reader's notes	Notas de un lector
+	over the number of files read from one folder	supera la cantidad de archivos que se leen de una carpeta
+	isn't a .json file	no es un archivo .json
+	is a link, which isn't followed	es un acceso directo, y no se sigue
+	isn't a file	no es un archivo
+	The folder has no .json files of notes in it.	La carpeta no contiene archivos .json de notas.
+	That isn't a name WebCraft saves a picture under.	WebCraft no guarda imágenes con ese nombre.
+	“images” in the site's folder isn't a folder, so nothing is saved there.	“images”, en la carpeta del sitio, no es una carpeta, así que no se guarda nada ahí.
+	The folder already has too many files with that name.	La carpeta ya tiene demasiados archivos con ese nombre.
+	Pictures	Imágenes
+	That picture is too big (10 MB at most).	Esa imagen es demasiado grande (máximo 10 MB).
+	That isn't a picture WebCraft can use (png, jpg, gif, webp or avif).	WebCraft no puede usar esa imagen (debe ser png, jpg, gif, webp o avif).
+	Choose an outline	Elegir un esquema
+	OPML outlines	Esquemas OPML
+	Export the list as an outline	Exportar la lista como esquema
+	Choose a translation file	Elegir un archivo de traducción
+	Translation files	Archivos de traducción
+	Choose an audio file	Elegir un archivo de audio
+	Choose a video file	Elegir un archivo de video
+	Choose a poster	Elegir una portada
+	Choose a captions file	Elegir un archivo de subtítulos
+	WebVTT or SRT	WebVTT o SRT
+	That isn't a name WebCraft saves a file under.	WebCraft no guarda archivos con ese nombre.
+	That isn't a plain file.	Eso no es un archivo normal.
+	That isn't audio WebCraft can use (MP3, M4A, Ogg, Opus, WebM, FLAC or WAV).	WebCraft no puede usar ese audio (debe ser MP3, M4A, Ogg, Opus, WebM, FLAC o WAV).
+	That isn't a video WebCraft can use (MP4 or WebM).	WebCraft no puede usar ese video (debe ser MP4 o WebM).
+	That isn't a poster WebCraft can use (png, jpg, webp or avif).	WebCraft no puede usar esa portada (debe ser png, jpg, webp o avif).
+	That captions file is too big (1 MB at most).	Ese archivo de subtítulos es demasiado grande (máximo 1 MB).
+	That captions file isn't UTF-8 text.	Ese archivo de subtítulos no es texto UTF-8.
+	That isn't WebVTT, and it can't be read as SRT:	Eso no es WebVTT y no se puede leer como SRT:
+	“media” in the site's folder isn't a folder, so nothing is saved there.	“media”, en la carpeta del sitio, no es una carpeta, así que no se guarda nada ahí.
+	A file called SITE-GUIDE.md is already beside the site, and WebCraft didn't write it, so it is left alone.	Ya hay un archivo llamado SITE-GUIDE.md junto al sitio y no lo creó WebCraft, así que no se toca.
+	SITE-GUIDE.md beside the site isn't a plain file, so it is left alone.	SITE-GUIDE.md, junto al sitio, no es un archivo normal, así que no se toca.
+	in the site's folder isn't a folder, so its files aren't listed.	en la carpeta del sitio, no es una carpeta, así que no se muestran sus archivos.
+	The site's images folder has too many files to list.	La carpeta de imágenes del sitio tiene demasiados archivos para mostrarlos.
+	Only files in the site's images and media folders are read from there.	Desde ahí solo se leen archivos de las carpetas images y media del sitio.
+	That file is too big to put on a host (25 MB at most).	Ese archivo es demasiado grande para subirlo a un host (máximo 25 MB).
+	That isn't a plain file, so it is left alone.	Eso no es un archivo normal, así que no se toca.
+	Choose the folder to publish into	Elegir la carpeta donde publicar
+	there are no .html files in	no hay archivos .html en
+	none of the .html files could be read in	no se pudo leer ningún archivo .html en
+	it is a project, but no page of it could be found or read in	es un proyecto, pero no se encontró ni se pudo leer ninguna de sus páginas en
+
+# main
+	WebCraft couldn't remember the recent files	WebCraft no pudo recordar los archivos recientes
+	WebCraft couldn't remember simple mode	WebCraft no pudo recordar el modo simple
+	WebCraft couldn't remember the language	WebCraft no pudo recordar el idioma
+	WebCraft couldn't remember the tour	WebCraft no pudo recordar el recorrido
+	WebCraft couldn't remember the agent settings	WebCraft no pudo recordar los ajustes de los agentes
+	WebCraft couldn't remember the sizes of its areas	WebCraft no pudo recordar el tamaño de sus paneles
+
+# files
+	the page that hosts WebCraft opens the files	la página donde está WebCraft abre los archivos
+	Opening a folder isn't available here.	Aquí no se puede abrir una carpeta.
+	Exporting into a folder isn't available here.	Aquí no se puede exportar a una carpeta.
+	the file isn't text, so it isn't a site	el archivo no es texto, así que no es un sitio
+	the page didn't hand over that file	la página no entregó ese archivo
+	Exporting a site isn't available here.	Aquí no se puede exportar un sitio.
