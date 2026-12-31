@@ -1,51 +1,54 @@
 # The Flatpak
 
-`packaging/linux/flatpak-bundle.sh` turns a release's Linux tarball into one file,
-`webcraft-<version>-linux-<arch>.flatpak`, under the id `art.n3xu5.webcraft`. The `Flatpak` workflow
-builds it for x86_64 and aarch64, installs it, and opens the window
-(`packaging/linux/flatpak-check.sh`) whenever the packaging changes.
+A Flatpak is one file that runs on most kinds of Linux, in a sandbox. `packaging/linux/flatpak-bundle.sh` makes it from the Linux tarball of a
+release: `webcraft-<version>-linux-<arch>.flatpak`, with the id `art.n3xu5.webcraft`. When the packaging changes, the workflow `Flatpak` builds
+it for x86_64 and aarch64, installs it and opens the window (`packaging/linux/flatpak-check.sh`).
 
 ```sh
-flatpak install --user ./webcraft-0.1.0-alpha.1-linux-x86_64.flatpak   # fetches the runtime from Flathub if it is missing
+flatpak install --user ./webcraft-<version>-linux-x86_64.flatpak   # gets the runtime from Flathub if it is not there
 flatpak run art.n3xu5.webcraft
 flatpak run --command=webcraft-cli art.n3xu5.webcraft --help
 ```
 
-A [nightly](nightly.md)'s Flatpak is an app of its own, WebCraft Nightly (`art.n3xu5.webcraft.nightly`). It installs beside
-a release and keeps its own settings; both see the same Documents folder.
+The Flatpak of a [nightly](nightly.md) is an app of its own: WebCraft Nightly (`art.n3xu5.webcraft.nightly`). You can install it beside a
+release, and it keeps its own settings. Both see the same folder Documents.
 
-A single file doesn't update itself. Updates need a repository to come from: Flathub, or one of our own.
+A single file does not update itself. Updates must come from a repository: Flathub, or one of our own.
 
-## What it may do
+## What it can do
 
 | Permission | Why |
 |---|---|
-| Wayland, or X11 where there is none; shared memory | the window |
-| the GPU | drawing |
-| the network | publishing, checking a live site, editing text in the browser |
-| the desktop's keyring | a host's password or token |
-| the Documents folder | a site keeps its pictures in `images/` beside the site file |
+| Wayland, or X11 if there is no Wayland, and shared memory | the window |
+| the graphics card | drawing |
+| the network | to publish, to check a live site, and to edit text in the browser |
+| the keyring of the desktop | the password or token of a host |
+| the folder Documents | a site keeps its pictures in `images/`, beside the site file |
 
-Everything else is out of reach, the rest of the home folder included. The file dialogs reach
-further through the desktop's portal: **Open a site folder** works anywhere, but a site file opened
-by itself outside Documents comes without its pictures. Publishing over SFTP signs in with
-your SSH keys, which the sandbox can't see: use the AppImage for that, or let the Flatpak read them
-with `flatpak override --user --filesystem=~/.ssh:ro art.n3xu5.webcraft`.
+It can reach nothing else, also not the other parts of your home folder. The file dialogs can reach more, through the portal of the desktop:
+
+- **Open a site folder** works in each place.
+- If you open only a site file outside Documents, it comes without its pictures.
+
+To publish with SFTP, WebCraft needs your SSH keys, and the sandbox cannot see them. Use the AppImage for that. Or let the Flatpak read them:
+`flatpak override --user --filesystem=~/.ssh:ro art.n3xu5.webcraft`. For a nightly, use `art.n3xu5.webcraft.nightly` there.
 
 ## Flathub
 
-Read on 2026-12-24 at https://docs.flathub.org/docs/for-app-authors/requirements. The bundle's
-manifest can't be sent there, for two reasons:
+We read [their requirements](https://docs.flathub.org/docs/for-app-authors/requirements) on 2026-12-24. We cannot send the manifest of our
+Flatpak there, for two reasons:
 
-- **No AI in the manifest.** "Flathub manifests must not contain AI-generated or AI-assisted
-  content", and disclosure doesn't lift that. No agent may open the pull request, or write its
-  description, commit messages or replies. A person does all of it.
-- **Built from source, offline.** Their manifest compiles WebCraft from a tagged commit, with the
-  crates listed by `flatpak-cargo-generator.py`. That list is a tool's output, which they allow.
+- **No AI in the manifest.** "Flathub manifests must not contain AI-generated or AI-assisted content". This stays true if you tell them about
+  the AI. No agent can open the pull request, or write its description, its commit messages or its replies. A person does all of it.
+- **They build from source, with no network.** Their manifest builds WebCraft from a commit with a tag. It has a list of the crates from
+  `flatpak-cargo-generator.py`. A program makes that list, and they permit this.
 
-The app itself may be made with AI if the submission says so: which parts, and roughly how much.
-Reviewers can still refuse it for that, for its quality, or for how hard it is to maintain.
+AI can help to make the app itself, if we say so: which parts, and about how much. The reviewers can still refuse the app for that, for its
+quality, or because it is difficult to maintain.
 
-They also ask for stable software (an alpha doesn't qualify), a history of development and real
-use, proof of holding `n3xu5.art` (a token at `/.well-known/org.flathub.VerifiedApps.txt`),
-screenshots, and a licence that lets them pass on the icon (`ATTRIBUTION.md`: still open).
+They also ask for:
+
+- stable software (an alpha is not enough), a history of development, and people who use it
+- a proof that we own `n3xu5.art` (a token at `/.well-known/org.flathub.VerifiedApps.txt`)
+- screenshots
+- a license that lets them distribute the icon. This is still open (`ATTRIBUTION.md`).
