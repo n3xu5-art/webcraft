@@ -1,38 +1,38 @@
 # Keeping your site up with Claude
 
-This guide is for the person who looks after a website that its designer made in WebCraft and handed over. You will use
-WebCraft and the Claude desktop app side by side. Claude can read your site, suggest and make changes you can watch and undo,
-and make a private draft. Only you can make a draft the live site.
+This guide is for the person who takes care of a website that a designer made in WebCraft and handed over. You use WebCraft and the Claude desktop app side by
+side. Claude can read your site, suggest changes, make them, and make a private draft. You can see and undo each change. Only you can make a
+draft the live site.
 
-It holds no password, key or personal detail of anyone's. You will not type any into it.
+This guide has no password, key or personal data. You will not type any of these into it.
 
 ## What you need
 
-- WebCraft, installed, and the site file your designer sent you (it ends in `.webcraft`).
-- The Claude desktop app, installed. It is available for macOS, Windows and Linux (see the links at the end).
-- The place on your computer where `webcraft-cli` is. It is installed beside WebCraft. If you don't know where, ask your designer.
+- WebCraft, and the site file that your designer sent you. The name of the file ends in `.webcraft`.
+- The Claude desktop app. It is available for macOS, Windows and Linux (see the links at the end).
+- The place of `webcraft-cli` on your computer. It is installed next to WebCraft. If you do not know the place, ask your designer.
 
-## 1. Let agents use WebCraft's window
+## 1. Let agents use the window of WebCraft
 
 1. Open WebCraft.
-2. Open the Edit menu and choose Preferences….
+2. Open the Edit menu, and choose Preferences….
 3. Tick "Let agents use this window".
-4. Close Preferences. The window's title now says "Agents connected" while Claude is using it.
+4. Close Preferences.
 
-It is off until you turn it on. Untick it any time to shut Claude out again.
+While Claude uses the window, its title says "Agents connected". This setting is off until you turn it on. To stop Claude, clear the box. You
+can do this at any time.
 
 ## 2. Add WebCraft to the Claude desktop app
 
-Claude Desktop starts programs like `webcraft-cli` from a settings file. This is how Claude Desktop's own documentation says to
-add one (see the links at the end).
+Claude Desktop starts programs such as `webcraft-cli` from a settings file. These steps come from the documentation of Claude Desktop (see the
+links at the end).
 
-1. In the Claude desktop app, open its Settings, then the Developer tab, then choose Edit Config. That opens the settings file
-   `claude_desktop_config.json`, and makes it if it isn't there. Claude Desktop keeps it here:
+1. In the Claude desktop app, open Settings, then the Developer tab, and then choose Edit Config. This opens the settings file
+   `claude_desktop_config.json`. If there is no file, it makes one. The file is here:
    - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
    - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
    - Linux: `~/.config/Claude/claude_desktop_config.json`
-2. Add WebCraft to it. If the file is empty, make it exactly this, with `/full/path/to/webcraft-cli` replaced by the full path to
-   `webcraft-cli` on your computer (on Windows, use double backslashes, for example `C:\\Program Files\\WebCraft\\webcraft-cli.exe`):
+2. Add WebCraft to the file. If the file is empty, use exactly this text:
 
    ```json
    {
@@ -45,46 +45,55 @@ add one (see the links at the end).
    }
    ```
 
-   If the file already has an `"mcpServers"` part, add only the `"webcraft": { … }` part inside it, with a comma after the one
-   before. The path must be a full path, not a short one.
-3. Save the file, then quit the Claude desktop app completely and open it again. It reads the file only when it starts.
-4. In a new conversation, look for the connectors control at the bottom left of the message box and open "Manage connectors".
-   "webcraft" should be listed with its tools. If it isn't, see "If it doesn't connect" below.
+3. Replace `/full/path/to/webcraft-cli` with the full path of `webcraft-cli` on your computer. A short path does not work. On Windows, use
+   double backslashes, for example `C:\\Program Files\\WebCraft\\webcraft-cli.exe`.
+4. If the file already has an `"mcpServers"` part, add only the `"webcraft": { … }` part inside it. Put a comma after the part before it.
+5. Save the file.
+6. Quit the Claude desktop app completely, and open it again. It reads the file only when it starts.
+7. In a new conversation, find the control for connectors at the bottom left of the message box. Open "Manage connectors". The list must have
+   "webcraft" with its tools. If it does not, see "If it does not connect" below.
 
-## 3. Open your site and ask
+## 3. Open your site, and ask
 
-1. In WebCraft, choose File, Open…, and pick your `.webcraft` file. A site that was handed over opens in simple mode: only the
-   parts you may change are offered, and a line at the top says so.
-2. In the Claude app, say first:
+1. In WebCraft, choose File, Open…, and choose your `.webcraft` file. A site that a designer handed over opens in simple mode. It offers only the parts
+   that you can change, and a line at the top says so.
+2. In the Claude app, say this first:
 
    > Read the site guide and help me change the opening hours.
 
-   Claude reads the guide WebCraft wrote for your site (`SITE-GUIDE.md`, beside the site file), finds the words, and changes them in
-   the WebCraft window while you watch. Each change can be undone with Edit, Undo.
-3. If Claude asks to change something your designer locked, WebCraft refuses and says who to ask. Claude can't unlock anything, and
-   nothing you or it types here can.
+   Claude reads the guide that WebCraft wrote for your site (`SITE-GUIDE.md`, next to the site file). Then it finds the words, and changes them
+   in the WebCraft window while you watch.
+3. To undo a change, choose Edit, Undo.
+
+If Claude tries to change a part that your designer locked, WebCraft refuses, and says whom to ask. Claude cannot unlock a part. Nothing that you
+or Claude type here can unlock it.
 
 ## 4. Go live, only when you say so
 
-1. Ask Claude: "Make a draft." It makes a private copy of the site and tells you its link. Look at it first.
-2. Ask Claude: "Ask me to publish it." A question appears in WebCraft's window starting "Claude asks:". The keyboard is on Cancel,
-   and Esc says no.
-3. If you are happy, choose the button that makes the draft live. Nothing goes live otherwise, whatever Claude says.
+1. Ask Claude: "Make a draft." It makes a private copy of the site, and gives you the link. Look at the draft first.
+2. Ask Claude: "Ask me to publish it." The WebCraft window shows a question that starts with "Claude asks:". The keyboard is on Cancel, and Esc
+   says no.
+3. If the draft is correct, choose the button that makes it live.
 
-An earlier version can be put back the same way: ask Claude to ask you, then choose the button.
+If you do not press that button, nothing goes live, whatever Claude says.
 
-## If it doesn't connect
+You can put back an earlier version in the same way. Tell Claude to ask you, and then choose the button.
 
-- WebCraft must be open, with "Let agents use this window" ticked (step 1).
-- The file must be valid JSON and the path to `webcraft-cli` a full one. Claude Desktop writes logs you can read: on macOS in
-  `~/Library/Logs/Claude`, on Windows in `%APPDATA%\Claude\logs`, on Linux in `~/.config/Claude/logs` (the file `mcp.log`).
-- Quit and reopen the Claude app after any change to the file.
+## If it does not connect
+
+- Make sure that WebCraft is open, and that "Let agents use this window" has a tick (part 1).
+- Make sure that the file is valid JSON, and that the path to `webcraft-cli` is a full path.
+- After each change to the file, quit the Claude app and open it again.
+- Read the logs of Claude Desktop, in the file `mcp.log`:
+  - macOS: `~/Library/Logs/Claude`
+  - Windows: `%APPDATA%\Claude\logs`
+  - Linux: `~/.config/Claude/logs`
 
 ## Where this comes from
 
 - Model Context Protocol, "Connect to local MCP servers" (the Claude Desktop steps and file locations above):
   https://modelcontextprotocol.io/docs/develop/connect-local-servers
-- Claude Help Center, "Getting started with local MCP servers on Claude Desktop" (Claude Desktop also installs local servers as
-  extensions; WebCraft is added by the settings file above):
+- Claude Help Center, "Getting started with local MCP servers on Claude Desktop". It says that Claude Desktop also installs local servers as
+  extensions. WebCraft uses the settings file above:
   https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop
-- WebCraft's own README, "An agent in your open window", lists every tool.
+- [Working with an agent](../guide/agents.md) lists each tool of WebCraft.

@@ -29,9 +29,9 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/alpha.md` | 1,038 | shorten | the first alpha is out: keep only what is open | |
 | `docs/flatpak.md` | 416 | rewrite |  | |
 | `docs/guide/agents.md` | 892 | rewrite |  | 2026-12-31 |
-| `docs/guide/backend.md` | 1,025 | rewrite |  | |
+| `docs/guide/backend.md` | 1,025 | rewrite |  | 2026-12-31 |
 | `docs/guide/command-line.md` | 1,132 | rewrite |  | 2026-12-31 |
-| `docs/guide/escrow.md` | 1,043 | rewrite |  | |
+| `docs/guide/escrow.md` | 1,043 | rewrite |  | 2026-12-31 |
 | `docs/guide/exporting.md` | 1,755 | rewrite |  | |
 | `docs/guide/forms.md` | 871 | rewrite |  | 2026-12-31 |
 | `docs/guide/getting-started.md` | 723 | rewrite |  | 2026-12-31 |
@@ -42,8 +42,8 @@ run the check on the full file. A second reader compares the meaning of old and 
 | `docs/guide/serving.md` | 6,549 | shorten | divide it: start, sign-in, sealing, services | |
 | `docs/guide/sign-in.md` | 1,088 | rewrite |  | 2026-12-31 |
 | `docs/guide/styles.md` | 536 | rewrite |  | 2026-12-31 |
-| `docs/guide/translating.md` | 777 | rewrite |  | |
-| `docs/guides/claude-desktop.md` | 788 | rewrite |  | |
+| `docs/guide/translating.md` | 777 | rewrite |  | 2026-12-31 |
+| `docs/guides/claude-desktop.md` | 788 | rewrite |  | 2026-12-31 |
 | `docs/nightly.md` | 538 | rewrite |  | |
 | `docs/status.md` | 2,672 | rewrite | for people who run a server | |
 | `packaging/web/HOSTING.md` | 1,506 | rewrite |  | |
