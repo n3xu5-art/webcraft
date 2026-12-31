@@ -157,6 +157,41 @@ fn renaming_a_field_reaches_the_inputs_the_filters_and_the_wires() {
 }
 
 #[test]
+fn renaming_a_flow_reaches_every_form_and_the_service_that_owns_it() {
+    let mut doc = contact();
+    done(&mut doc, Command::RenameFlow { from: "contact".into(), to: "enquiry".into() });
+    assert_eq!(doc.site().backend.flows[0].id, "enquiry");
+    let form = &doc.site().pages[0].body[0].children[0];
+    assert!(matches!(&form.tag, Tag::Form { flow: Some(id), .. } if id == "enquiry"), "the form follows the rename");
+    doc.apply(Command::AddFlow { flow: Flow { id: "other".into(), trigger: Trigger::Form, start: None, nodes: vec![], access: Default::default() } })
+        .expect("added");
+    refused(&mut doc, Command::RenameFlow { from: "enquiry".into(), to: "other".into() }, "two flows are called");
+    refused(&mut doc, Command::RenameFlow { from: "enquiry".into(), to: "Bad".into() }, "flow id");
+    refused(&mut doc, Command::RenameFlow { from: "ghost".into(), to: "x".into() }, "there is no flow");
+    doc.apply(Command::AddService { id: "web".into() }).expect("the first service takes every flow");
+    done(&mut doc, Command::RenameFlow { from: "enquiry".into(), to: "ask".into() });
+    assert_eq!(doc.site().backend.service("web").map(|s| s.flows.clone()), Some(vec!["ask".to_owned(), "other".to_owned()]));
+}
+
+#[test]
+fn renaming_a_node_reaches_the_start_the_exits_and_the_wires() {
+    let mut doc = contact();
+    done(&mut doc, Command::RenameNode { flow: "contact".into(), from: "validate".into(), to: "check".into() });
+    let flow = doc.site().backend.flow("contact").expect("the flow");
+    assert_eq!(flow.start.as_deref(), Some("check"), "the start follows the rename");
+    assert!(flow.node("check").is_some() && flow.node("validate").is_none());
+    assert_eq!(flow_node(&doc, "store").inputs.get("name"), Some(&Input::wire("check", "name")), "a wire follows the rename");
+    assert_eq!(flow_node(&doc, "notify").inputs.get("message"), Some(&Input::wire("check", "message")));
+    done(&mut doc, Command::RenameNode { flow: "contact".into(), from: "store".into(), to: "save".into() });
+    assert_eq!(flow_node(&doc, "check").next.get(&Port::Next).map(String::as_str), Some("save"), "an exit follows the rename");
+    refused(&mut doc, Command::RenameNode { flow: "contact".into(), from: "check".into(), to: "save".into() }, "two nodes are called");
+    refused(&mut doc, Command::RenameNode { flow: "contact".into(), from: "check".into(), to: "Bad".into() }, "node id");
+    refused(&mut doc, Command::RenameNode { flow: "contact".into(), from: "check".into(), to: "trigger".into() }, "can't be called trigger");
+    refused(&mut doc, Command::RenameNode { flow: "contact".into(), from: "ghost".into(), to: "x".into() }, "has no node");
+    refused(&mut doc, Command::RenameNode { flow: "ghost".into(), from: "check".into(), to: "x".into() }, "there is no flow");
+}
+
+#[test]
 fn a_flow_is_added_and_removed_unless_a_form_names_it() {
     let mut doc = contact();
     let flow = Flow {

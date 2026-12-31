@@ -1259,6 +1259,8 @@ crate::narrow::keep_field_in_view(ui);
             let renamed = match &command {
                 Command::RenameCollection { to, .. } => Some(Pick::Collection(to.clone())),
                 Command::RenameField { collection, to, .. } => Some(Pick::Field(collection.clone(), to.clone())),
+                Command::RenameFlow { to, .. } => Some(Pick::Flow(to.clone())),
+                Command::RenameNode { flow, to, .. } => Some(Pick::Node(flow.clone(), to.clone())),
                 Command::RenameRole { to, .. } => Some(Pick::Role(to.clone())),
                 Command::RenameService { to, .. } => Some(Pick::Service(to.clone())),
                 _ => None,

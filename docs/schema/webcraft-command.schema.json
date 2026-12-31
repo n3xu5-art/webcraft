@@ -6354,6 +6354,29 @@
     },
     {
       "additionalProperties": false,
+      "description": "Renames a flow, and every form and service that named it.",
+      "properties": {
+        "command": {
+          "const": "renameFlow"
+        },
+        "from": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The new name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Removes a flow; refused while a form names it.",
       "properties": {
         "command": {
@@ -6389,6 +6412,34 @@
         "command",
         "flow",
         "node"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Renames a node, and the start, exits and wires that named it.",
+      "properties": {
+        "command": {
+          "const": "renameNode"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "from": {
+          "description": "The node.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The new name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "from",
+        "to"
       ],
       "type": "object"
     },

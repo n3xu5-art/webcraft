@@ -357,6 +357,11 @@ pub enum Command {
     AddFlow {
         flow: Flow,
     },
+    /// Renames a flow, and every form and service that named it, in one step.
+    RenameFlow {
+        from: String,
+        to: String,
+    },
     /// Removes a flow, refused while a form names it.
     RemoveFlow {
         id: String,
@@ -365,6 +370,12 @@ pub enum Command {
     AddNode {
         flow: String,
         node: Node,
+    },
+    /// Renames a node, and the start, exits and wires that named it, in one step.
+    RenameNode {
+        flow: String,
+        from: String,
+        to: String,
     },
     /// Removes a node, refused while the flow starts at it, or a node goes on to it or reads from it.
     RemoveNode {

@@ -743,10 +743,8 @@ impl App {
         let name = match &pick {
             Pick::Collection(c) => c.clone(),
             Pick::Field(_, f) => f.clone(),
-            Pick::Flow(_) | Pick::Node(..) => {
-                self.status = tr("A flow or a node keeps the name it was given: remove it and add another to change it.").to_owned();
-                return;
-            }
+            Pick::Flow(f) => f.clone(),
+            Pick::Node(_, n) => n.clone(),
             Pick::Provider(id) => id.clone(),
             Pick::Role(name) => name.clone(),
             Pick::Service(id) => id.clone(),
@@ -755,7 +753,7 @@ impl App {
                 return;
             }
             Pick::Collections | Pick::Flows => {
-                self.status = tr("Choose a collection or a field to rename.").to_owned();
+                self.status = tr("Choose a collection, a field, a flow or a node to rename.").to_owned();
                 return;
             }
             Pick::Providers | Pick::Roles => {
@@ -1079,6 +1077,16 @@ impl App {
                             Pick::Field(c.clone(), to.clone()),
                             format!("{} {to}", tr("Renamed to")),
                         ),
+                        Pick::Flow(f) => (
+                            vec![Command::RenameFlow { from: f.clone(), to: to.clone() }],
+                            Pick::Flow(to.clone()),
+                            format!("{} {to}", tr("Renamed to")),
+                        ),
+                        Pick::Node(f, n) => (
+                            vec![Command::RenameNode { flow: f.clone(), from: n.clone(), to: to.clone() }],
+                            Pick::Node(f.clone(), to.clone()),
+                            format!("{} {to}", tr("Renamed to")),
+                        ),
                         Pick::Service(from) => (
                             vec![Command::RenameService { from: from.clone(), to: to.clone() }],
                             Pick::Service(to.clone()),
@@ -1113,6 +1121,11 @@ impl App {
                     }
                     match failed {
                         None => {
+                            if let (Pick::Flow(from), Pick::Flow(now)) = (&rename.pick, &pick)
+                                && let Some(mode) = self.backend.modes.remove(from)
+                            {
+                                self.backend.modes.insert(now.clone(), mode);
+                            }
                             self.backend.pick = Some(pick);
                             self.backend.focus = true;
                             self.backend.reveal = true;
