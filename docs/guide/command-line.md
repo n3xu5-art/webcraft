@@ -20,7 +20,7 @@ webcraft-cli strings --compare webcraft.tsv [--json]   # what a translation lack
 webcraft-cli gather site.webcraft pages --data DIR --about https://…   # the pages of the sites it lists, for a search
 ```
 
-`rows` is in [serving.md](serving.md#rows-out-to-a-spreadsheet-and-in-from-one).
+`rows` and `gather` are in [Rows from and to other places](rows.md).
 
 ## Outlines
 

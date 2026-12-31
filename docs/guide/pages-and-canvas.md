@@ -263,4 +263,4 @@ proposes a real layout from your drawing: rows, columns or a grid. It tells you 
 - On the canvas, a link, a button or an image in a usual layout is as wide as its parent. In a browser, it is only as wide as its content.
   In stacks and grids, the canvas is correct.
 - In the window, you cannot set the inputs of a page that shows data, or its feed. The site file can have them
-  ([Serving](serving.md#pages-that-show-data)).
+  ([Pages that show data](data-pages.md)).
