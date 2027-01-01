@@ -19,8 +19,8 @@ On 2026-12-14, about 2.5% of the lines were copies, and most of them were in tes
 
 ## In WebCraft and in n3xu5
 
-These are only findings. No code moves from one repository to the other, because of the licenses and the clean-room rule (shared rules 9
-and 23).
+These are only findings. No code moves from one repository to the other, because of the rules for shared code and for clean-room work
+(shared rules 9, 10 and 23). [`n3xu5-parts.md`](n3xu5-parts.md) §6 has the four ways in which the two projects share their work.
 
 - **The API for member sites.** Somebody wrote `publish/src/n3xu5.rs` after they read the routes of n3xu5. If §5.1 of n3xu5's
   `MEMBER-SITES.md` becomes a schema, both sides can test against it.

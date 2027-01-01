@@ -50,7 +50,8 @@ These subjects have a design, and you can take a part. Write a comment on the is
 - a menu for narrow screens (#206, §36.6)
 - mathematics and LaTeX pages (#203, §37.7)
 - what a CRM still needs (#217, §39.6 and §39.7)
-- the editor on a phone: a person with a real phone must try it (WC-18b5, `docs/editor.md` §13.8).
+- the editor on a phone: a person with a real phone must try it (WC-18b5, `docs/editor.md` §13.8)
+- the parts of n3xu5, for each site ([`docs/n3xu5-parts.md`](docs/n3xu5-parts.md)). The work starts after 2027-01-06, with a calendar from a different server.
 
 **This waits for other people:** we want to open FigCraft documents (WC-09), and the ArtCraft maintainers must first say how.
 

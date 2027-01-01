@@ -6509,3 +6509,8 @@ model.
 - **A canary that is gone gives a wrong "cleared" alert.** If the operator removes a stale canary, the alert says "the canary is fresh and verifies"
   (`crates/serve/src/alerts.rs`: a missing file counts as `Canary::Fine`). There is also no alert when the file goes away. **Fix:** a state of its own for
   "missing after it was there", with a sentence that says so.
+
+## WC-50: the parts of n3xu5, for each site · **designed** (2026-12-31, [`n3xu5-parts.md`](n3xu5-parts.md))
+
+Nova wants each part of n3xu5 to be a component, or something that a person can build with WebCraft. The design has the map of all parts, the gaps (G-0 to G-6) and the order.
+The first brief is the calendar: WC-50a in n3xu5-rs, then WC-50b to WC-50d here. It starts after the n3xu5 update of 2027-01-06.
