@@ -102,4 +102,4 @@ process, or each one alone ([Services](services.md)). Export writes a folder for
 
 - Components are your own nodes, as WebAssembly in a sandbox. You can list them, but they do not run yet ([`docs/alpha.md`](../alpha.md)).
 - There are no nodes for payments, or to compare dates ([gaps 22 and 23](../dogfood/quiet-ledger.md)).
-- A flow cannot answer with a page that has values from the flow ([gap 20](../dogfood/quiet-ledger.md)).
+- A flow can answer with a page that shows values from the flow. But you can only set this in the site file, not in the window.
